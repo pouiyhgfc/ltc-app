@@ -1,0 +1,9 @@
+{
+  "bibliotheek": "C:\\Users\\Idrie\\Fotobibliotheek",
+  "import": "C:\\Users\\Idrie\\_Import telefoon",
+  "twijfel": "C:\\Users\\Idrie\\_Twijfel",
+  "quarantaine": "C:\\Users\\Idrie\\_QUARANTAINE_2026-11-30",
+  "adb": "C:\\platform-tools\\adb.exe",
+  "exiftool": "exiftool",
+  "backup_doel": ""
+}

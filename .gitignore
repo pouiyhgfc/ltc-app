@@ -1,0 +1,20 @@
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+data_demo*
+*.log
+.superpowers/
+
+# 15 dec 2026: alleen de app-code in git, niets van de laptop zelf
+data_*/
+.venv/
+_archief/
+meting/
+screenshots/
+*.bundle
+# persoonlijke instellingen en reizen (paden, serienummer, trips); voorbeelden gaan wel mee
+config.json
+config.*.json
+!config.voorbeeld.json
+trips.json

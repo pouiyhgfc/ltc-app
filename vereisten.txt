@@ -1,0 +1,7 @@
+pillow
+pillow-heif
+timezonefinder
+tzdata
+pywebview==6.2.1
+pytest
+imageio-ffmpeg

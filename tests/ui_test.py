@@ -1,0 +1,128 @@
+"""Klikt de hele route door de LTC-app en maakt screenshots. Gebruik: python tests/ui_test.py [uitmap]"""
+import json, os, sys, threading, tempfile, time
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HIER)); sys.path.insert(0, HIER)
+from playwright.sync_api import sync_playwright, expect
+import demo, app as appmod
+from kern.config import laad_config
+
+UIT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HIER, "..", "screenshots")
+os.makedirs(UIT, exist_ok=True)
+CHROME = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
+
+
+def server(poort):
+    root = tempfile.mkdtemp()
+    cfg = laad_config(demo.maak_demo(os.path.join(root, "d"), opnieuw=True))
+    a, srv = appmod.start(cfg, poort=poort, browser=False)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{srv.server_address[1]}", srv, os.environ["NEP_ADB_DIR"]
+
+
+def telefoon(nepdir, staat):
+    p = os.path.join(nepdir, "state.json"); st = json.load(open(p)); st["staat"] = staat; json.dump(st, open(p, "w"))
+
+
+def scherm(page, naam):
+    page.locator(f'[data-scherm="{naam}"]').click()
+
+
+def stap(page, naam):
+    page.locator(f'[data-stap="{naam}"] .stapnaam').click()
+
+
+def doorloop(page, wacht=90000):
+    werk = page.locator("#werk")
+    werk.get_by_role("button", name="Proefdraaien").click()
+    uit = werk.get_by_role("button", name="Uitvoeren")
+    expect(uit).to_be_enabled(timeout=wacht)
+    yield "proef"
+    uit.click()
+    expect(werk.locator(".melding.goed, .melding.fout").first).to_be_visible(timeout=wacht)
+    yield werk.locator(".melding").first.inner_text()
+
+
+def route(pw, poort):
+    base, srv, nep = server(poort)
+    br = pw.chromium.launch(executable_path=CHROME)
+    page = br.new_page(viewport={"width": 1280, "height": 820})
+    fouten = []
+    page.on("console", lambda m: m.type == "error" and "409" not in m.text and fouten.append(m.text))
+    page.on("pageerror", lambda e: fouten.append(str(e)))
+    page.on("dialog", lambda d: d.accept())
+    page.goto(base + "/")
+    # Start: telefoon werkt, getallen verschijnen
+    expect(page.locator(".telkaart")).to_contain_text("werkt", timeout=15000)
+    expect(page.locator('[data-kaart="nieuw"] strong')).to_have_text("6", timeout=20000)
+    page.screenshot(path=f"{UIT}/1-start-werkt.png")
+    # Importeren: nieuwe foto's, sorteren, nakijken
+    page.locator('[data-kaart="nieuw"] button').click()
+    expect(page.locator("h2", has_text="Importeren en sorteren")).to_be_visible()
+    stap(page, "ophalen"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
+    stap(page, "sorteren"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
+    page.screenshot(path=f"{UIT}/2-importeren.png", full_page=True)
+    stap(page, "nakijken")
+    page.get_by_role("button", name="Twijfelgevallen").click()
+    kop = page.locator(".tw-kop h2")
+    expect(kop).to_contain_text("geval 1 van", timeout=15000)
+    page.keyboard.press("2")                                   # 2 = Zelfde foto (15 dec: één geval tegelijk)
+    expect(kop).to_contain_text("geval 2 van", timeout=5000)
+    # Exporteren: vangnet stuurt eerst naar vernieuwen
+    scherm(page, "exporteren"); stap(page, "bijwerken")
+    page.locator("#werk").get_by_role("button", name="Proefdraaien").click()
+    expect(page.locator("#werk .melding.let").first).to_contain_text("Vernieuw eerst", timeout=20000)
+    page.screenshot(path=f"{UIT}/3-vangnet.png", full_page=True)
+    page.locator("#werk").get_by_role("button", name="Naar vernieuwen").click()
+    expect(page.locator("#werk h2")).to_have_text("Vernieuwen van telefoon")
+    s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
+    scherm(page, "exporteren"); stap(page, "bijwerken")
+    s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
+    # Bibliotheek: map openen, twee selecteren, verplaatsen, ongedaan maken
+    scherm(page, "bibliotheek")
+    page.locator(".boom button", has_text="Filipijnen (Davao)").first.click()
+    expect(page.locator(".raster .foto").first).to_be_visible(timeout=15000)
+    voor = page.locator(".raster .foto").count()
+    page.locator(".raster .foto").nth(0).click(); page.locator(".raster .foto").nth(1).click(modifiers=["Shift"])
+    expect(page.locator(".bibbalk")).to_contain_text("2 geselecteerd")
+    page.screenshot(path=f"{UIT}/4-bibliotheek.png")
+    page.locator(".bibbalk select").select_option("2025")
+    page.locator(".bibbalk").get_by_role("button", name="Verplaats").click()
+    expect(page.locator(".raster .foto")).to_have_count(voor - 2, timeout=15000)
+    page.locator(".bibbalk").get_by_role("button", name="Ongedaan maken").click()
+    expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
+    page.locator(".raster .foto").first.dblclick()
+    expect(page.locator(".groot img")).to_be_visible(); page.keyboard.press("Escape")
+    expect(page.locator(".groot")).to_have_count(0)
+    # Trips
+    scherm(page, "trips")
+    page.get_by_role("button", name="Trip toevoegen").click()
+    rij = page.locator("table.trips tbody tr").last
+    rij.locator('[data-k="van"]').fill("2026-12-10"); rij.locator('[data-k="tot"]').fill("2026-12-12")
+    rij.locator('[data-k="map"]').fill("2026/2026-12 Tainan"); rij.locator('[data-k="plaats"]').fill("Tainan")
+    rij.locator('[data-k="coord"]').fill("22.99, 120.21")
+    page.get_by_role("button", name="Opslaan").click()
+    expect(page.locator(".melding.goed")).to_have_text("Opgeslagen.", timeout=5000)
+    # Telefoon eruit: Start zonder opties, stap wacht op telefoon
+    telefoon(nep, "none")
+    scherm(page, "start")
+    expect(page.locator(".telkaart")).to_contain_text("Sluit je telefoon aan", timeout=15000)
+    expect(page.locator("[data-kaart]")).to_have_count(0)
+    page.screenshot(path=f"{UIT}/5-start-geen-telefoon.png")
+    scherm(page, "importeren")
+    expect(page.locator('[data-stap="ophalen"]')).to_contain_text("wacht op telefoon", timeout=10000)
+    expect(page.locator('[data-stap="sorteren"]')).not_to_contain_text("wacht op telefoon")
+    telefoon(nep, "unauthorized"); scherm(page, "start")
+    expect(page.locator(".telkaart")).to_contain_text("Toestaan", timeout=15000)
+    br.close(); srv.shutdown()
+    return fouten
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        try:
+            f = route(pw, 18900)
+            print(f"route geslaagd; paginafouten: {f or 'geen'}")
+            sys.exit(1 if f else 0)
+        except Exception as e:
+            print(f"MISLUKT: {type(e).__name__}: {str(e)[:600]}")
+            sys.exit(1)

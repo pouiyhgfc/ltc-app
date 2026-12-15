@@ -1,0 +1,65 @@
+/* LTC-app donker thema. Twee accenten: <html data-accent="oranje"> (zwart + oranje) of "blauw" (zwart + donkerblauw).
+   Laadt na gedeeld.css en app.css en overschrijft alleen kleuren; indeling blijft gelijk. */
+:root {
+  color-scheme: dark;
+  /* warm zwart + gedempt oranje; statuskleuren afgezwakt zodat ze bij het oranje passen (geen fel groen) */
+  --groen: #9aa37e; --oranje: #d1a256; --rood: #cf6a52; --grijs: #6f6a63;
+  --achter: #141312; --zijbalk: #1a1917; --vlak: #1f1e1c; --vlak2: #282624; --lijn: #34312d;
+  --tekst: #ece7df; --zacht: #a29c92; --hover: #242220; --aan: #2c2926;
+  --accent: #e2834a; --accent-tekst: #1a120c; --lijnkleur: var(--accent);
+}
+:root[data-accent="blauw"] {
+  --achter: #070b14; --zijbalk: #0c1322; --vlak: #111a2c; --vlak2: #16213a; --lijn: #22304a;
+  --zacht: #94a3bb; --hover: #142038; --aan: #1b2a48;
+  --accent: #3d7bff; --accent-tekst: #ffffff;
+}
+body { background: var(--achter); color: var(--tekst); }
+::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+* { scrollbar-color: var(--lijn) transparent; }
+
+/* zijbalk */
+.zijbalk { background: var(--zijbalk); border-right-color: var(--lijn); }
+.zijbalk .merk { color: var(--accent); }
+.zijbalk button:hover:not(:disabled) { background: var(--hover); }
+.zijbalk button.aan { background: var(--aan); color: var(--tekst); }
+.zijbalk button:disabled { color: #5a616c; }
+
+/* Start */
+.telkaart, .telkaart.geen, .telkaart.toestaan, .telkaart.verbonden, .telkaart.fout { background: var(--vlak); border: 1px solid var(--lijn); }
+.telkaart .ico, .telkaart.geen .ico { background: var(--vlak2); color: var(--zacht); }
+.telkaart.toestaan .ico { background: color-mix(in srgb, var(--oranje) 22%, var(--vlak)); color: var(--oranje); }
+.telkaart.verbonden .ico { background: color-mix(in srgb, var(--accent) 20%, var(--vlak)); color: var(--accent); }
+.telkaart.fout { border-color: color-mix(in srgb, var(--rood) 45%, var(--lijn)); }
+.telkaart.fout .ico { background: color-mix(in srgb, var(--rood) 22%, var(--vlak)); color: var(--rood); }
+.kaart { background: var(--vlak); border-color: var(--lijn); }
+.kaart.let { border-color: color-mix(in srgb, var(--oranje) 50%, var(--lijn)); background: var(--vlak); }
+
+/* stappen (stationslijn) */
+.stap .halte { background: var(--achter); color: var(--tekst); }
+.stap.werk .halte { border-color: var(--oranje); } .stap.werk .regel { color: var(--oranje); }
+.stap.open .halte { background: var(--lijnkleur); color: var(--accent-tekst); }
+.stap.wacht .halte { border-color: #3a404a; color: #6b7380; } .stap.wacht .stapnaam { color: #6b7380; }
+.melding.let { background: color-mix(in srgb, var(--oranje) 10%, var(--vlak)); border-color: var(--oranje); }
+
+/* knoppen, invoer, tabellen */
+.knop { background: var(--vlak2); border-color: var(--lijn); color: var(--tekst); }
+.knop.stil { background: transparent; }
+.knop.hoofd { background: var(--accent); border-color: var(--accent); color: var(--accent-tekst); }
+select, input { background: var(--vlak); border-color: var(--lijn); color: var(--tekst); }
+.voortgang .balk { background: var(--vlak2); }
+th { color: var(--zacht); }
+
+/* bibliotheek en foto's */
+.boom { background: var(--vlak); border-color: var(--lijn); }
+.boom input { background: var(--achter); }
+.boom button:hover { background: var(--hover); } .boom button.aan { background: var(--aan); }
+.bibbalk { background: var(--achter); }
+.raster .foto { background: var(--vlak2); }
+.fotokaart { background: var(--vlak); }
+.groot { background: rgba(0, 0, 0, .92); }
+
+/* meldingen en stappen: tint zacht mengen met de ondergrond */
+.melding.info, .melding.goed, .melding.fout { background: var(--vlak); }
+.melding.let { background: var(--vlak); border-color: color-mix(in srgb, var(--oranje) 60%, var(--lijn)); }
+.stappen li.klaar { border-color: color-mix(in srgb, var(--groen) 55%, var(--lijn)); background: transparent; }
+.lamp i { box-shadow: none; }

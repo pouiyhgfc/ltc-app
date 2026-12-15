@@ -1,0 +1,70 @@
+"""Taak 7: eigen venster — opstartlogica (het venster zelf wordt op de laptop getest)."""
+import importlib.machinery, importlib.util, json, os, socket, sys, urllib.request
+from kern import venster
+
+HIER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def vrije_poort():
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
+
+
+def laad_start():
+    pad = os.path.join(HIER, "start.pyw")
+    spec = importlib.util.spec_from_loader("start_ltc", importlib.machinery.SourceFileLoader("start_ltc", pad))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+def test_al_open_vrije_poort():
+    assert venster.al_open(vrije_poort()) is False
+
+
+def test_breng_naar_voren_buiten_windows():
+    if sys.platform != "win32":
+        assert venster.breng_naar_voren("LTC-app") is False
+
+
+def test_main_zonder_venster_start_server_en_herkent_zichzelf(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    start = laad_start()                                  # importeren start nog geen venster of server
+    poort = vrije_poort()
+    url, app, srv = start.main(["--demo", "--demo-map", str(tmp_path / "demo"), "--poort", str(poort), "--geen-venster"])
+    try:
+        assert url == f"http://127.0.0.1:{poort}/"
+        assert "LTC-app" in urllib.request.urlopen(url, timeout=10).read().decode("utf-8")
+        assert venster.al_open(poort) is True
+    finally:
+        srv.shutdown()
+
+
+def test_icoon_bestaat():
+    assert os.path.getsize(os.path.join(HIER, "static", "ltc.ico")) > 1000
+
+
+def test_webview_aanwezig_op_windows():
+    import pytest
+    if sys.platform != "win32":
+        pytest.skip("venster alleen op Windows")
+    import webview                                         # pywebview uit vereisten.txt
+    assert hasattr(webview, "create_window")
+
+
+def test_sluiten_tijdens_actie_bevriest_niet():
+    """Eindreview I6: de sluit-handler mag niet wachten (dat bevriest het venster); hij stopt en sluit later."""
+    import threading, time
+    start = laad_start()
+    class Taken:
+        fase = "uitvoeren"
+        def status(self): return {"fase": self.fase}
+        def stop(self): threading.Timer(0.3, lambda: setattr(self, "fase", "gestopt")).start()
+    class App: taken = Taken()
+    gesloten = threading.Event()
+    t0 = time.time()
+    assert start.bij_sluiten(App(), lambda: True, gesloten.set) is False      # nu niet sluiten ...
+    assert time.time() - t0 < 0.2                                             # ... en direct terug
+    assert gesloten.wait(5)                                                   # ... maar wel zodra gestopt
+    App.taken.fase = "uitvoeren"
+    assert start.bij_sluiten(App(), lambda: False, gesloten.set) is False     # "Nee": blijft open
+    App.taken.fase = "klaar"
+    assert start.bij_sluiten(App(), lambda: True, gesloten.set) is True       # niets bezig: gewoon sluiten

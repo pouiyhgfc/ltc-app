@@ -1,0 +1,200 @@
+"""Taak 2: Vernieuwen — wijzigingen in de bibliotheek-kopie op de telefoon naar de laptop."""
+import os, threading, pytest
+from conftest import telbestand, zet_staat
+from kern.telefoonstand import bewaar_stand, lees_stand, telefoon_nu
+from kern.telefoon import TelefoonFout
+from acties.vernieuwen import Vernieuwen
+
+TB = "Pictures/Fotobibliotheek/"
+
+
+def opzet(omgeving, laptop, telefoon, stand=True):
+    """laptop/telefoon: {rel: inhoud(bytes)}; stand=True: momentopname = telefoon zoals nu (vóór wijzigingen)."""
+    ctx, d = omgeving
+    bib = ctx.cfg["bibliotheek"]
+    for rel, b in laptop.items():
+        p = os.path.join(bib, *rel.split("/")); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
+    for rel, b in telefoon.items():
+        telbestand(d, TB + rel, b, mtime=1700000000)
+    if stand:
+        bewaar_stand(ctx.cfg["werkmap"], "ABC123", telefoon_nu(ctx))
+    return ctx, d, bib
+
+
+def telzet(d, rel, b):
+    telbestand(d, TB + rel, b, mtime=1700000100)
+
+
+def telweg(d, rel):
+    os.remove(os.path.join(d, "telefoon", *(TB + rel).split("/")))
+
+
+def doe(ctx):
+    a = Vernieuwen()
+    plan = a.proef(ctx, lambda *x: None)
+    a.uitvoeren(ctx, plan, lambda *x: None, threading.Event())
+    return plan
+
+
+def test_vernieuwen_neemt_wijzigingen_over(omgeving):
+    alles = {"2026/a.jpg": b"a" * 10, "2026/b.jpg": b"b" * 20, "2026/c.jpg": b"c" * 30}
+    ctx, d, bib = opzet(omgeving, alles, alles)
+    telweg(d, "2026/b.jpg"); telzet(d, "2026/Trip/b.jpg", b"b" * 20)      # verplaatst op telefoon
+    telweg(d, "2026/c.jpg")                                                # weggegooid
+    telzet(d, "2026/d.jpg", b"d" * 40)                                     # nieuw
+    plan = Vernieuwen().proef(ctx, lambda *x: None)
+    assert plan["samenvatting"] == {"nieuw": 1, "verplaatst": 1, "weggegooid": 1, "nakijken": 0, "botsing": 0, "bewerkt": 0, "elders op telefoon": 0}
+    doe(ctx)
+    assert os.path.exists(os.path.join(bib, "2026", "Trip", "b.jpg")) and not os.path.exists(os.path.join(bib, "2026", "b.jpg"))
+    assert os.path.exists(os.path.join(ctx.cfg["quarantaine"], "Verwijderd op telefoon", "2026", "c.jpg"))
+    assert open(os.path.join(bib, "2026", "d.jpg"), "rb").read() == b"d" * 40
+    assert lees_stand(ctx.cfg["werkmap"], "ABC123") == telefoon_nu(ctx)
+
+
+def test_eerste_keer_alleen_ophalen(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/a.jpg": b"a"}, {"2026/a.jpg": b"a", "2026/e.jpg": b"e"}, stand=False)
+    plan = Vernieuwen().proef(ctx, lambda *x: None)
+    assert [i["naam"] for i in plan["items"]] == ["e.jpg"] and "Eerste keer" in plan["melding"]
+    doe(ctx)
+    assert os.path.exists(os.path.join(bib, "2026", "e.jpg")) and lees_stand(ctx.cfg["werkmap"], "ABC123") is not None
+
+
+def test_botsing_laptop_houdt_versie(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/b.jpg": b"b" * 20}, {"2026/b.jpg": b"b" * 20})
+    os.makedirs(os.path.join(bib, "2026", "Laptop")); os.replace(os.path.join(bib, "2026", "b.jpg"), os.path.join(bib, "2026", "Laptop", "b.jpg"))
+    telweg(d, "2026/b.jpg"); telzet(d, "2026/Tel/b.jpg", b"b" * 20)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["botsing"] == 1
+    assert os.path.exists(os.path.join(bib, "2026", "Laptop", "b.jpg")) and not os.path.exists(os.path.join(bib, "2026", "Tel"))
+
+
+def test_twijfel_wordt_niet_uitgevoerd(omgeving):
+    alles = {"x/a.jpg": b"a" * 5, "y/a.jpg": b"a" * 5}
+    ctx, d, bib = opzet(omgeving, alles, alles)
+    for r in alles: telweg(d, r)
+    telzet(d, "z/a.jpg", b"a" * 5); telzet(d, "w/a.jpg", b"a" * 5)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["nakijken"] == 4 and os.path.exists(os.path.join(bib, "x", "a.jpg"))
+
+
+def test_map_hernoemd_lege_map_weg(omgeving):          # Review Focus 2
+    alles = {"2026/Oud/x.jpg": b"x" * 3, "2026/Oud/y.jpg": b"y" * 4}
+    ctx, d, bib = opzet(omgeving, alles, alles)
+    for r, b in alles.items():
+        telweg(d, r); telzet(d, r.replace("Oud", "Nieuw"), b)
+    doe(ctx)
+    assert not os.path.exists(os.path.join(bib, "2026", "Oud")) and os.path.exists(os.path.join(bib, "2026", "Nieuw", "x.jpg"))
+
+
+def test_niet_latijnse_namen(omgeving):                 # Review Focus 3
+    n = "صورة 照片.jpg"
+    ctx, d, bib = opzet(omgeving, {f"2026/{n}": b"q" * 7}, {f"2026/{n}": b"q" * 7})
+    telweg(d, f"2026/{n}"); telzet(d, f"2026/Reis/{n}", b"q" * 7); telzet(d, "2026/新 nieuw.jpg", b"n" * 3)
+    doe(ctx)
+    assert os.path.exists(os.path.join(bib, "2026", "Reis", n)) and os.path.exists(os.path.join(bib, "2026", "新 nieuw.jpg"))
+
+
+def test_nooit_overschrijven(omgeving):                 # Review Focus 4 (+ eindreview: botsing, geen dubbel)
+    ctx, d, bib = opzet(omgeving, {"2026/d.jpg": b"laptop"}, {})
+    telzet(d, "2026/d.jpg", b"telefoon!")
+    plan = doe(ctx)
+    assert plan["samenvatting"]["botsing"] == 1
+    assert open(os.path.join(bib, "2026", "d.jpg"), "rb").read() == b"laptop"
+    assert not os.path.exists(os.path.join(bib, "2026", "d (2).jpg"))
+
+
+def test_telefoon_eruit_geen_nieuwe_stand(omgeving):    # Review Focus 1
+    ctx, d, bib = opzet(omgeving, {}, {"2026/a.jpg": b"a"})
+    oud = lees_stand(ctx.cfg["werkmap"], "ABC123")
+    telzet(d, "2026/n1.jpg", b"1"); telzet(d, "2026/n2.jpg", b"2")
+    a = Vernieuwen(); plan = a.proef(ctx, lambda *x: None)
+    zet_staat(d, "device", breek_na=1)
+    with pytest.raises(TelefoonFout):
+        a.uitvoeren(ctx, plan, lambda *x: None, threading.Event())
+    assert lees_stand(ctx.cfg["werkmap"], "ABC123") == oud
+    zet_staat(d, "device", breek_na=None)
+    assert Vernieuwen().proef(ctx, lambda *x: None)["samenvatting"]["nieuw"] >= 1
+
+
+# --- 11 dec: bewerkt op telefoon wint (A1) en telefoon leidend bij de eerste keer (A2) ---
+
+def test_bewerkt_op_telefoon_wint(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/a.jpg": b"a" * 10}, {"2026/a.jpg": b"a" * 10})
+    telzet(d, "2026/a.jpg", b"A" * 12)                                   # alleen op de telefoon bewerkt
+    plan = doe(ctx)
+    assert plan["samenvatting"]["bewerkt"] == 1 and plan["samenvatting"]["botsing"] == 0
+    assert open(os.path.join(bib, "2026", "a.jpg"), "rb").read() == b"A" * 12
+    assert open(os.path.join(ctx.cfg["quarantaine"], "Vervangen door telefoon", "2026", "a.jpg"), "rb").read() == b"a" * 10
+
+
+def test_bewerkt_op_beide_blijft_botsing(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/a.jpg": b"a" * 10}, {"2026/a.jpg": b"a" * 10})
+    open(os.path.join(bib, "2026", "a.jpg"), "wb").write(b"L" * 11)      # ook op de laptop veranderd
+    telzet(d, "2026/a.jpg", b"A" * 12)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["botsing"] == 1 and plan["samenvatting"]["bewerkt"] == 0
+    assert open(os.path.join(bib, "2026", "a.jpg"), "rb").read() == b"L" * 11
+
+
+def test_eerste_keer_telefoon_leidend_verplaatst(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/x.jpg": b"x" * 10, "2026/oud.jpg": b"o" * 5},
+                        {"2026/Trip/x.jpg": b"x" * 10}, stand=False)
+    plan = Vernieuwen().proef(ctx, lambda *x: None)
+    assert [(i["uitkomst"], i.get("van")) for i in plan["items"] if i["uitkomst"] == "verplaatsen"] == [("verplaatsen", "2026/x.jpg")]
+    assert plan["samenvatting"]["weggegooid"] == 1 and "leidend" in plan["melding"]
+    doe(ctx)
+    assert os.path.exists(os.path.join(bib, "2026", "Trip", "x.jpg")) and not os.path.exists(os.path.join(bib, "2026", "x.jpg"))
+    # 11 dec, keuze Idries: wat niet (meer) op de telefoon staat gaat naar de quarantaine (niets gewist)
+    assert not os.path.exists(os.path.join(bib, "2026", "oud.jpg"))
+    assert os.path.exists(os.path.join(ctx.cfg["quarantaine"], "Verwijderd op telefoon", "2026", "oud.jpg"))
+
+
+def test_eerste_keer_twijfel_bij_meerdere_kopieen(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/A/x.jpg": b"x" * 10, "2026/B/x.jpg": b"x" * 10},
+                        {"2026/Trip/x.jpg": b"x" * 10}, stand=False)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["nakijken"] == 1 and plan["samenvatting"]["verplaatst"] == 0
+    assert os.path.exists(os.path.join(bib, "2026", "A", "x.jpg")) and os.path.exists(os.path.join(bib, "2026", "B", "x.jpg"))
+
+
+def test_eerste_keer_lege_telefoonkopie_verandert_niets(omgeving):
+    """Telefoon zonder bibliotheek-kopie (nieuwe telefoon of map onleesbaar): nooit de hele bibliotheek naar quarantaine."""
+    ctx, d, bib = opzet(omgeving, {"2026/a.jpg": b"a" * 10, "2026/b.jpg": b"b" * 10}, {}, stand=False)
+    plan = doe(ctx)
+    assert plan["items"] == [] and "nog geen kopie" in plan["melding"]
+    assert os.path.exists(os.path.join(bib, "2026", "a.jpg")) and os.path.exists(os.path.join(bib, "2026", "b.jpg"))
+
+
+# --- 11 dec: foto die elders op de telefoon staat (Galerij-album) nooit naar quarantaine, nooit dubbel exporteren ---
+ALBUM = "Pictures/Gallery/owner/vogel/"
+
+
+def met_albums(ctx):
+    ctx.cfg["telefoon_mappen"] = ["DCIM/Camera", "Pictures"]
+    return ctx
+
+
+def test_eerste_keer_foto_in_album_blijft_staan(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/a.jpg": b"a" * 10, "2026/b.jpg": b"b" * 10}, {"2026/b.jpg": b"b" * 10}, stand=False)
+    telbestand(d, ALBUM + "a.jpg", b"a" * 10)
+    plan = doe(met_albums(ctx))
+    assert plan["samenvatting"]["weggegooid"] == 0 and plan["samenvatting"]["elders op telefoon"] == 1
+    assert os.path.exists(os.path.join(bib, "2026", "a.jpg"))
+
+
+def test_later_naar_album_verplaatst_niet_naar_quarantaine(omgeving):
+    alles = {"2026/a.jpg": b"a" * 10, "2026/b.jpg": b"b" * 10}
+    ctx, d, bib = opzet(omgeving, alles, alles)
+    telweg(d, "2026/a.jpg"); telbestand(d, ALBUM + "a.jpg", b"a" * 10)
+    plan = doe(met_albums(ctx))
+    assert plan["samenvatting"]["weggegooid"] == 0 and plan["samenvatting"]["elders op telefoon"] == 1
+    assert os.path.exists(os.path.join(bib, "2026", "a.jpg"))
+
+
+def test_export_zet_foto_uit_album_niet_dubbel_terug(omgeving):
+    from acties.alle import Bijwerken
+    alles = {"2026/a.jpg": b"a" * 10, "2026/b.jpg": b"b" * 10}
+    ctx, d, bib = opzet(omgeving, alles, {"2026/b.jpg": b"b" * 10})
+    telbestand(d, ALBUM + "a.jpg", b"a" * 10)
+    plan = Bijwerken().proef(met_albums(ctx), lambda *x: None)
+    assert [i["naam"] for i in plan["items"] if i["uitkomst"] in ("nieuw", "gewijzigd")] == []

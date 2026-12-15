@@ -1,0 +1,33 @@
+[
+ {
+  "van": "2026-09-24",
+  "tot": "2026-10-01",
+  "map": "2026/2026-09 Filipijnen (Davao)",
+  "locatie": {
+   "lat": 7.0731,
+   "lon": 125.6128,
+   "plaats": "Davao",
+   "land": "Philippines"
+  },
+  "tz": "Asia/Manila"
+ },
+ {
+  "van": "2026-08-20",
+  "tot": "2027-01-31",
+  "map": "2026/2026-08 Taiwan exchange",
+  "locatie": null,
+  "tz": "Asia/Taipei"
+ },
+ {
+  "van": "2022-07-10",
+  "tot": "2022-07-20",
+  "map": "2022/2022-07 Duitsland",
+  "locatie": {
+   "lat": 50.9375,
+   "lon": 6.9603,
+   "plaats": "Keulen",
+   "land": "Germany"
+  },
+  "tz": "Europe/Berlin"
+ }
+]

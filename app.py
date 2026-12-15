@@ -1,0 +1,292 @@
+"""Fotobeheer (prototype). Start: python app.py [--config config.json] [--demo] [--geen-browser]
+Alleen bereikbaar vanaf deze laptop (127.0.0.1)."""
+import argparse, hashlib, json, mimetypes, os, sys, threading, webbrowser
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HIER)
+from kern.config import laad_config
+from kern.telefoon import Telefoon
+from kern.taken import Taakbeheer, Bezig, Verouderd
+from kern import sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart
+from kern.bestanden import lees_json
+from acties.alle import alle_acties
+
+STATIC = os.path.join(HIER, "static")
+
+
+class Ctx:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.telefoon = Telefoon(cfg)
+        self.log = os.path.join(cfg["werkmap"], "verplaatsingen.tsv")
+        self.trips_pad = cfg.get("trips") or os.path.join(os.path.dirname(cfg["_pad"]), "trips.json")
+
+    def trips(self):
+        return tripsmod.laad(self.trips_pad)
+
+    def sorteer_trips(self):
+        """Trips waar de app zelf in sorteert. Bij indeling 'jaar' geen: alles los in de jaarmap."""
+        return [] if self.cfg.get("indeling") == "jaar" else self.trips()
+
+    def binnen(self, pad):
+        """Mag de app dit pad aanraken? Alleen binnen de eigen mappen."""
+        p = os.path.normcase(os.path.realpath(pad))
+        for k in ("bibliotheek", "import", "twijfel", "quarantaine"):
+            r = os.path.normcase(os.path.realpath(self.cfg[k]))
+            if p == r or p.startswith(r + os.sep):
+                return True
+        return False
+
+
+class App:
+    def __init__(self, cfg):
+        self.ctx = Ctx(cfg)
+        self.acties = alle_acties()
+        self.taken = Taakbeheer(self.ctx, self.acties)
+        self.herstart = False                            # True: na het sluiten stopt het proces met herstart.CODE
+        self.sluit = None                                # stopt server of venster; gezet door wie de app start
+
+
+def maak_handler(app):
+    ctx = app.ctx
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def handle(self):
+            try:
+                super().handle()
+            except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                pass                                     # browser laadde opnieuw of navigeerde weg (WinError 10053): geen fout
+
+        def _json(self, data, code=200):
+            b = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def _bestand(self, pad, ctype=None):
+            if not os.path.isfile(pad):
+                return self._json({"fout": "niet gevonden"}, 404)
+            b = open(pad, "rb").read()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype or mimetypes.guess_type(pad)[0] or "application/octet-stream")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def _host_ok(self):
+            h = (self.headers.get("Host") or "").split(":")[0]
+            return h in ("127.0.0.1", "localhost")
+
+        def do_GET(self):
+            if not self._host_ok():
+                return self._json({"fout": "alleen lokaal"}, 403)
+            u = urlparse(self.path)
+            p, q = u.path, parse_qs(u.query)
+            try:
+                if p in ("/", "/index.html"):
+                    return self._bestand(os.path.join(STATIC, "index.html"))
+                if p.startswith("/static/"):
+                    naam = os.path.basename(p)
+                    return self._bestand(os.path.join(STATIC, naam))
+                if p == "/api/status":
+                    l = sensoren.lampjes(ctx)
+                    return self._json({"lampjes": l, "volgende": sensoren.volgende_stap(l, sensoren.net_opgehaald(ctx)), "taak": app.taken.status()})
+                if p == "/api/overzicht":
+                    from kern.overzicht import overzicht
+                    t = app.taken.status() or {}
+                    return self._json(overzicht(ctx, f"{t.get('id')}:{t.get('fase')}"))
+                if p == "/api/bib/boom":
+                    return self._json(bibliotheek.boom(ctx.cfg["bibliotheek"]))
+                if p == "/api/bib/map":
+                    return self._json(bibliotheek.inhoud(ctx.cfg, q.get("rel", [""])[0], ctx.trips()))
+                if p == "/api/acties":
+                    return self._json([{"naam": a.naam, "titel": a.titel, "uitleg": a.uitleg, "telefoon": a.nodig_telefoon}
+                                       for a in app.acties.values()])
+                if p.startswith("/api/vereisten/"):
+                    return self._json(app.acties[p.rsplit("/", 1)[1]].vereisten(ctx))
+                if p == "/api/taak":
+                    return self._json(app.taken.status())
+                if p == "/api/datums":
+                    return self._json(lees_json(os.path.join(ctx.cfg["werkmap"], "datumcheck.json"), {"items": [], "samenvatting": {}}))
+                if p == "/api/twijfel":
+                    return self._json(twijfel.lijst(ctx.cfg, ctx.sorteer_trips()))
+                if p == "/api/trips":
+                    return self._json(ctx.trips())
+                if p == "/api/mappen":
+                    return self._json(self._mappen())
+                if p == "/api/logboek":
+                    return self._json(app.taken.logboek())
+                if p == "/api/thumb":
+                    return self._thumb(q.get("pad", [""])[0], groot="groot" in q)
+                return self._json({"fout": "onbekend adres"}, 404)
+            except Exception as e:
+                return self._json({"fout": f"{type(e).__name__}: {e}"}, 500)
+
+        def do_POST(self):
+            if not self._host_ok() or self.headers.get("X-Fotobeheer") != "1":
+                return self._json({"fout": "geweigerd"}, 403)
+            p = urlparse(self.path).path
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+                if p.startswith("/api/proef/"):
+                    return self._json({"id": app.taken.start_proef(p.rsplit("/", 1)[1])})
+                if p == "/api/uitvoeren":
+                    app.taken.start_uitvoeren(body.get("plan_id"))
+                    return self._json({"ok": True})
+                if p == "/api/herstart":
+                    t = app.taken.status() or {}
+                    if t.get("fase") in ("controleren", "proef", "uitvoeren", "nacontrole"):
+                        raise Bezig(f"Er loopt nog een actie ({t.get('titel')}). Wacht tot die klaar is.")
+                    if not herstart.is_kind() or not app.sluit:
+                        raise ValueError("Herstarten kan alleen als de app via een start-bat of de snelkoppeling is gestart.")
+                    app.herstart = True
+                    threading.Timer(0.3, app.sluit).start()          # eerst dit antwoord versturen, dan sluiten
+                    return self._json({"ok": True})
+                if p == "/api/stop":
+                    app.taken.stop()
+                    return self._json({"ok": True})
+                if p == "/api/toewijzen":
+                    paden = body.get("bestanden", [])
+                    if not all(ctx.binnen(x) for x in paden):
+                        return self._json({"fout": "pad buiten de fotomappen"}, 400)
+                    gedaan = datumcheck.toewijzen(ctx.cfg, ctx.trips(), paden, body.get("trip"), body.get("datum_modus", "behoud"), ctx.log)
+                    datumcheck.werk_lijst_bij(ctx.cfg["werkmap"], paden)
+                    return self._json({"gedaan": len(gedaan)})
+                if p == "/api/twijfel":
+                    dst = twijfel.besluit(ctx.cfg, body["naam"], body["keuze"], body.get("map"), ctx.log)
+                    return self._json({"naar": dst})
+                if p == "/api/trips":
+                    tripsmod.bewaar(ctx.trips_pad, body)
+                    return self._json({"ok": True})
+                if p.startswith("/api/bib/"):        # niet schuiven terwijl een actie dezelfde bestanden gebruikt
+                    t = app.taken.status() or {}
+                    if t.get("fase") in ("controleren", "proef", "uitvoeren", "nacontrole"):
+                        raise Bezig(f"Er loopt nog een actie ({t.get('titel')}). Wacht tot die klaar is.")
+                if p == "/api/bib/verplaats":
+                    return self._json(bibliotheek.verplaats(ctx.cfg, body.get("paden", []), body.get("doel"), ctx.log))
+                if p == "/api/bib/ongedaan":
+                    return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log))
+                if p == "/api/bib/nieuwe_trip":
+                    return self._json(bibliotheek.nieuwe_trip(ctx.cfg, ctx.trips_pad, body.get("naam"), body.get("paden", []), ctx.log))
+                return self._json({"fout": "onbekend adres"}, 404)
+            except Bezig as e:
+                return self._json({"fout": str(e)}, 409)
+            except (Verouderd, ValueError, FileNotFoundError, KeyError, TypeError) as e:
+                return self._json({"fout": str(e)}, 400)
+            except Exception as e:
+                return self._json({"fout": f"{type(e).__name__}: {e}"}, 500)
+
+        def _mappen(self):
+            bib = ctx.cfg["bibliotheek"]
+            uit = [t["map"] for t in sorted(ctx.sorteer_trips(), key=lambda t: t["van"], reverse=True)]   # indeling jaar: alleen echte mappen
+            if os.path.isdir(bib):
+                uit += sorted([x for x in os.listdir(bib) if os.path.isdir(os.path.join(bib, x))], reverse=True)
+            return uit
+
+        def _thumb(self, pad, groot=False):
+            if not pad or not ctx.binnen(pad) or not os.path.isfile(pad):
+                return self._json({"fout": "geen toegang"}, 403)
+            from PIL import Image, ImageDraw, ImageOps
+            d = os.path.join(ctx.cfg["werkmap"], "thumbs")
+            os.makedirs(d, exist_ok=True)
+            st = os.stat(pad)
+            maat = 1600 if groot else 320
+            t = os.path.join(d, hashlib.sha1(f"{pad}|{st.st_size}|{st.st_mtime}|{maat}".encode()).hexdigest() + ".jpg")
+            if not os.path.exists(t):
+                Image.MAX_IMAGE_PIXELS = 400_000_000                     # 108-200 MP telefoonfoto's zijn echt, geen aanval
+                video = os.path.splitext(pad)[1].lower() in media.VIDEO
+                im = videobeeld(pad) if video else None
+                try:
+                    if im is None and not video:
+                        with Image.open(pad) as bron:
+                            bron.draft("RGB", (maat, maat))                    # JPEG: direct verkleind inlezen (veel sneller)
+                            im = ImageOps.exif_transpose(bron).convert("RGB")  # staand blijft staand
+                    if im is None:
+                        raise ValueError("geen beeld")
+                    im.thumbnail((maat, maat))
+                except Exception:
+                    im = None
+                if im is None:                                               # geen beeld: donker vlak, NIET bewaren
+                    im = Image.new("RGB", (320, 240), (40, 38, 36))          # (anders blijft het donker, ook als het later wel lukt,
+                    t = os.path.join(d, "_mislukt.jpg")                     #  bv. na een codec-installatie; 15 dec)
+                if video:                                                    # speelknopje zodat je ziet dat het een video is
+                    w, h = im.size; r = max(14, min(w, h) // 9); cx, cy = w // 2, h // 2
+                    dr = ImageDraw.Draw(im, "RGBA"); dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 140))
+                    dr.polygon([(cx - r * .35, cy - r * .5), (cx - r * .35, cy + r * .5), (cx + r * .55, cy)], fill=(255, 255, 255, 230))
+                im.save(t, quality=80)
+            return self._bestand(t, "image/jpeg")
+
+    return H
+
+
+def videobeeld(pad):
+    """Eén beeld uit een video (na 1 s, of het eerste als hij korter is) via de ffmpeg van imageio-ffmpeg. None als het niet lukt."""
+    try:
+        import io, subprocess, imageio_ffmpeg
+        from PIL import Image
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        for ss in ("1", "0"):
+            r = subprocess.run([exe, "-v", "error", "-ss", ss, "-i", pad, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
+                               capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if r.stdout:
+                return Image.open(io.BytesIO(r.stdout)).convert("RGB")
+    except Exception:
+        pass
+    return None
+
+
+def start(cfg, poort=None, browser=True):
+    app = App(cfg)
+    poort = poort or cfg["poort"]
+    for p in range(poort, poort + 20):
+        try:
+            srv = ThreadingHTTPServer(("127.0.0.1", p), maak_handler(app))
+            break
+        except OSError:
+            continue
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    print(f"Fotobeheer draait op {url}  (stoppen: Ctrl+C)")
+    if browser:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    return app, srv
+
+
+if __name__ == "__main__":
+    if not herstart.is_kind():                           # bewaker: start de app als kind en herstart op verzoek
+        sys.exit(herstart.bewaak(os.path.abspath(__file__), sys.argv[1:]))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=os.path.join(HIER, "config.json"))
+    ap.add_argument("--demo", action="store_true", help="oefenomgeving met nepbibliotheek en neptelefoon")
+    ap.add_argument("--geen-browser", action="store_true")
+    ap.add_argument("--poort", type=int)
+    ap.add_argument("--log", help="schrijf alle uitvoer ook naar dit bestand")
+    a = ap.parse_args()
+    if a.log:
+        from kern.uitvoer import kopieer_naar
+        kopieer_naar(os.path.join(HIER, a.log))
+    if a.demo:
+        from demo import maak_demo
+        a.config = maak_demo(os.path.join(HIER, "data_demo"))
+    cfg = laad_config(a.config)
+    from kern import venster
+    if venster.al_open(a.poort or cfg["poort"]):         # tweede start: melden in plaats van stil naar een andere poort
+        venster.foutvenster(f"De LTC-app draait al op http://127.0.0.1:{a.poort or cfg['poort']}/ .\n\n"
+                            "Gebruik die, of klik daar op 'App herstarten'. Helemaal opnieuw: eerst stop-ltc.bat.")
+        sys.exit(0)
+    app, srv = start(cfg, a.poort, not a.geen_browser)
+    app.sluit = srv.shutdown
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("Gestopt.")
+    srv.server_close()                                   # poort vrijgeven vóór het nieuwe kind start
+    sys.exit(herstart.CODE if app.herstart else 0)

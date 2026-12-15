@@ -1,0 +1,157 @@
+"""Nagebootste adb voor tests. Staat in $NEP_ADB_DIR/state.json, telefoonopslag in $NEP_ADB_DIR/telefoon.
+Ondersteunt: devices -l, [-s SERIAL] shell CMD, pull [-a] SRC DST, push SRC DST.
+state.json: staat = device|unauthorized|none|offline|twee, breek_na = n (n-de pull breekt af),
+breek_eenmalig = true (de volgende pull breekt één keer af, daarna weer normaal: kabel wiebelt)."""
+import json, os, shutil, sys
+
+# Echte adb schrijft UTF-8; Windows zet Python standaard op de console-codering (cp1252) en
+# crasht dan op Arabische/Chinese bestandsnamen.
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+D = os.environ["NEP_ADB_DIR"]
+ST = os.path.join(D, "state.json")
+TEL = os.path.join(D, "telefoon")
+ROOT = "/storage/emulated/0"
+st = json.load(open(ST))
+
+
+def lokaal(p):
+    for r in (ROOT, "/sdcard"):
+        if p.startswith(r):
+            return TEL + p[len(r):]
+    return p
+
+
+def fout(msg, code=1):
+    sys.stderr.write(msg + "\n"); sys.exit(code)
+
+
+a = sys.argv[1:]
+if a[:1] == ["-s"]:
+    if st["staat"] == "none":
+        fout(f"adb: device '{a[1]}' not found")
+    a = a[2:]
+elif a and a[0] != "devices" and st["staat"] == "twee":
+    fout("adb: more than one device/emulator")
+
+if a[:1] == ["devices"]:
+    print("List of devices attached")
+    s = st["staat"]
+    if s == "device" or s == "twee":
+        print(f"{st['serial']}       device usb:1-1 product:x model:{st['model']} device:y transport_id:1")
+    if s == "twee":
+        print("XYZ999       device usb:1-2 product:p model:Pixel_8 device:z transport_id:2")
+    if s == "unauthorized":
+        print(f"{st['serial']}       unauthorized usb:1-1 transport_id:1")
+    if s == "offline":
+        print(f"{st['serial']}       offline")
+    print()
+    sys.exit(0)
+
+if st["staat"] == "unauthorized":
+    fout("adb: device unauthorized.\nThis adb server's $ADB_VENDOR_KEYS is not set")
+if st["staat"] == "offline":
+    fout("adb: device offline")
+if st["staat"] == "none":
+    fout("adb: no devices/emulators found")
+
+if a[:1] == ["shell"]:
+    # In Python nagebootst (werkt ook op Windows): alleen de commando's die kern/telefoon.py gebruikt.
+    import re, shlex
+    cmd = " ".join(a[1:])
+    if cmd == "getprop ro.product.marketname":
+        print(st.get("marketname", ""))
+        sys.exit(0)
+    m = re.match(r"find (.+?) -type f -exec stat -c '%s\|%Y\|%n' \{\} \+", cmd)
+    if m:
+        root = shlex.split(m.group(1))[0]
+        for d, _, fs in os.walk(lokaal(root)):
+            for f in sorted(fs):
+                q = os.path.join(d, f)
+                st_ = os.stat(q)
+                rel = os.path.relpath(q, TEL).replace(os.sep, "/")
+                sys.stdout.buffer.write(f"{st_.st_size}|{int(st_.st_mtime)}|{ROOT}/{rel}\n".encode("utf-8"))
+        sys.exit(0)
+    m = re.match(r"content query --uri content://media/external/(images|video)/media --projection _data:_size:date_modified "
+                 r"--where \"_data LIKE '%(.+?)%'\"$", cmd)
+    if m:                                   # Android-medialijst: wat een galerij toont (geen .nomedia-mappen, geen verborgen)
+        soort, filt = m.group(1), m.group(2)
+        ext = {"images": (".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp"), "video": (".mp4", ".mov", ".3gp")}[soort]
+        rij = 0
+        for d_, dirs, fs in os.walk(TEL):
+            rel_d = os.path.relpath(d_, TEL).replace(os.sep, "/")
+            verborgen = any(x.startswith(".") for x in rel_d.split("/") if x != ".")
+            pad_d = d_
+            nomedia = False
+            while pad_d.startswith(TEL):
+                if os.path.exists(os.path.join(pad_d, ".nomedia")):
+                    nomedia = True; break
+                if pad_d == TEL: break
+                pad_d = os.path.dirname(pad_d)
+            if verborgen or nomedia:
+                continue
+            for f in sorted(fs):
+                q = os.path.join(d_, f)
+                full = f"{ROOT}/{os.path.relpath(q, TEL).replace(os.sep, '/')}"
+                if f.startswith(".") or not f.lower().endswith(ext) or filt not in full:
+                    continue
+                st_ = os.stat(q)
+                sys.stdout.buffer.write(f"Row: {rij} _data={full}, _size={st_.st_size}, date_modified={int(st_.st_mtime)}\n".encode("utf-8"))
+                rij += 1
+        if not rij:
+            print("No result found.")
+        sys.exit(0)
+    m = re.match(r"stat -c %s (.+?)( 2>/dev/null)?$", cmd)
+    if m:
+        q = lokaal(shlex.split(m.group(1))[0])
+        if os.path.exists(q):
+            print(os.path.getsize(q)); sys.exit(0)
+        sys.exit(1)
+    m = re.match(r"mkdir -p (.+)$", cmd)
+    if m:
+        os.makedirs(lokaal(shlex.split(m.group(1))[0]), exist_ok=True); sys.exit(0)
+    m = re.match(r"mv -n (.+)$", cmd)
+    if m:
+        a_, b_ = [lokaal(x) for x in shlex.split(m.group(1))]
+        if not os.path.exists(b_):
+            os.replace(a_, b_)
+        sys.exit(0)
+    if cmd.startswith("df -k"):
+        print("Filesystem 1K-blocks Used Available Use% Mounted on")
+        print(f"/data 250000000 200000000 {st.get('vrij_kb', 41000000)} 80% /storage/emulated")
+        sys.exit(0)
+    fout("nep-adb: shell-commando niet nagebootst: " + cmd)
+
+if a[:1] == ["pull"]:
+    rest = a[1:]
+    behoud = rest[:1] == ["-a"]
+    if behoud:
+        rest = rest[1:]
+    src, dst = lokaal(rest[0]), rest[1]
+    if not os.path.exists(src):
+        fout(f"adb: error: failed to stat remote object '{rest[0]}': No such file or directory")
+    n = st.get("pulls", 0)
+    st["pulls"] = n + 1
+    json.dump(st, open(ST, "w"))
+    eenmalig = st.get("breek_eenmalig")
+    if eenmalig:
+        st["breek_eenmalig"] = False
+        json.dump(st, open(ST, "w"))
+    if eenmalig or (st.get("breek_na") is not None and n >= st["breek_na"]):
+        data = open(src, "rb").read()
+        open(dst, "wb").write(data[: len(data) // 2])
+        fout("adb: error: failed to copy: connection reset (kabel eruit)")
+    (shutil.copy2 if behoud else shutil.copyfile)(src, dst)
+    print(f"{rest[0]}: 1 file pulled.")
+    sys.exit(0)
+
+if a[:1] == ["push"]:
+    src, dst = a[1], lokaal(a[2])
+    if not os.path.isdir(os.path.dirname(dst)):
+        fout(f"adb: error: failed to copy '{src}' to '{a[2]}': remote secure_mkdirs failed")
+    shutil.copyfile(src, dst)
+    print(f"{src}: 1 file pushed.")
+    sys.exit(0)
+
+fout("nep-adb: onbekend commando " + " ".join(a))

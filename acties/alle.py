@@ -1,0 +1,527 @@
+"""Alle acties: dunne laag boven de geteste kern. Elke actie: vereisten, vingerafdruk, proef, uitvoeren, nacontrole."""
+import hashlib, os, shutil
+from datetime import datetime
+from kern.taken import Actie, Gebruikersfout
+from kern import sorteren, datumcheck, dagmappen, media
+from kern.bestanden import vrije_naam, veilig_kopieren, veilig_verplaatsen, schrijf_json_atomair
+from kern.sensoren import programma_gevonden
+
+
+def _exiftool_ok(ctx):
+    ok = programma_gevonden(ctx.cfg["exiftool"])
+    return {"ok": ok, "tekst": "ExifTool gevonden" if ok else "ExifTool ontbreekt (zie installatie)"}
+
+
+def _telefoon_ok(ctx, schrijven=False):
+    """Is de juiste telefoon verbonden? schrijven=True: de actie verandert iets op de telefoon (Vernieuwen, Naar telefoon)."""
+    t = ctx.telefoon.toestel()
+    serie = ctx.cfg.get("telefoon_serie") or ""
+    if t["staat"] == "verbonden" and serie and t.get("serial") != serie:
+        return {"ok": False, "tekst": f"Verkeerde telefoon verbonden ({t.get('model', '')}): deze app hoort bij een andere telefoon"}
+    if schrijven and ctx.cfg.get("telefoon_alleen_lezen"):
+        return {"ok": False, "tekst": "Alleen lezen: met deze instellingen verandert de app niets op de telefoon"}
+    teksten = {"verbonden": f"Telefoon verbonden ({t.get('model', '')})", "toestaan": "Druk op 'Toestaan' op je telefoon",
+               "geen": "Telefoon niet ingeplugd", "meerdere": "Twee toestellen verbonden: koppel er een los",
+               "offline": "Telefoon reageert niet: kabel opnieuw insteken"}
+    return {"ok": t["staat"] == "verbonden", "tekst": teksten.get(t["staat"], t.get("melding", "Telefoon niet bereikbaar"))}
+
+
+def _mb(mb):
+    """Megabytes voor op het scherm: '<1' i.p.v. een verwarrende 0, één decimaal onder de 10."""
+    return "<1" if 0 < mb < 1 else (round(mb, 1) if mb < 10 else round(mb))
+
+
+def _vingerafdruk(items):
+    """Vingerafdruk van een lijst te doen bestanden; proef en controle gebruiken dezelfde berekening."""
+    return hashlib.sha1(repr(sorted((i["bestand"], i.get("doel", ""), i.get("grootte", 0), i.get("uitkomst", ""), i.get("van", ""))
+                                    for i in items)).encode()).hexdigest()
+
+
+def _map_ok(pad, naam):
+    ok = os.path.isdir(pad)
+    return {"ok": ok, "tekst": f"{naam} gevonden" if ok else f"{naam} niet gevonden: {pad}"}
+
+
+class Ophalen(Actie):
+    naam, titel = "ophalen", "Nieuwe foto's ophalen"
+    uitleg = "Kopieert nieuwe foto's en video's van je telefoon naar _Import telefoon. Op de telefoon verandert niets."
+    nodig_telefoon = True
+
+    def vereisten(self, ctx):
+        return [_telefoon_ok(ctx), _map_ok(os.path.dirname(ctx.cfg["import"]) or ctx.cfg["import"], "Gebruikersmap")]
+
+    GEZIEN = "opgehaald_namen.txt"     # alles wat de app ooit ophaalde: komt nooit opnieuw
+
+    def _bekend(self, ctx):
+        """Wat al eens op de laptop was: (naam, grootte)-paren, plus oude lijsten met alleen namen.
+        Alleen de naam is niet genoeg: WhatsApp-namen (IMG-…-WA0001) herhalen zich, zeker met een tweede telefoon."""
+        paren, namen = set(), set()
+        for k in ("bibliotheek", "import", "twijfel", "quarantaine"):
+            for d, _, fs in os.walk(ctx.cfg[k]):
+                for f in fs:
+                    try:
+                        paren.add((f.lower(), os.path.getsize(os.path.join(d, f))))
+                    except OSError:
+                        namen.add(f.lower())
+        lijsten = [os.path.join(ctx.cfg["werkmap"], self.GEZIEN)]   # 15 dec: extra_namen.txt is hierin opgegaan
+        for lijst in lijsten:
+            if lijst and os.path.exists(lijst):
+                with open(lijst, encoding="utf-8-sig") as f:
+                    for l in f:
+                        l = l.strip()
+                        if "|" in l:                       # nieuw formaat: naam|grootte
+                            n, g = l.rsplit("|", 1)
+                            if g.isdigit():
+                                paren.add((n.lower(), int(g)))
+                                continue
+                        if l:
+                            namen.add(l.lower())          # oud formaat: alleen naam
+        return paren, namen
+
+    def _nieuw(self, ctx):
+        paren, namen = self._bekend(ctx)
+        root, overslaan = ctx.cfg["telefoon_root"], ctx.cfg.get("telefoon_overslaan", [])
+        uit = []
+        bronnen = ctx.telefoon.lijst(ctx.cfg["telefoon_mappen"])
+        if ctx.cfg.get("whatsapp_uit_galerij", True):          # optie A: alleen WhatsApp-media die de Galerij toont
+            gezien_pad = {f["pad"] for f in bronnen}
+            wa = [f for f in ctx.telefoon.galerij("WhatsApp/Media/") if f["pad"] not in gezien_pad and "/." not in f["pad"]]
+            bronnen += [{**f, "_wa": True} for f in wa]
+        for f in bronnen:
+            n = os.path.basename(f["pad"]).lower()
+            wa = f.get("_wa")                     # WhatsApp uit de Galerij: oude namenlijsten tellen niet (11 dec)
+            # Namen die zich herhalen (IMG-…-WA0001, Snapchat-123.jpg): alleen naam+grootte telt, ook buiten de
+            # WhatsApp-map, bv. in een Galerij-album (12 dec: 14 album-foto's bleven anders liggen). Echte dubbelen
+            # vangt Sorteren daarna op inhoud.
+            herhaalt = wa or media.is_whatsapp(os.path.basename(f["pad"])) or n.startswith("snapchat-")
+            if (media.is_media(f["pad"]) and (n, f["grootte"]) not in paren and (herhaalt or n not in namen)
+                    and (wa or not any(s in f["pad"][len(root):] for s in overslaan))):
+                uit.append(f)
+        return uit
+
+    def _items(self, ctx):
+        return [{"bestand": f["pad"], "naam": os.path.basename(f["pad"]), "uitkomst": "ophalen", "grootte": f["grootte"],
+                 "reden": f"{f['grootte'] / 1e6:.1f} MB uit {f['pad'].split('/')[-2]}, "
+                           f"gemaakt {datetime.fromtimestamp(f['mtime']):%d-%m-%Y}"} for f in self._nieuw(ctx)]
+
+    def vingerafdruk(self, ctx):
+        return _vingerafdruk(self._items(ctx))
+
+    def proef(self, ctx, vg):
+        items = self._items(ctx)
+        mb = sum(i["grootte"] for i in items) / 1e6
+        vrij = shutil.disk_usage(os.path.dirname(ctx.cfg["import"]) or ".").free / 1e6
+        if mb + 2000 > vrij:
+            raise Gebruikersfout(f"Niet genoeg ruimte op de laptop: nodig {mb / 1000:.1f} GB (+2 GB marge), vrij {vrij / 1000:.1f} GB.")
+        import time as _t
+        schrijf_json_atomair(os.path.join(ctx.cfg["werkmap"], "ophalen.json"), {"t": _t.time()})
+        return {"items": items, "samenvatting": {"nieuw": len(items), "MB": _mb(mb)}, "vingerafdruk": _vingerafdruk(items),
+                "melding": "Geen nieuwe foto's op je telefoon." if not items else f"{len(items)} nieuwe bestanden gevonden."}
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        gedaan = []
+        for i, it in enumerate(plan["items"]):
+            if stop.is_set():
+                break
+            dst = vrije_naam(os.path.join(ctx.cfg["import"], it["naam"]))
+            ctx.telefoon.ophalen(it["bestand"], dst, it["grootte"])
+            gedaan.append({"van": it["bestand"], "naar": dst, "grootte": it["grootte"]})
+            with open(os.path.join(ctx.cfg["werkmap"], self.GEZIEN), "a", encoding="utf-8") as f:
+                f.write(f"{it['naam']}|{it['grootte']}\n")
+            vg(i + 1, len(plan["items"]), it["naam"])
+        return {"gedaan": gedaan, "melding": f"{len(gedaan)} nieuwe bestanden opgehaald. Volgende stap: Sorteren."}
+
+    def nacontrole(self, ctx, plan, res):
+        return [f"{os.path.basename(g['naar'])} is onvolledig" for g in res["gedaan"]
+                if not os.path.exists(g["naar"]) or os.path.getsize(g["naar"]) != g["grootte"]]
+
+
+class Sorteren(Actie):
+    naam, titel = "sorteren", "Sorteren"
+    uitleg = ("Zet de import in de Fotobibliotheek (jaarmap, of tripmap als je met trips werkt). Dubbelen naar quarantaine, twijfel naar jou. "
+              "Bestanden zonder datum erin (WhatsApp) krijgen meteen de datum, zoals bij Datums herstellen; eerst gaat een kopie naar de quarantaine.")
+
+    def vereisten(self, ctx):
+        n = sum(1 for _ in media.alle_media(ctx.cfg["import"])) if os.path.isdir(ctx.cfg["import"]) else 0
+        return [{"ok": n > 0, "tekst": f"Import: {n} bestanden" if n else "Import is leeg"}, _exiftool_ok(ctx),
+                _map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
+
+    def vingerafdruk(self, ctx):
+        return sorteren.vingerafdruk_map(ctx.cfg["import"])
+
+    def proef(self, ctx, vg):
+        r = sorteren.maak_plan(ctx.cfg, ctx.sorteer_trips(), vg, tz_trips=ctx.trips())
+        bib = ctx.cfg["bibliotheek"]
+        vrij = shutil.disk_usage(bib if os.path.isdir(bib) else ctx.cfg["import"]).free / 1e6
+        if r["MB_kopie"] + 2000 > vrij:
+            raise Gebruikersfout(f"Niet genoeg ruimte voor de kopieën: nodig {r['MB_kopie'] / 1000:.1f} GB (+2 GB marge), vrij {vrij / 1000:.1f} GB.")
+        return r
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        return sorteren.voer_uit(ctx.cfg, plan, vg, stop, ctx.log)
+
+    def nacontrole(self, ctx, plan, res):
+        return sorteren.nacontrole(ctx.cfg, plan, res)
+
+
+class Datums(Actie):
+    naam, titel = "datums", "Datums & trips controleren"
+    uitleg = "Zoekt bestanden met een verkeerde of ontbrekende datum, of in de verkeerde tripmap. Zekere gevallen herstelt de app; voorstellen en twijfel leg je zelf vast."
+
+    def vereisten(self, ctx):
+        return [_exiftool_ok(ctx), _map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
+
+    def vingerafdruk(self, ctx):
+        return sorteren.vingerafdruk_map(ctx.cfg["bibliotheek"])
+
+    def proef(self, ctx, vg):
+        r = datumcheck.controleer(ctx.cfg, ctx.sorteer_trips(), vg)
+        for it in r["items"]:
+            it["uitkomst"] = it["categorie"]
+        schrijf_json_atomair(os.path.join(ctx.cfg["werkmap"], "datumcheck.json"), r)
+        return r
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        res = datumcheck.voer_auto_uit(ctx.cfg, plan, vg, stop, ctx.log)
+        datumcheck.werk_lijst_bij(ctx.cfg["werkmap"], [g["van"] for g in res["gedaan"]])
+        return res
+
+    def nacontrole(self, ctx, plan, res):
+        return [f"{os.path.basename(g['naar'])} niet gevonden" for g in res["gedaan"] if not os.path.exists(g["naar"])]
+
+
+class Dagmappen(Actie):
+    naam, titel = "dagmappen", "Dagmappen opheffen"
+    uitleg = "Haalt bestaande dagmappen (JJJJ-MM-DD) weg: de foto's gaan naar hun tripmap. Albums blijven zoals ze zijn."
+
+    def vereisten(self, ctx):
+        return [_map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
+
+    @staticmethod
+    def _vind(ctx):
+        r = dagmappen.vind(ctx.cfg["bibliotheek"])
+        for it in r["items"]:
+            it["uitkomst"] = "omhoog"
+        return r
+
+    def vingerafdruk(self, ctx):
+        return _vingerafdruk(self._vind(ctx)["items"])     # zelfde items als de proef, anders klopt de vergelijking nooit
+
+    def proef(self, ctx, vg):
+        r = self._vind(ctx)
+        return {**r, "vingerafdruk": _vingerafdruk(r["items"])}
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        return dagmappen.voer_uit(plan, vg, stop, ctx.log)
+
+    def nacontrole(self, ctx, plan, res):
+        over = dagmappen.vind(ctx.cfg["bibliotheek"])["samenvatting"]["bestanden"]
+        return [f"er staan nog {over} bestanden in dagmappen"] if over else []
+
+
+class Platmaken(Actie):
+    naam, titel = "plat", "Alles in jaarmappen"
+    uitleg = ("Zet elke foto uit een trip- of dagmap los in zijn jaarmap (bv. 2022). Albums en Screenshots blijven staan. "
+              "Niets wordt gewist; lege mappen worden opgeruimd en elke verplaatsing staat in het logboek.")
+
+    def vereisten(self, ctx):
+        return [_map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
+
+    @staticmethod
+    def _vind(ctx):
+        r = dagmappen.vind_plat(ctx.cfg["bibliotheek"])
+        for it in r["items"]:
+            it["uitkomst"] = "naar jaarmap"
+        return r
+
+    def vingerafdruk(self, ctx):
+        return _vingerafdruk(self._vind(ctx)["items"])
+
+    def proef(self, ctx, vg):
+        r = self._vind(ctx)
+        if not r["items"]:
+            r["melding"] = "Alles staat al los in de jaarmappen; er verandert niets."
+        return {**r, "vingerafdruk": _vingerafdruk(r["items"])}
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        return dagmappen.voer_uit(plan, vg, stop, ctx.log)
+
+    def nacontrole(self, ctx, plan, res):
+        over = dagmappen.vind_plat(ctx.cfg["bibliotheek"])["samenvatting"]["bestanden"]
+        return [f"er staan nog {over} bestanden in submappen van jaarmappen"] if over else []
+
+
+class Datumherstel(Actie):
+    naam, titel = "datumherstel", "Datums herstellen"
+    uitleg = ("Bestanden zonder datum erin (vooral WhatsApp) krijgen de beste datum, in het bestand zelf: zo zet je Galerij ze "
+              "op de juiste dag. Bron: de telefoon (als die is aangesloten en het precies hetzelfde bestand is), anders de naam. "
+              "Een datum die er al in staat blijft. Eerst gaat een kopie van elk origineel naar de quarantaine.")
+
+    def vereisten(self, ctx):
+        t = _telefoon_ok(ctx)
+        return [_exiftool_ok(ctx), _map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek"),
+                {"ok": True, "tekst": t["tekst"] + (" (bron voor ontvangsttijden)" if t["ok"] else " - de app gebruikt dan alleen de namen")}]
+
+    def vingerafdruk(self, ctx):
+        return sorteren.vingerafdruk_map(ctx.cfg["bibliotheek"])
+
+    def proef(self, ctx, vg):
+        from kern import datumherstel
+        tijden = {}
+        if _telefoon_ok(ctx)["ok"]:                     # alleen lezen: lijst met bestandsdatums
+            lijst = ctx.telefoon.lijst(ctx.cfg["telefoon_mappen"]) + ctx.telefoon.galerij("WhatsApp/Media/")
+            tijden = datumherstel.telefoon_tijden(lijst)
+        r = datumherstel.maak_plan(ctx.cfg, ctx.trips(), tijden, vg)
+        vrij = shutil.disk_usage(ctx.cfg["quarantaine"] if os.path.isdir(ctx.cfg["quarantaine"]) else ctx.cfg["bibliotheek"]).free / 1e6
+        if r["MB_kopie"] + 2000 > vrij:
+            raise Gebruikersfout(f"Niet genoeg ruimte voor de kopieën: nodig {r['MB_kopie'] / 1000:.1f} GB (+2 GB marge), vrij {vrij / 1000:.1f} GB.")
+        return r
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        from kern import datumherstel
+        return datumherstel.voer_uit(ctx.cfg, ctx.trips(), plan, vg, stop, ctx.log)
+
+    def nacontrole(self, ctx, plan, res):
+        from kern import datumherstel
+        return datumherstel.nacontrole(ctx.cfg, ctx.trips(), res)
+
+
+class Locaties(Actie):
+    naam, titel = "locaties", "Locaties aanvullen"
+    uitleg = ("Snapchat-bestanden zonder plek krijgen er een, in het bestand zelf: uit een Snapchat-export (zelfde snap) of "
+              "anders van de dichtstbijzijnde foto met GPS binnen 1 dag (dan 'geschat'). WhatsApp-foto's en bestanden die al een "
+              "plek hebben blijven zoals ze zijn. Eerst gaat een kopie van elk origineel naar de quarantaine. "
+              "Doe dit vóór Datums herstellen: dan krijgen snaps ook de juiste tijdzone.")
+
+    def _exports(self, ctx):
+        d = ctx.cfg.get("snapchat_exports") or os.path.join(ctx.cfg["werkmap"], "snapchat-export")
+        os.makedirs(d, exist_ok=True)
+        return d, sorted(os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(".zip"))
+
+    def vereisten(self, ctx):
+        d, z = self._exports(ctx)
+        return [_exiftool_ok(ctx), _map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek"),
+                {"ok": True, "tekst": f"{len(z)} Snapchat-export(s) gevonden in {d}" if z else
+                 f"Geen Snapchat-export in {d} (mag: dan alleen plekken van foto's ernaast)"}]
+
+    def vingerafdruk(self, ctx):
+        return sorteren.vingerafdruk_map(ctx.cfg["bibliotheek"])
+
+    def proef(self, ctx, vg):
+        from kern import locaties
+        r = locaties.maak_plan(ctx.cfg, ctx.trips(), self._exports(ctx)[1], vg)
+        vrij = shutil.disk_usage(ctx.cfg["quarantaine"] if os.path.isdir(ctx.cfg["quarantaine"]) else ctx.cfg["bibliotheek"]).free / 1e6
+        if r["MB_kopie"] + 2000 > vrij:
+            raise Gebruikersfout(f"Niet genoeg ruimte voor de kopieën: nodig {r['MB_kopie'] / 1000:.1f} GB (+2 GB marge), vrij {vrij / 1000:.1f} GB.")
+        return r
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        from kern import locaties
+        return locaties.voer_uit(ctx.cfg, plan, vg, stop, ctx.log)
+
+    def nacontrole(self, ctx, plan, res):
+        from kern import locaties
+        return locaties.nacontrole(ctx.cfg, res)
+
+
+class Bijwerken(Actie):
+    naam, titel = "bijwerken", "Naar telefoon"
+    uitleg = ("Maakt de kopie op je telefoon gelijk aan de bibliotheek: nieuwe foto's erop, verplaatste foto's ook op de telefoon "
+              "verplaatsen. Wat niet meer in de bibliotheek staat, of op de telefoon wordt vervangen, gaat op de telefoon naar _Opruimen; er wordt niets gewist.")
+    nodig_telefoon = True
+    OPRUIM = "_Opruimen/Fotobibliotheek (niet meer op laptop)"
+    VERVANGEN = "_Opruimen/Vervangen door laptop"
+
+    def vereisten(self, ctx):
+        return [_telefoon_ok(ctx, schrijven=True), _map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
+
+    def _elders(self, ctx):
+        if getattr(self, "_el_cache", None) is None:
+            from kern import telefoonstand as ts
+            self._el_cache = ts.elders(ctx)
+        return self._el_cache
+
+    def _verschil(self, ctx):
+        self._el_cache = None
+        bib = ctx.cfg["bibliotheek"]
+        troot = f"{ctx.cfg['telefoon_root']}/{ctx.cfg['telefoon_bibliotheek']}"
+        # zelfde lijst als Vernieuwen: alleen foto's/video's, geen verborgen bestanden (.nomedia, prullenbak .trashed-…)
+        from kern import telefoonstand as ts
+        optel = {rel: v["g"] for rel, v in ts.telefoon_nu(ctx).items()}
+        lib = {}
+        for p in media.alle_media(bib):
+            lib[os.path.relpath(p, bib).replace("\\", "/")] = (p, os.path.getsize(p))
+        oud = {}                                  # op telefoon, niet (meer) in bibliotheek: (naam, grootte) -> [rel]
+        for rel, g in optel.items():
+            if rel not in lib:
+                oud.setdefault((rel.rsplit("/", 1)[-1], g), []).append(rel)
+        verplaatsen, zetten = [], []
+        for rel, (p, g) in sorted(lib.items()):
+            if optel.get(rel) == g:
+                continue
+            kand = oud.get((os.path.basename(p), g)) if rel not in optel else None
+            if kand:
+                van = kand.pop(0)
+                verplaatsen.append({"bestand": f"{troot}/{van}", "doel": f"{troot}/{rel}", "naam": os.path.basename(p), "grootte": g,
+                                    "uitkomst": "verplaatsen op telefoon", "reden": f"{van} -> {rel}"})
+            elif rel not in optel and (os.path.basename(p).lower(), g) in self._elders(ctx):
+                continue                          # staat al elders op de telefoon (bv. Galerij-album): niet dubbel zetten
+            else:
+                zetten.append({"bestand": p, "naam": os.path.basename(p), "rel": rel, "grootte": g, "doel": f"{troot}/{rel}",
+                               "uitkomst": "nieuw" if rel not in optel else "gewijzigd", "reden": rel})
+        opruimen = [{"bestand": f"{troot}/{rel}", "doel": f"{ctx.cfg['telefoon_root']}/{self.OPRUIM}/{rel}", "naam": rel.rsplit("/", 1)[-1],
+                     "grootte": g, "uitkomst": "naar _Opruimen op telefoon", "reden": rel}
+                    for (naam, g), rels in oud.items() for rel in rels]
+        return verplaatsen + opruimen + zetten
+
+    def vingerafdruk(self, ctx):
+        return _vingerafdruk(self._verschil(ctx))
+
+    def _vangnet(self, ctx):
+        """Niet exporteren zolang er op de telefoon iets veranderd is dat de laptop nog niet weerspiegelt (ontwerp §6.3).
+        Geeft (serial, telefoonstand) terug: daaruit wordt na de export de nieuwe momentopname gemaakt."""
+        from kern import telefoonstand as ts
+        from acties.vernieuwen import Vernieuwen
+        naar_vernieuwen = {"actie": "vernieuwen", "tekst": "Naar vernieuwen"}
+        serial = ctx.telefoon.toestel().get("serial")
+        if ts.lees_stand(ctx.cfg["werkmap"], serial) is None:
+            raise Gebruikersfout("Vernieuw eerst één keer, dan weet de app wat er op je telefoon staat.", knop=naar_vernieuwen)
+        items, _, _ = Vernieuwen()._items(ctx)
+        open_ = [i for i in items if i["uitkomst"] in Vernieuwen.OPENSTAAND]
+        if open_ and all(i["uitkomst"] == "nakijken" for i in open_):
+            raise Gebruikersfout(f"Op je telefoon staan {len(open_)} foto's die de app niet zeker kan plaatsen. Leg ze eerst in de "
+                                 "Bibliotheek in dezelfde map als op je telefoon; daarna kun je exporteren.")
+        if open_:
+            tel = lambda u: sum(1 for i in open_ if i["uitkomst"] == u)
+            delen = [f"{n} {w}" for n, w in ((tel("verplaatsen"), "verplaatst"), (tel("ophalen"), "nieuw"),
+                                             (tel("naar quarantaine"), "weggegooid"), (tel("nakijken"), "om na te kijken")) if n]
+            raise Gebruikersfout(f"Op je telefoon is iets veranderd ({', '.join(delen)}). Eerst vernieuwen, anders gaat dat verloren.",
+                                 knop=naar_vernieuwen)
+        return serial, ts.telefoon_nu(ctx)
+
+    def proef(self, ctx, vg):
+        serial, stand_voor = self._vangnet(ctx)
+        items = self._verschil(ctx)
+        mb = sum(i["grootte"] for i in items if i["uitkomst"] in ("nieuw", "gewijzigd")) / 1e6
+        vrij = ctx.telefoon.vrij_gb()
+        if vrij is not None and mb / 1000 + 1 > vrij:
+            raise Gebruikersfout(f"Niet genoeg ruimte op de telefoon: nodig {mb / 1000:.1f} GB (+1 GB marge), vrij {vrij} GB.")
+        tel = lambda u: sum(1 for i in items if i["uitkomst"] == u)
+        plan = {"items": items, "vingerafdruk": _vingerafdruk(items), "serial": serial, "stand_voor": stand_voor,
+                "samenvatting": {"erop zetten": tel("nieuw") + tel("gewijzigd"), "verplaatsen": tel("verplaatsen op telefoon"),
+                                 "naar _Opruimen": tel("naar _Opruimen op telefoon"), "MB": _mb(mb)}}
+        n = len(Ophalen()._nieuw(ctx))
+        if n:
+            plan["waarschuwing"] = {"tekst": f"Er staan nog {n} nieuwe foto's op je telefoon. Eerst importeren?",
+                                    "knop": {"actie": "ophalen", "tekst": "Eerst importeren"}}
+        return plan
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        """Na afloop (ook bij stoppen of een fout) wordt de momentopname: de stand van vóór de export plus wat er gedaan
+        is. Zo telt de eigen export nooit als telefoonwijziging, en wat je tijdens de export op je telefoon doet wel."""
+        if ctx.cfg.get("telefoon_alleen_lezen"):          # tweede slot, naast de vereisten
+            raise Gebruikersfout("Alleen lezen: met deze instellingen verandert de app niets op de telefoon")
+        import time as _t
+        from kern import telefoonstand as ts
+        troot = f"{ctx.cfg['telefoon_root']}/{ctx.cfg['telefoon_bibliotheek'].strip('/')}/"
+        rel = lambda pad: pad[len(troot):] if pad.startswith(troot) else None
+        stand = dict(plan.get("stand_voor") or {})
+        bewaar_map = _t.strftime("%Y-%m-%d %H%M%S")
+        gedaan = []
+        try:
+            for i, it in enumerate(plan["items"]):
+                if stop.is_set():
+                    break
+                if it["uitkomst"] in ("nieuw", "gewijzigd"):
+                    if it["uitkomst"] == "gewijzigd":          # nooit overschrijven: telefoonversie eerst apart zetten
+                        ctx.telefoon.verplaats(it["doel"], f"{ctx.cfg['telefoon_root']}/{self.VERVANGEN}/{bewaar_map}/{rel(it['doel'])}")
+                    ctx.telefoon.zetten(it["bestand"], it["doel"])
+                    stand[rel(it["doel"])] = {"g": it["grootte"], "t": int(_t.time())}
+                else:
+                    ctx.telefoon.verplaats(it["bestand"], it["doel"])
+                    oud = stand.pop(rel(it["bestand"]), {"g": it["grootte"], "t": 0})
+                    if rel(it["doel"]):                  # verplaatst binnen de bibliotheek (niet naar _Opruimen)
+                        stand[rel(it["doel"])] = oud
+                gedaan.append(it)
+                vg(i + 1, len(plan["items"]), f"{it['uitkomst']}: {it['reden']}")
+        finally:
+            if plan.get("serial"):
+                ts.bewaar_stand(ctx.cfg["werkmap"], plan["serial"], stand)
+        return {"gedaan": gedaan, "melding": f"Telefoon bijgewerkt: {len(gedaan)} wijzigingen."}
+
+    def nacontrole(self, ctx, plan, res):
+        return self._controleer(ctx, res)
+
+    def _controleer(self, ctx, res):
+        fout = []
+        for g in res["gedaan"][:300]:
+            if ctx.telefoon.grootte(g["doel"]) != g["grootte"]:
+                fout.append(f"{g['naam']} staat niet goed op de telefoon")
+            elif g["uitkomst"] not in ("nieuw", "gewijzigd") and ctx.telefoon.grootte(g["bestand"]) != -1:
+                fout.append(f"{g['naam']} staat nog op de oude plek op de telefoon")
+        return fout
+
+
+class Backup(Actie):
+    naam, titel = "backup", "Back-up"
+    uitleg = "Kopieert nieuwe en gewijzigde bestanden naar de externe schijf. Oude versies worden apart bewaard, niets gewist."
+
+    def vereisten(self, ctx):
+        d = ctx.cfg.get("backup_doel")
+        return [{"ok": bool(d) and os.path.isdir(d), "tekst": f"Back-upschijf gevonden: {d}" if d and os.path.isdir(d)
+                 else "Back-upschijf niet aangesloten of niet ingesteld (config.json: backup_doel)"}]
+
+    def _verschil(self, ctx):
+        bib, doel = ctx.cfg["bibliotheek"], os.path.join(ctx.cfg["backup_doel"], "Fotobibliotheek")
+        res = []
+        for d, _, fs in os.walk(bib):
+            for f in fs:
+                p = os.path.join(d, f)
+                rel = os.path.relpath(p, bib)
+                q = os.path.join(doel, rel)
+                if not os.path.exists(q) or os.path.getsize(q) != os.path.getsize(p):
+                    res.append({"bestand": p, "naam": f, "rel": rel, "doel": q, "grootte": os.path.getsize(p),
+                                "uitkomst": "nieuw" if not os.path.exists(q) else "gewijzigd", "reden": rel})
+        return res
+
+    def vingerafdruk(self, ctx):
+        return _vingerafdruk(self._verschil(ctx))
+
+    def proef(self, ctx, vg):
+        items = self._verschil(ctx)
+        return {"items": items, "vingerafdruk": _vingerafdruk(items), "samenvatting": {"te kopieren": len(items), "MB": _mb(sum(i["grootte"] for i in items) / 1e6)}}
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        stempel = datetime.now().strftime("%Y-%m-%d %H%M")
+        versies = os.path.join(ctx.cfg["backup_doel"], "_oude versies", stempel)
+        gedaan = []
+        for i, it in enumerate(plan["items"]):
+            if stop.is_set():
+                break
+            if os.path.exists(it["doel"]):
+                veilig_verplaatsen(it["doel"], os.path.join(versies, os.path.dirname(it["rel"])), ctx.log)
+            veilig_kopieren(it["bestand"], it["doel"], ctx.log)
+            gedaan.append(it)
+            vg(i + 1, len(plan["items"]), it["rel"])
+        schrijf_json_atomair(os.path.join(ctx.cfg["werkmap"], "backup.json"), {"laatst": datetime.now().isoformat(timespec="seconds")})
+        return {"gedaan": gedaan, "melding": f"Back-up klaar: {len(gedaan)} bestanden bijgewerkt."}
+
+    def nacontrole(self, ctx, plan, res):
+        return [f"{g['rel']} klopt niet op de back-upschijf" for g in res["gedaan"]
+                if not os.path.exists(g["doel"]) or os.path.getsize(g["doel"]) != g["grootte"]]
+
+
+class Later(Actie):
+    def __init__(self, naam, titel, uitleg):
+        self.naam, self.titel, self.uitleg = naam, titel, uitleg
+
+    def vereisten(self, ctx):
+        return [{"ok": False, "tekst": "Komt in een volgende versie van het prototype"}]
+
+
+def alle_acties():
+    from acties.vernieuwen import Vernieuwen      # hier: vernieuwen.py gebruikt hulpjes uit dit bestand
+    lijst = [Ophalen(), Vernieuwen(), Sorteren(), Datums(), Dagmappen(), Platmaken(), Locaties(), Datumherstel(), Bijwerken(), Backup(),
+             Later("snapchat", "Snapchat-export", "Datum en locatie uit memories_history.json toevoegen (script getest, knop volgt)."),
+             Later("opruimen", "Telefoon opruimen", "Download sorteren naar _Opruimen (script bestaat, knop volgt).")]
+    return {a.naam: a for a in lijst}

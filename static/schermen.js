@@ -1,0 +1,215 @@
+// Schermen van de LTC-app: Start, Importeren en sorteren, Exporteren, Bibliotheek en Beheer.
+"use strict";
+const main = document.getElementById("scherm");
+
+// ---------- stappen per scherm ----------
+const telefoonWerkt = () => lamp("telefoon").kleur === "groen";
+const STAPLIJST = {
+  importeren: [
+    { id: "ophalen", naam: "Nieuwe foto's", telefoon: true, regel: () => "Van je telefoon naar de import" },
+    { id: "vernieuwen", naam: "Vernieuwen", telefoon: true, regel: () => "Wat je op je telefoon veranderde ook op de laptop" },
+    { id: "sorteren", naam: "Sorteren", regel: () => lamp("import").aantal ? `${lamp("import").aantal} bestanden wachten` : "Import is leeg", werk: () => !!lamp("import").aantal },
+    { id: "nakijken", naam: "Nakijken", regel: () => { const t = lamp("twijfel").aantal || 0, d = lamp("datums").aantal; return d == null ? `${t} twijfel · datums nog niet gecontroleerd` : `${t} twijfel · ${d} datumvragen`; }, werk: () => !!(lamp("twijfel").aantal || lamp("datums").aantal) },
+  ],
+  exporteren: [
+    { id: "bijwerken", naam: "Naar telefoon", telefoon: true, regel: () => "De bibliotheek op je telefoon gelijk maken" },
+    { id: "backup", naam: "Back-up", regel: () => `Externe schijf · laatste: ${lamp("backup").tekst || "nooit"}`, werk: () => ["rood", "oranje"].includes(lamp("backup").kleur) },
+  ],
+};
+const SCHERM_VAN = { ophalen: "importeren", vernieuwen: "importeren", sorteren: "importeren", nakijken: "importeren", twijfel: "importeren", datums: "importeren", bijwerken: "exporteren", backup: "exporteren" };
+const TITELS = { importeren: ["Importeren en sorteren", "Van je telefoon naar je bibliotheek."], exporteren: ["Exporteren", "Van je bibliotheek naar je telefoon en je back-up."] };
+
+let huidig = null, openStapId = null, stopStappen = null, herteken = () => {};
+
+function StappenScherm(naam, kies) {
+  const lijst = el("ol", { class: "stappenlijst" });
+  const werk = el("section", { id: "werk" });
+  const [titel, uitleg] = TITELS[naam];
+  vul(main, el("header", { class: "schermkop" }, el("h2", {}, titel), el("p", {}, uitleg)), lijst, werk);
+  let vorige = "";
+  const teken = () => {
+    const regels = STAPLIJST[naam].map((st) => [st.id, st.regel(), st.werk ? st.werk() : false, st.telefoon && !telefoonWerkt()]);
+    const sleutel = JSON.stringify([regels, openStapId]);
+    if (sleutel === vorige) return;            // alleen tekenen als er iets veranderde: anders kan een klik wegvallen
+    vorige = sleutel;
+    lijst.replaceChildren(...STAPLIJST[naam].map((st, i) => {
+      const wacht = st.telefoon && !telefoonWerkt();
+      const cls = ["stap", st.werk && st.werk() ? "werk" : "", wacht ? "wacht" : "", st.id === openStapId ? "open" : ""].join(" ");
+      return el("li", { class: cls, "data-stap": st.id },
+        el("span", { class: "halte", "aria-hidden": "true" }, i + 1),
+        el("div", {}, el("button", { class: "stapnaam", disabled: wacht, onclick: () => window.openStap(st.id) }, st.naam), el("span", { class: "regel" }, st.regel())),
+        wacht ? el("span", { class: "wachtlabel" }, "wacht op telefoon") : null);
+    }));
+  };
+  if (stopStappen) stopStappen();
+  stopStappen = opStatus(() => (huidig === naam ? teken() : (stopStappen && stopStappen())));
+  herteken = teken;
+  if (kies) openWerk(kies, werk);
+  teken();
+}
+
+function openWerk(id, werk) {
+  openStapId = id;
+  if (id !== "nakijken" && id !== "twijfel" && id !== "datums") return openPaneel(werk, id);
+  const doel = el("div");
+  const knoppen = [["twijfel", "Twijfelgevallen"], ["datums", "Datums controleren"], ["datumsLijst", "Voorstellen en zelf kiezen"]].map(([n, t]) =>
+    el("button", { class: "knop", "aria-pressed": "false", onclick: (e) => { knoppen.forEach((k) => k.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); openPaneel(doel, n); } }, t));
+  werk.dataset.token = "";
+  vul(werk, el("h2", {}, "Nakijken"), el("div", { class: "keuze knoppen" }, knoppen), doel);
+  const start = id === "datums" ? 1 : id === "twijfel" ? 0 : lamp("twijfel").aantal ? 0 : (lamp("datums").aantal == null ? 1 : 2);
+  knoppen[start].click();
+}
+
+// Vanuit een melding of kaart naar een stap springen (ook over schermen heen).
+window.openStap = (id) => {
+  const s = SCHERM_VAN[id] || "importeren";
+  if (huidig !== s) { gaNaar(s, id); return; }
+  openWerk(id, document.getElementById("werk"));
+  herteken();
+};
+
+// ---------- Start ----------
+async function StartScherm() {
+  const kaart = el("div", { class: "telkaart geen" });
+  const rest = el("div");
+  vul(main, el("header", { class: "schermkop" }, el("h2", {}, "Start"), el("p", {}, "Eerst je telefoon; daarna zie je wat er te doen is.")), kaart, rest);
+  const ververs = async () => {
+    if (huidig !== "start") return;
+    let o;
+    try { o = await API.get("/api/overzicht"); } catch (e) { return setTimeout(ververs, 3000); }
+    if (huidig !== "start") return;
+    const t = o.telefoon, staat = t.staat;
+    const tekst = {
+      geen: ["○", "Sluit je telefoon aan", "Gebruik de USB-kabel. De app ziet het vanzelf."],
+      toestaan: ["!", "Telefoon gevonden", "Tik op je telefoon op Toestaan (USB-foutopsporing)."],
+      verbonden: ["✓", `${t.model || "Telefoon"} werkt`, "Verbonden en toegestaan."],
+    }[staat] || ["✕", "Telefoon reageert niet", t.melding || "Steek de kabel opnieuw in."];
+    kaart.className = "telkaart " + ({ geen: "geen", toestaan: "toestaan", verbonden: "verbonden" }[staat] || "fout");
+    vul(kaart, el("span", { class: "ico", "aria-hidden": "true" }, tekst[0]), el("div", {}, el("b", {}, tekst[1]), el("span", {}, tekst[2])));
+    if (staat !== "verbonden") {
+      vul(rest, el("p", { class: "leeg-start" }, "De opties verschijnen zodra je telefoon werkt."));
+    } else {
+      const getal = (v) => (v == null ? "tellen…" : v);
+      const kaarten = [
+        el("div", { class: "kaart", "data-kaart": "nieuw" }, el("span", {}, "Op je telefoon"), el("strong", {}, getal(o.nieuw)), el("button", { class: "knop", onclick: () => gaNaar("importeren", "ophalen") }, "Importeren")),
+        el("div", { class: "kaart", "data-kaart": "naar_telefoon" }, el("span", {}, "Naar je telefoon"), el("strong", {}, getal(o.naar_telefoon)), el("button", { class: "knop", onclick: () => gaNaar("exporteren", "bijwerken") }, "Exporteren")),
+      ];
+      if (o.telefoon_veranderd) kaarten.push(el("div", { class: "kaart let", "data-kaart": "veranderd" }, el("span", {}, "Op je telefoon veranderd"), el("strong", {}, o.telefoon_veranderd), el("button", { class: "knop", onclick: () => gaNaar("importeren", "vernieuwen") }, "Vernieuwen")));
+      vul(rest, el("div", { class: "kaarten" }, kaarten));
+    }
+    setTimeout(ververs, o.bezig ? 1000 : 3000);
+  };
+  ververs();
+}
+
+// ---------- Bibliotheek ----------
+async function BibliotheekScherm() {
+  const actief = claim(main);
+  const zoek = el("input", { type: "search", placeholder: "Map zoeken", "aria-label": "Map zoeken" });
+  const boomLijst = el("div");
+  const rechts = el("div");
+  vul(main, el("header", { class: "schermkop" }, el("h2", {}, "Bibliotheek"), el("p", {}, "Bekijk een map per dag en verplaats foto's naar de juiste trip.")),
+    el("div", { class: "bib" }, el("div", { class: "boom" }, zoek, boomLijst), rechts));
+  let boom = [], open = null, gekozen = new Set(), laatst = null, items = [];
+  const laadBoom = async () => {
+    boom = await API.get("/api/bib/boom");
+    FB.mappen = await API.get("/api/mappen");
+    if (actief()) tekenBoom();
+  };
+  const tekenBoom = () => {
+    const z = zoek.value.trim().toLowerCase();
+    boomLijst.replaceChildren(...boom.filter((b) => !z || b.rel.toLowerCase().includes(z)).map((b) =>
+      el("button", { class: b.rel === open ? "aan" : "", title: b.rel, onclick: () => openMap(b.rel) }, b.rel, el("small", {}, b.n))));
+  };
+  zoek.addEventListener("input", tekenBoom);
+  const melding = el("div", { class: "melding", hidden: true });
+  const meld = (soort, tekst) => { melding.hidden = false; melding.className = "melding " + soort; melding.textContent = tekst; };
+  const openMap = async (rel) => {
+    open = rel; gekozen = new Set(); laatst = null; tekenBoom();
+    vul(rechts, el("p", { class: "leeg" }, "Laden…"));
+    const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
+    if (!actief() || open !== rel) return;
+    items = m.dagen.flatMap((d) => d.items);
+    tekenMap(m);
+  };
+  const tekenMap = (m) => {
+    const telling = el("strong", {}, "");
+    const doel = el("select", { "aria-label": "Doelmap" }, el("option", { value: "" }, "Verplaats naar…"),
+      [...new Set([...FB.mappen, ...boom.map((b) => b.rel)])].filter((r) => r !== open).map((r) => el("option", { value: r }, r)));
+    const tripNaam = el("input", { placeholder: "Naam nieuwe trip", "aria-label": "Naam nieuwe trip" });
+    const knopVerplaats = el("button", { class: "knop hoofd", onclick: async () => {
+      if (!gekozen.size) return meld("fout", "Kies eerst foto's (klik, shift-klik voor een reeks).");
+      if (!doel.value) return meld("fout", "Kies een map om naartoe te verplaatsen.");
+      try { const r = await API.post("/api/bib/verplaats", { paden: [...gekozen], doel: doel.value }); await laadBoom(); await openMap(open); meld("goed", `${r.gedaan} verplaatst naar ${doel.value}.`); }
+      catch (e) { meld("fout", e.message); } } }, "Verplaats");
+    const knopTrip = el("button", { class: "knop", onclick: async () => {
+      if (!gekozen.size) return meld("fout", "Kies eerst foto's.");
+      if (!tripNaam.value.trim()) return meld("fout", "Geef de nieuwe trip een naam.");
+      try { const r = await API.post("/api/bib/nieuwe_trip", { naam: tripNaam.value, paden: [...gekozen] }); FB.trips = await API.get("/api/trips"); await laadBoom(); await openMap(open); meld("goed", `Nieuwe trip ${r.map}: ${r.gedaan} foto's.`); }
+      catch (e) { meld("fout", e.message); } } }, "Nieuwe trip");
+    const knopTerug = el("button", { class: "knop stil", onclick: async () => {
+      try { const r = await API.post("/api/bib/ongedaan"); await laadBoom(); if (open) await openMap(open); meld("goed", r.teruggezet ? `${r.teruggezet} teruggezet.` : "Niets om ongedaan te maken."); }
+      catch (e) { meld("fout", e.message); } } }, "Ongedaan maken");
+    const balk = el("div", { class: "bibbalk" }, telling, doel, knopVerplaats, tripNaam, knopTrip, knopTerug);
+    const zetTelling = () => { telling.textContent = gekozen.size ? `${gekozen.size} geselecteerd` : `${items.length} foto's`; };
+    const kies = (it, e) => {
+      const i = items.indexOf(it);
+      if (e.shiftKey && laatst != null) {
+        const [a, b] = [Math.min(laatst, i), Math.max(laatst, i)];
+        items.slice(a, b + 1).forEach((x) => gekozen.add(x.pad));
+      } else if (gekozen.has(it.pad)) gekozen.delete(it.pad);
+      else gekozen.add(it.pad);
+      laatst = i;
+      rechts.querySelectorAll(".foto").forEach((f) => f.classList.toggle("gekozen", gekozen.has(f.dataset.pad)));
+      zetTelling();
+    };
+    const dagNaam = (d) => d ? new Date(d + "T12:00").toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "long", year: "numeric" }) : "Zonder datum";
+    vul(rechts, el("h3", { style: "margin-top:0" }, m.rel), balk, melding,
+      m.dagen.length ? m.dagen.flatMap((d) => [el("div", { class: "dag" }, `${dagNaam(d.dag)} · ${d.items.length}`),
+        el("div", { class: "raster" }, d.items.map((it) => el("button", { class: "foto", "data-pad": it.pad, title: it.naam,
+          onclick: (e) => kies(it, e), ondblclick: () => groot(items.indexOf(it)) }, thumb(it.pad, it.naam))))]) : el("p", { class: "leeg" }, "Deze map is leeg."));
+    melding.hidden = true;
+    zetTelling();
+  };
+  const groot = (i) => {
+    const sluit = () => { laag.remove(); document.removeEventListener("keydown", toets); };
+    const toon = () => { const it = items[i]; vul(laag, el("div", {}, el("img", { src: "/api/thumb?groot=1&pad=" + encodeURIComponent(it.pad), alt: it.naam }), el("p", {}, `${it.naam} · ${i + 1} van ${items.length} · ←/→ bladeren, Esc sluiten`))); };
+    const toets = (e) => { if (e.key === "Escape") sluit(); if (e.key === "ArrowRight" && i < items.length - 1) { i++; toon(); } if (e.key === "ArrowLeft" && i > 0) { i--; toon(); } };
+    const laag = el("div", { class: "groot", onclick: (e) => e.target === laag && sluit() });
+    document.body.append(laag); document.addEventListener("keydown", toets); toon();
+  };
+  await laadBoom();
+  vul(rechts, el("p", { class: "leeg" }, "Kies links een map."));
+}
+
+// ---------- navigatie ----------
+function gaNaar(naam, stap) {
+  huidig = naam;
+  if (location.hash !== "#" + naam) history.replaceState(null, "", "#" + naam);
+  document.querySelectorAll("[data-scherm]").forEach((b) => b.classList.toggle("aan", b.dataset.scherm === naam));
+  main.dataset.token = "";
+  openStapId = null;
+  if (naam === "start") return StartScherm();
+  if (naam === "importeren" || naam === "exporteren") return StappenScherm(naam, stap);
+  if (naam === "bibliotheek") return BibliotheekScherm().catch((e) => vul(main, el("div", { class: "melding fout" }, "Dit scherm kon niet laden: " + e.message)));
+  return openPaneel(main, naam);                       // trips, logboek, dagmappen
+}
+document.querySelectorAll("[data-scherm]").forEach((b) => b.addEventListener("click", () => gaNaar(b.dataset.scherm)));
+startPolling().then(() => {
+  renderLampjes(document.getElementById("lampen"));
+  gaNaar((location.hash || "#start").slice(1) in { start: 1, importeren: 1, exporteren: 1, bibliotheek: 1, trips: 1, logboek: 1, dagmappen: 1, plat: 1, locaties: 1, datumherstel: 1 } ? location.hash.slice(1) || "start" : "start");
+});
+
+// ---------- App herstarten (de bewaker start de app opnieuw; deze pagina wacht en laadt dan vers) ----------
+document.getElementById("herstart").addEventListener("click", async (e) => {
+  const b = e.currentTarget, tekst = b.textContent;
+  const terug = (t) => { b.textContent = t; setTimeout(() => { b.textContent = tekst; b.disabled = false; }, 6000); };
+  b.disabled = true; b.textContent = "Herstarten…";
+  try { await API.post("/api/herstart"); } catch (err) { return terug("Kan niet: " + err.message); }
+  const eind = Date.now() + 30000;
+  await new Promise((r) => setTimeout(r, 1500));
+  while (Date.now() < eind) {
+    try { await API.get("/api/status"); return location.reload(); } catch (_) { await new Promise((r) => setTimeout(r, 700)); }
+  }
+  terug("Geen antwoord: start de app opnieuw met de start-bat");
+});
