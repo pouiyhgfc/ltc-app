@@ -61,11 +61,11 @@ def _sorteervolgorde(p):
 
 def doelmap(bib, tr, naam, d):
     """Waar hoort een bestand? Een regel voor sorteren en datumcontrole:
-    screenshots -> app-map; in een trip -> tripmap (WhatsApp -> submap); anders -> jaarmap."""
+    screenshots -> app-map; in een trip -> tripmap (16 dec: ook WhatsApp, geen submap meer); anders -> jaarmap."""
     if media.app_map(naam):
         return os.path.normpath(os.path.join(bib, APP_MAP, media.app_map(naam)))
     if tr:
-        return os.path.normpath(os.path.join(bib, tr["map"], WA_MAP if media.is_whatsapp(naam) else ""))
+        return os.path.normpath(os.path.join(bib, tr["map"]))
     return os.path.normpath(os.path.join(bib, d.strftime("%Y")))
 
 

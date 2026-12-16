@@ -31,7 +31,7 @@ def test_categorieen(tmp_path):
                    "IMG-20261005-WA0001.jpg": "voorstel", "IMG-20261003-WA0002.jpg": "voorstel", "onbekend.jpg": "handmatig"}, cat
     assert r["samenvatting"]["klopt"] == 2
     wa = next(i for i in r["items"] if i["naam"] == "IMG-20261005-WA0001.jpg")
-    assert wa["doel"].endswith(os.path.join(DAVAO.replace("/", os.sep), "Gedeeld via WhatsApp")) and wa["zet_datum"] == "2026-10-01 12:00"
+    assert wa["doel"].endswith(DAVAO.replace("/", os.sep)) and wa["zet_datum"] == "2026-10-01 12:00"   # 16 dec: geen WA-submap
 
     res = datumcheck.voer_auto_uit(cfg, r, lambda *a: None, threading.Event(), str(tmp_path / "log.tsv"))
     assert len(res["gedaan"]) == 2

@@ -131,3 +131,19 @@ def test_actie_trips(cfg, tmp_path):
     assert a.nacontrole(ctx, plan, res) == []
     (tmp_path / "trips.json").write_text("[]")
     assert a.vingerafdruk(ctx) != v1
+
+
+def test_losse_foto_in_verkeerde_jaarmap_blijft_staan(cfg):
+    """Eindcontrole 16 dec: Trips bijwerken gooit jaarmappen niet om; zonder trip blijft een losse foto waar hij staat."""
+    bib = cfg["bibliotheek"]
+    _foto(f"{bib}/2026/a.jpg", "2027-01-02")
+    assert tb.maak_plan(cfg, [], [])["items"] == []
+
+
+def test_sorteren_zet_whatsapp_plat_in_tripmap(tmp_path):
+    """Eindcontrole 16 dec: geen submap 'Gedeeld via WhatsApp' meer; Trips bijwerken laat submappen staan."""
+    from kern import sorteren
+    bib = str(tmp_path)
+    t = {"map": "2026/2026-11 Japan", "van": "2026-11-14", "tot": "2026-11-22"}
+    from datetime import datetime
+    assert sorteren.doelmap(bib, t, "IMG-20261115-WA0001.jpg", datetime(2026, 11, 15)) == os.path.normpath(os.path.join(bib, "2026/2026-11 Japan"))

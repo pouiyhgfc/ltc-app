@@ -64,6 +64,8 @@ def maak_plan(cfg, trips, tz_trips):
             continue
         dag = d.strftime("%Y-%m-%d")
         t = trip_voor(lijst, dag)
+        if not t and JAAR.match(van):
+            continue                                  # los in een jaarmap en bij geen trip: jaarmappen niet omgooien
         naar = t["map"] if t else dag[:4]
         if naar == van:
             continue

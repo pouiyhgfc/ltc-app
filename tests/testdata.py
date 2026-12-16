@@ -79,7 +79,7 @@ def maak(root):
     V["opname.mp4"] = ("sorteer", "2026/2026-08 Taiwan exchange", "2026-10-15")
     # 4 WhatsApp-foto zonder EXIF in trip
     plaatje(11).save(f"{IMP}/IMG-20260929-WA0077.jpg", quality=70)
-    V["IMG-20260929-WA0077.jpg"] = ("sorteer", "2026/2026-09 Filipijnen (Davao)/Gedeeld via WhatsApp")
+    V["IMG-20260929-WA0077.jpg"] = ("sorteer", "2026/2026-09 Filipijnen (Davao)")          # 16 dec: plat in de tripmap
     # 5 WhatsApp-kopie (verkleind+recompressed) van bibliotheekfoto A
     plaatje(1).resize((400, 300)).save(f"{IMP}/IMG-20260929-WA0078.jpg", quality=45)
     V["IMG-20260929-WA0078.jpg"] = ("quarantaine", "bijna-dubbel")

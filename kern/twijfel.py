@@ -3,7 +3,6 @@ import json, os
 from kern import media
 from kern.bestanden import lees_json, veilig_verplaatsen, binnen_bibliotheek as _binnen_bibliotheek
 from kern.trips import trip_voor
-from kern.sorteren import WA_MAP
 
 
 def _maten(exiftool, paden):
@@ -72,7 +71,7 @@ def lijst(cfg, trips):
         lp = info.get("lijkt_op")
         dt_oud, oud_info = _info(lp, metas, maten, trips, cfg["bibliotheek"]) if lp and os.path.isfile(lp) else (None, None)
         tr = trip_voor(trips, dt.strftime("%Y-%m-%d")) if dt else None
-        voorstel = (tr["map"] + ("/" + WA_MAP if media.is_whatsapp(f) else "")) if tr else (dt.strftime("%Y") if dt else None)
+        voorstel = tr["map"] if tr else (dt.strftime("%Y") if dt else None)      # 16 dec: plat in de tripmap
         reden = info.get("reden", "onbekend")
         res.append({"naam": f, "bestand": p, "reden": reden, "waarom": waarom(reden, dt, dt_oud), "lijkt_op": lp,
                     "datum": nieuw["datum"], "voorstel": voorstel, "nieuw": nieuw, "oud": oud_info})

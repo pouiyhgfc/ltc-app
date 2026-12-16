@@ -11,7 +11,7 @@ from collections import Counter
 from datetime import datetime, timedelta, date
 from kern import media
 from kern.trips import trip_voor, trip_van_map
-from kern.sorteren import APP_MAP, WA_MAP, doelmap
+from kern.sorteren import APP_MAP, doelmap
 from kern.bestanden import veilig_verplaatsen, lees_json, schrijf_json_atomair
 
 OVERSLAAN = ("Albums", APP_MAP)      # bewust handmatig geordend: niet aanraken
@@ -119,7 +119,7 @@ def toewijzen(cfg, trips, bestanden, trip_map, datum_modus, log):
             dag = tr["tot"] if datum_modus == "laatste_dag" else tr["van"]
             media.schrijf_metadata(cfg["exiftool"], p, datum=datetime.fromisoformat(dag + " 12:00"))
         # jouw keuze telt: ook een screenshot gaat naar de gekozen trip (WhatsApp naar de submap)
-        doel = os.path.join(cfg["bibliotheek"], trip_map, WA_MAP if not jaar and media.is_whatsapp(os.path.basename(p)) else "")
+        doel = os.path.join(cfg["bibliotheek"], trip_map)               # 16 dec: plat in de tripmap, geen WA-submap
         gedaan.append(veilig_verplaatsen(p, doel, log))
     return gedaan
 
