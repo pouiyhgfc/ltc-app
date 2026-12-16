@@ -1,0 +1,111 @@
+"""Trips bijwerken (16 dec): foto's van datum tot datum in JJJJ/JJJJ-MM Naam, en weer terug."""
+import os, subprocess, threading
+import pytest
+from PIL import Image
+import testdata
+from kern import tripsbijwerken as tb
+
+
+def _foto(pad, datum=None, kleur=(200, 30, 30)):
+    os.makedirs(os.path.dirname(pad), exist_ok=True)
+    Image.new("RGB", (8, 8), kleur).save(pad)
+    if datum:
+        subprocess.run(["exiftool", "-q", "-overwrite_original", f"-DateTimeOriginal={datum.replace('-', ':')} 12:00:00", pad], check=True)
+    return pad
+
+
+@pytest.fixture
+def cfg(tmp_path):
+    c = testdata.cfg_voor(str(tmp_path))
+    os.makedirs(c["bibliotheek"]); os.makedirs(c["werkmap"])
+    return c
+
+
+def _trip(naam, van, tot):
+    return {"naam": naam, "van": van, "tot": tot}
+
+
+def _uitvoeren(cfg, plan):
+    return tb.voer_uit(plan, lambda *a: None, threading.Event(), os.path.join(cfg["werkmap"], "log.tsv"))
+
+
+JAPAN = _trip("Japan", "2026-11-14", "2026-11-22")
+
+
+def test_foto_in_periode_gaat_in_trip(cfg):
+    bib = cfg["bibliotheek"]
+    _foto(f"{bib}/2026/a.jpg", "2026-11-15")
+    _foto(f"{bib}/2026/b.jpg", "2026-10-01", (10, 200, 10))
+    p = tb.maak_plan(cfg, [JAPAN], [])
+    assert [(i["naam"], i["naar_map"], i["uitkomst"]) for i in p["items"]] == [("a.jpg", "2026/2026-11 Japan", "in trip")]
+    assert p["per_trip"]["2026/2026-11 Japan"]["erin"] == 1
+    _uitvoeren(cfg, p)
+    assert os.path.exists(f"{bib}/2026/2026-11 Japan/a.jpg") and os.path.exists(f"{bib}/2026/b.jpg")
+
+
+def test_overlap_kortste_wint(cfg):
+    bib = cfg["bibliotheek"]
+    _foto(f"{bib}/2026/a.jpg", "2026-11-15")
+    _foto(f"{bib}/2026/b.jpg", "2026-10-01", (10, 200, 10))
+    p = tb.maak_plan(cfg, [_trip("Taiwan exchange", "2026-08-20", "2027-01-31"), JAPAN], [])
+    assert {i["naam"]: i["naar_map"] for i in p["items"]} == {"a.jpg": "2026/2026-11 Japan", "b.jpg": "2026/2026-08 Taiwan exchange"}
+
+
+def test_jaargrens(cfg):
+    bib = cfg["bibliotheek"]
+    _foto(f"{bib}/2027/b.jpg", "2027-01-02")
+    p = tb.maak_plan(cfg, [_trip("Winter", "2026-12-28", "2027-01-03")], [])
+    assert [i["naar_map"] for i in p["items"]] == ["2026/2026-12 Winter"]
+
+
+def test_tweede_keer_niets(cfg):
+    bib = cfg["bibliotheek"]
+    _foto(f"{bib}/2026/a.jpg", "2026-11-15")
+    _foto(f"{bib}/2026/b.jpg", "2026-11-20", (10, 200, 10))
+    trips = [_trip("Taiwan exchange", "2026-08-20", "2027-01-31"), JAPAN]
+    _uitvoeren(cfg, tb.maak_plan(cfg, trips, []))
+    assert tb.maak_plan(cfg, trips, [])["items"] == []
+
+
+def test_weghalen(cfg):
+    bib = cfg["bibliotheek"]
+    _foto(f"{bib}/2026/a.jpg", "2026-11-15")
+    _uitvoeren(cfg, tb.maak_plan(cfg, [JAPAN], []))
+    p = tb.maak_plan(cfg, [], [])                                     # trip weggehaald: oude tripmap telt nog mee
+    assert [(i["naar_map"], i["uitkomst"]) for i in p["items"]] == [("2026", "naar jaarmap")]
+    r = _uitvoeren(cfg, p)
+    assert os.path.exists(f"{bib}/2026/a.jpg") and not os.path.exists(f"{bib}/2026/2026-11 Japan") and not r["mappen_over"]
+
+
+def test_hernoemen(cfg):
+    bib = cfg["bibliotheek"]
+    _foto(f"{bib}/2026/a.jpg", "2026-11-15")
+    _uitvoeren(cfg, tb.maak_plan(cfg, [JAPAN], []))
+    p = tb.maak_plan(cfg, [_trip("Japan 2", "2026-11-14", "2026-11-22")], [])
+    assert [(i["van_map"], i["naar_map"], i["uitkomst"]) for i in p["items"]] == [("2026/2026-11 Japan", "2026/2026-11 Japan 2", "naar andere trip")]
+    _uitvoeren(cfg, p)
+    assert os.path.exists(f"{bib}/2026/2026-11 Japan 2/a.jpg") and not os.path.exists(f"{bib}/2026/2026-11 Japan")
+
+
+def test_albums_submappen_geen_datum_blijven(cfg):
+    bib = cfg["bibliotheek"]
+    _foto(f"{bib}/Albums/OG/c.jpg", "2026-11-15")
+    _foto(f"{bib}/Screenshots & app-afbeeldingen/s.jpg", "2026-11-15", (1, 2, 3))
+    _foto(f"{bib}/_Dubbel/q.jpg", "2026-11-15", (4, 5, 6))
+    _foto(f"{bib}/2026/2026-11 Japan/sub/d.jpg", "2026-11-16", (10, 200, 10))
+    _foto(f"{bib}/2026/x.jpg", None, (10, 10, 200))
+    open(f"{bib}/2026/desktop.ini", "w").write("[x]")
+    p = tb.maak_plan(cfg, [JAPAN], [])
+    assert p["items"] == []
+    assert p["blijft"] == {"geen datum": 1, "in submap": 1}
+    assert sorted(os.path.basename(k) for k in tb.kandidaten(bib)) == ["x.jpg"]
+
+
+def test_nooit_overschrijven(cfg):
+    bib = cfg["bibliotheek"]
+    _foto(f"{bib}/2026/a.jpg", "2026-11-15")
+    bestaand = _foto(f"{bib}/2026/2026-11 Japan/a.jpg", "2026-11-16", (10, 200, 10))
+    voor = open(bestaand, "rb").read()
+    _uitvoeren(cfg, tb.maak_plan(cfg, [JAPAN], []))
+    namen = sorted(os.listdir(f"{bib}/2026/2026-11 Japan"))
+    assert len(namen) == 2 and open(bestaand, "rb").read() == voor
