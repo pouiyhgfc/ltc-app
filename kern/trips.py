@@ -27,6 +27,44 @@ def naam_van(t):
     return re.sub(r"^\d{4}-\d{2} ", "", laatste)
 
 
+_NAAM_FOUT = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def bewaar_lijst(pad, rijen):
+    """Trips-scherm (16 dec): rijen {naam, van, tot}; lege rijen tellen niet. Map volgt uit naam + van.
+    Fout -> ValueError met uitleg; dan wordt niets bewaard."""
+    lijst, fouten = [], []
+    for r in rijen:
+        naam = (r.get("naam") or "").strip() or (naam_van(r) if r.get("map") else "")
+        if not (naam or r.get("van") or r.get("tot")):
+            continue
+        if not naam or _NAAM_FOUT.search(naam) or naam.endswith("."):
+            fouten.append(f"'{naam}': geef een naam zonder / \\ : * ? \" < > |")
+            continue
+        lijst.append({"naam": naam, "van": r.get("van") or "", "tot": r.get("tot") or "",
+                      "map": map_voor(naam, r.get("van") or "0000-00")})
+    mappen = [t["map"] for t in lijst]
+    dubbel = sorted({m for m in mappen if mappen.count(m) > 1})
+    if dubbel:
+        fouten.append("Twee trips met dezelfde map: " + ", ".join(dubbel))
+    if fouten:
+        raise ValueError("; ".join(fouten))
+    bewaar(pad, lijst)
+    return lijst
+
+
+def overzicht(pad, bib):
+    """Voor het Trips-scherm: naam, van, tot, map en het aantal foto's dat nu direct in die map staat."""
+    import os
+    from kern.media import FOTO, VIDEO
+    uit = []
+    for t in laad(pad):
+        m = os.path.join(bib, *t["map"].split("/"))
+        n = sum(1 for f in os.listdir(m) if os.path.splitext(f)[1].lower() in FOTO | VIDEO) if os.path.isdir(m) else 0
+        uit.append({"naam": naam_van(t), "van": t["van"], "tot": t["tot"], "map": t["map"], "foto_s": n})
+    return uit
+
+
 def migreer(trips_pad):
     """Eenmalig (16 dec): het oude voorstel apart zetten als tijdzonebron, Idries' eigen lijst begint leeg.
     Doet niets als het voorstel-bestand al bestaat. Geeft True als er gemigreerd is."""

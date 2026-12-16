@@ -54,15 +54,3 @@ def test_zelfde_map_en_buiten_bib(bib, tmp_path):        # Review Focus 5
     with pytest.raises(ValueError):
         bb.verplaats(cfg, [str(elders)], "2025", log)
     assert os.path.exists(a) and os.path.exists(elders)
-
-
-def test_nieuwe_trip(bib, tmp_path):
-    cfg, log = bib
-    tp = str(tmp_path / "trips.json"); tripsmod.bewaar(tp, [])
-    d = pad(cfg, "2026"); f1, f2 = os.path.join(d, "IMG_20261210_100000.jpg"), os.path.join(d, "IMG_20261212_180000.jpg")
-    plaatje(11).save(f1); plaatje(12).save(f2)
-    r = bb.nieuwe_trip(cfg, tp, "Tainan", [f1, f2], log)
-    assert r == {"map": "2026/2026-12 Tainan", "gedaan": 2}
-    t = [x for x in tripsmod.laad(tp) if x["map"] == "2026/2026-12 Tainan"][0]
-    assert (t["van"], t["tot"]) == ("2026-12-10", "2026-12-12") and t["tz"] == "Europe/Amsterdam"
-    assert os.path.exists(pad(cfg, "2026/2026-12 Tainan/IMG_20261210_100000.jpg"))

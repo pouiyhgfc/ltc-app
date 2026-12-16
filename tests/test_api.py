@@ -132,3 +132,17 @@ def test_bibliotheek_wacht_op_lopende_actie(server, monkeypatch):
     monkeypatch.setattr(a.taken, "status", lambda: {"fase": "uitvoeren", "titel": "Sorteren"})
     r = post(base, "/api/bib/verplaats", {"paden": [], "doel": "2025"})
     assert r["_code"] == 409 and "Sorteren" in r["fout"]
+
+
+def test_trips_api_naam_van_tot(server):
+    """16 dec: het Trips-scherm stuurt alleen naam, van, tot; de map volgt; foto_s = aantal in die map."""
+    base, a = server
+    from kern import trips as tripsmod
+    oud = tripsmod.laad(a.ctx.trips_pad)
+    try:
+        assert post(base, "/api/trips", [{"naam": "a/b", "van": "2026-11-14", "tot": "2026-11-22"}])["_code"] == 400
+        r = post(base, "/api/trips", [{"naam": "Japan", "van": "2026-11-14", "tot": "2026-11-22"}])
+        assert r.get("ok"), r
+        assert get(base, "/api/trips") == [{"naam": "Japan", "van": "2026-11-14", "tot": "2026-11-22", "map": "2026/2026-11 Japan", "foto_s": 0}]
+    finally:
+        tripsmod.bewaar(a.ctx.trips_pad, oud)                      # demo-trips (ook geneste mappen) exact terug

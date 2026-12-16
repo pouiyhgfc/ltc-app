@@ -29,3 +29,27 @@ def test_ctx_tijdzonebron_en_sorteertrips(tmp_path):
     assert ctx.tijdzone_trips()[0]["map"] == "2026/2026-11 Japan"                      # geen voorstel: terugval
     (tmp_path / trips.VOORSTEL).write_text('[{"van":"2026-08-20","tot":"2027-01-31","map":"2026/2026-08 Taiwan exchange","tz":"Asia/Taipei"}]')
     assert [t["tz"] for t in ctx.tijdzone_trips()] == ["Asia/Taipei"]                  # voorstel = enige tijdzonebron
+
+
+def test_bewaar_lijst_controleert(tmp_path):
+    import pytest
+    p = str(tmp_path / "trips.json")
+    with pytest.raises(ValueError, match="naam"):
+        trips.bewaar_lijst(p, [{"naam": "a/b", "van": "2026-11-14", "tot": "2026-11-22"}])
+    with pytest.raises(ValueError, match="Twee trips"):
+        trips.bewaar_lijst(p, [{"naam": "Japan", "van": "2026-11-14", "tot": "2026-11-22"},
+                               {"naam": "Japan", "van": "2026-11-01", "tot": "2026-11-02"}])
+    with pytest.raises(ValueError, match="na"):
+        trips.bewaar_lijst(p, [{"naam": "Japan", "van": "2026-11-22", "tot": "2026-11-14"}])
+    trips.bewaar_lijst(p, [{"naam": " Japan ", "van": "2026-11-14", "tot": "2026-11-22"}, {"naam": "", "van": "", "tot": ""}])
+    assert [(t["naam"], t["map"]) for t in trips.laad(p)] == [("Japan", "2026/2026-11 Japan")]   # lege rij genegeerd
+
+
+def test_overzicht_telt_fotos(tmp_path):
+    p = str(tmp_path / "trips.json"); bib = tmp_path / "bib"
+    trips.bewaar_lijst(p, [{"naam": "Japan", "van": "2026-11-14", "tot": "2026-11-22"}])
+    (bib / "2026" / "2026-11 Japan").mkdir(parents=True)
+    for n in ("a.jpg", "b.mp4", "desktop.ini"):
+        (bib / "2026" / "2026-11 Japan" / n).write_bytes(b"x")
+    o = trips.overzicht(p, str(bib))
+    assert o == [{"naam": "Japan", "van": "2026-11-14", "tot": "2026-11-22", "map": "2026/2026-11 Japan", "foto_s": 2}]

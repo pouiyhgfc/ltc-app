@@ -108,7 +108,7 @@ async function BibliotheekScherm() {
   const zoek = el("input", { type: "search", placeholder: "Map zoeken", "aria-label": "Map zoeken" });
   const boomLijst = el("div");
   const rechts = el("div");
-  vul(main, el("header", { class: "schermkop" }, el("h2", {}, "Bibliotheek"), el("p", {}, "Bekijk een map per dag en verplaats foto's naar de juiste trip.")),
+  vul(main, el("header", { class: "schermkop" }, el("h2", {}, "Bibliotheek"), el("p", {}, "Bekijk een map per dag en verplaats foto's. Trips maak je in het scherm Trips.")),
     el("div", { class: "bib" }, el("div", { class: "boom" }, zoek, boomLijst), rechts));
   let boom = [], open = null, gekozen = new Set(), laatst = null, items = [];
   const laadBoom = async () => {
@@ -136,21 +136,15 @@ async function BibliotheekScherm() {
     const telling = el("strong", {}, "");
     const doel = el("select", { "aria-label": "Doelmap" }, el("option", { value: "" }, "Verplaats naar…"),
       [...new Set([...FB.mappen, ...boom.map((b) => b.rel)])].filter((r) => r !== open).map((r) => el("option", { value: r }, r)));
-    const tripNaam = el("input", { placeholder: "Naam nieuwe trip", "aria-label": "Naam nieuwe trip" });
     const knopVerplaats = el("button", { class: "knop hoofd", onclick: async () => {
       if (!gekozen.size) return meld("fout", "Kies eerst foto's (klik, shift-klik voor een reeks).");
       if (!doel.value) return meld("fout", "Kies een map om naartoe te verplaatsen.");
       try { const r = await API.post("/api/bib/verplaats", { paden: [...gekozen], doel: doel.value }); await laadBoom(); await openMap(open); meld("goed", `${r.gedaan} verplaatst naar ${doel.value}.`); }
       catch (e) { meld("fout", e.message); } } }, "Verplaats");
-    const knopTrip = el("button", { class: "knop", onclick: async () => {
-      if (!gekozen.size) return meld("fout", "Kies eerst foto's.");
-      if (!tripNaam.value.trim()) return meld("fout", "Geef de nieuwe trip een naam.");
-      try { const r = await API.post("/api/bib/nieuwe_trip", { naam: tripNaam.value, paden: [...gekozen] }); FB.trips = await API.get("/api/trips"); await laadBoom(); await openMap(open); meld("goed", `Nieuwe trip ${r.map}: ${r.gedaan} foto's.`); }
-      catch (e) { meld("fout", e.message); } } }, "Nieuwe trip");
     const knopTerug = el("button", { class: "knop stil", onclick: async () => {
       try { const r = await API.post("/api/bib/ongedaan"); await laadBoom(); if (open) await openMap(open); meld("goed", r.teruggezet ? `${r.teruggezet} teruggezet.` : "Niets om ongedaan te maken."); }
       catch (e) { meld("fout", e.message); } } }, "Ongedaan maken");
-    const balk = el("div", { class: "bibbalk" }, telling, doel, knopVerplaats, tripNaam, knopTrip, knopTerug);
+    const balk = el("div", { class: "bibbalk" }, telling, doel, knopVerplaats, knopTerug);   // 16 dec: trips maak je in het Trips-scherm
     const zetTelling = () => { telling.textContent = gekozen.size ? `${gekozen.size} geselecteerd` : `${items.length} foto's`; };
     const kies = (it, e) => {
       const i = items.indexOf(it);

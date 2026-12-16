@@ -109,3 +109,25 @@ def test_nooit_overschrijven(cfg):
     _uitvoeren(cfg, tb.maak_plan(cfg, [JAPAN], []))
     namen = sorted(os.listdir(f"{bib}/2026/2026-11 Japan"))
     assert len(namen) == 2 and open(bestaand, "rb").read() == voor
+
+
+def test_actie_trips(cfg, tmp_path):
+    """Actie 'trips' via de vaste stappen: proef -> uitvoeren -> nacontrole leeg; vingerafdruk verandert na Opslaan."""
+    import json
+    from acties.alle import TripsBijwerken, alle_acties
+    from kern.config import STANDAARD
+    import app
+    assert "trips" in alle_acties()
+    c = {**STANDAARD, **cfg, "_pad": str(tmp_path / "config.json")}
+    c.pop("trips", None)
+    (tmp_path / "trips.json").write_text(json.dumps([{**JAPAN, "map": "2026/2026-11 Japan"}]))
+    ctx = app.Ctx(c)
+    _foto(f"{cfg['bibliotheek']}/2026/a.jpg", "2026-11-15")
+    a = TripsBijwerken()
+    v1 = a.vingerafdruk(ctx)
+    plan = a.proef(ctx, lambda *x: None)
+    assert plan["vingerafdruk"] == v1 and plan["samenvatting"]["in trip"] == 1
+    res = a.uitvoeren(ctx, plan, lambda *x: None, threading.Event())
+    assert a.nacontrole(ctx, plan, res) == []
+    (tmp_path / "trips.json").write_text("[]")
+    assert a.vingerafdruk(ctx) != v1

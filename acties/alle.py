@@ -1,8 +1,8 @@
 """Alle acties: dunne laag boven de geteste kern. Elke actie: vereisten, vingerafdruk, proef, uitvoeren, nacontrole."""
-import hashlib, os, shutil
+import hashlib, json, os, shutil
 from datetime import datetime
 from kern.taken import Actie, Gebruikersfout
-from kern import sorteren, datumcheck, dagmappen, media
+from kern import sorteren, datumcheck, dagmappen, media, tripsbijwerken
 from kern.bestanden import vrije_naam, veilig_kopieren, veilig_verplaatsen, schrijf_json_atomair
 from kern.sensoren import programma_gevonden
 
@@ -222,7 +222,8 @@ class Dagmappen(Actie):
 class Platmaken(Actie):
     naam, titel = "plat", "Alles in jaarmappen"
     uitleg = ("Zet elke foto uit een trip- of dagmap los in zijn jaarmap (bv. 2022). Albums en Screenshots blijven staan. "
-              "Niets wordt gewist; lege mappen worden opgeruimd en elke verplaatsing staat in het logboek.")
+              "Niets wordt gewist; lege mappen worden opgeruimd en elke verplaatsing staat in het logboek. "
+              "Trips uit het Trips-scherm komen bij de volgende Trips bijwerken terug.")
 
     def vereisten(self, ctx):
         return [_map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
@@ -249,6 +250,33 @@ class Platmaken(Actie):
     def nacontrole(self, ctx, plan, res):
         over = dagmappen.vind_plat(ctx.cfg["bibliotheek"])["samenvatting"]["bestanden"]
         return [f"er staan nog {over} bestanden in submappen van jaarmappen"] if over else []
+
+
+class TripsBijwerken(Actie):
+    """16 dec: foto's van datum tot datum in de tripmappen uit het Trips-scherm (kern/tripsbijwerken.py)."""
+    naam, titel = "trips", "Trips bijwerken"
+    uitleg = ("Zet elke foto in de trip waar zijn datum in valt (map JJJJ/JJJJ-MM Naam), of terug in de jaarmap als hij "
+              "bij geen trip meer hoort. Albums en Screenshots blijven staan. Niets wordt gewist; lege tripmappen worden opgeruimd.")
+
+    def vereisten(self, ctx):
+        return [_exiftool_ok(ctx), _map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
+
+    def vingerafdruk(self, ctx):
+        bib = ctx.cfg["bibliotheek"]
+        bestanden = [{"bestand": p, "grootte": os.path.getsize(p), "van": str(int(os.path.getmtime(p)))}
+                     for p in tripsbijwerken.kandidaten(bib)]
+        return _vingerafdruk(bestanden + [{"bestand": "trips.json", "doel": json.dumps(ctx.trips(), sort_keys=True)}])
+
+    def proef(self, ctx, vg):
+        r = tripsbijwerken.maak_plan(ctx.cfg, ctx.trips(), ctx.tijdzone_trips())
+        return {**r, "vingerafdruk": self.vingerafdruk(ctx)}
+
+    def uitvoeren(self, ctx, plan, vg, stop):
+        return tripsbijwerken.voer_uit(plan, vg, stop, ctx.log)
+
+    def nacontrole(self, ctx, plan, res):
+        over = tripsbijwerken.maak_plan(ctx.cfg, ctx.trips(), ctx.tijdzone_trips())["items"]
+        return [f"nog {len(over)} foto's niet op hun plek"] if over else []
 
 
 class Datumherstel(Actie):
@@ -521,7 +549,7 @@ class Later(Actie):
 
 def alle_acties():
     from acties.vernieuwen import Vernieuwen      # hier: vernieuwen.py gebruikt hulpjes uit dit bestand
-    lijst = [Ophalen(), Vernieuwen(), Sorteren(), Datums(), Dagmappen(), Platmaken(), Locaties(), Datumherstel(), Bijwerken(), Backup(),
+    lijst = [Ophalen(), Vernieuwen(), Sorteren(), Datums(), Dagmappen(), Platmaken(), TripsBijwerken(), Locaties(), Datumherstel(), Bijwerken(), Backup(),
              Later("snapchat", "Snapchat-export", "Datum en locatie uit memories_history.json toevoegen (script getest, knop volgt)."),
              Later("opruimen", "Telefoon opruimen", "Download sorteren naar _Opruimen (script bestaat, knop volgt).")]
     return {a.naam: a for a in lijst}

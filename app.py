@@ -124,8 +124,8 @@ def maak_handler(app):
                     return self._json(lees_json(os.path.join(ctx.cfg["werkmap"], "datumcheck.json"), {"items": [], "samenvatting": {}}))
                 if p == "/api/twijfel":
                     return self._json(twijfel.lijst(ctx.cfg, ctx.sorteer_trips()))
-                if p == "/api/trips":
-                    return self._json(ctx.trips())
+                if p == "/api/trips":                       # 16 dec: overzicht voor het Trips-scherm
+                    return self._json(tripsmod.overzicht(ctx.trips_pad, ctx.cfg["bibliotheek"]))
                 if p == "/api/mappen":
                     return self._json(self._mappen())
                 if p == "/api/logboek":
@@ -170,9 +170,8 @@ def maak_handler(app):
                 if p == "/api/twijfel":
                     dst = twijfel.besluit(ctx.cfg, body["naam"], body["keuze"], body.get("map"), ctx.log)
                     return self._json({"naar": dst})
-                if p == "/api/trips":
-                    tripsmod.bewaar(ctx.trips_pad, body)
-                    return self._json({"ok": True})
+                if p == "/api/trips":                       # alleen de lijst; verplaatsen gaat via de actie 'trips'
+                    return self._json({"ok": True, "trips": tripsmod.bewaar_lijst(ctx.trips_pad, body)})
                 if p.startswith("/api/bib/"):        # niet schuiven terwijl een actie dezelfde bestanden gebruikt
                     t = app.taken.status() or {}
                     if t.get("fase") in ("controleren", "proef", "uitvoeren", "nacontrole"):
@@ -181,8 +180,6 @@ def maak_handler(app):
                     return self._json(bibliotheek.verplaats(ctx.cfg, body.get("paden", []), body.get("doel"), ctx.log))
                 if p == "/api/bib/ongedaan":
                     return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log))
-                if p == "/api/bib/nieuwe_trip":
-                    return self._json(bibliotheek.nieuwe_trip(ctx.cfg, ctx.trips_pad, body.get("naam"), body.get("paden", []), ctx.log))
                 return self._json({"fout": "onbekend adres"}, 404)
             except Bezig as e:
                 return self._json({"fout": str(e)}, 409)

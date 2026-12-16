@@ -78,20 +78,3 @@ def ongedaan(cfg, log):
             over += 1
     schrijf_json_atomair(pad, alle[:-1])
     return {"teruggezet": terug, "overgeslagen": over}
-
-
-def nieuwe_trip(cfg, trips_pad, naam, paden, log):
-    """Nieuwe trip van een selectie: map 'JJJJ/JJJJ-MM naam' vanaf de vroegste datum, trip van eerste tot laatste dag."""
-    naam = (naam or "").strip()
-    if not naam or any(c in naam for c in '\\/:*?"<>|'):
-        raise ValueError("Geef de trip een naam zonder / \\ : * ? \" < > |")
-    trips = tripsmod.laad(trips_pad)
-    bronnen = [_in_bib(cfg, p) for p in paden]
-    metas = media.exif(cfg["exiftool"], bronnen)
-    dagen = sorted(d.strftime("%Y-%m-%d") for d, _ in (media.datum(p, media.meta_van(metas, p), trips) for p in bronnen) if d)
-    if not dagen:
-        raise ValueError("Van deze foto's is geen datum bekend; kies een bestaande map")
-    rel = f"{dagen[0][:4]}/{dagen[0][:7]} {naam}"
-    tripsmod.bewaar(trips_pad, trips + [{"van": dagen[0], "tot": dagen[-1], "map": rel, "tz": "", "locatie": None}])
-    r = verplaats(cfg, bronnen, rel, log)
-    return {"map": rel, "gedaan": r["gedaan"]}
