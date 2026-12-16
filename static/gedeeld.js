@@ -276,29 +276,37 @@ async function TwijfelPaneel(c) {
 
 // ---------- trips ----------
 async function TripsPaneel(c) {
+  // 16 dec: alleen naam, van en tot. Opslaan bewaart de lijst; verplaatsen gaat via "Trips bijwerken" (proef -> uitvoeren).
   const actief = claim(c);
   let trips = await API.get("/api/trips");
   if (!actief()) return;
-  const msg = el("div", { class: "melding", role: "status" });
-  const rij = (t) => el("tr", {},
-    ...["van", "tot", "map"].map((k) => el("td", {}, el("input", { value: t[k] || "", "data-k": k, "aria-label": k, type: k === "map" ? "text" : "date", title: k === "map" ? t[k] || "" : null, class: k === "map" ? "map" : null }))),
-    el("td", {}, el("input", { value: (t.locatie || {}).plaats || "", "data-k": "plaats", "aria-label": "plaats", placeholder: "leeg = meerdere plekken" })),
-    el("td", {}, el("input", { value: t.locatie ? `${t.locatie.lat}, ${t.locatie.lon}` : "", "data-k": "coord", "aria-label": "coördinaten", placeholder: "7.07, 125.61" })),
-    el("td", {}, el("input", { value: t.tz || "", "data-k": "tz", "aria-label": "tijdzone", list: "tijdzones", placeholder: "leeg = vanzelf" })));
-  const body = el("tbody", {}, trips.map(rij));
-  const lees = () => [...body.rows].map((r, i) => {
-    const v = Object.fromEntries([...r.querySelectorAll("input")].map((x) => [x.dataset.k, x.value.trim()]));
-    const oud = trips[i] || {};
-    const c2 = (v.coord || "").split(/[,\s]+/).map(Number).filter((x) => !isNaN(x));
-    const loc = v.plaats && c2.length === 2 ? { plaats: v.plaats, land: (oud.locatie || {}).land || "", lat: c2[0], lon: c2[1] } : null;
-    return { van: v.van, tot: v.tot, map: v.map, tz: v.tz, locatie: loc };
-  }).filter((t) => t.map);
+  const msg = el("div", { class: "melding trips-melding", role: "status" });
+  const flow = el("div", { class: "trips-flow" });
+  const veld = (t, k, type) => el("input", { value: t[k] || "", "data-k": k, "aria-label": k, type, placeholder: k === "naam" ? "Nieuwe trip…" : null });
+  const rij = (t) => {
+    const tr = el("tr", {},
+      el("td", {}, veld(t, "naam", "text"), t.map ? el("small", { class: "trips-map" }, t.map) : null),
+      el("td", {}, veld(t, "van", "date")), el("td", {}, veld(t, "tot", "date")),
+      el("td", { class: "getal" }, t.map ? String(t.foto_s) : ""),
+      el("td", {}, t.map ? el("button", { class: "knop stil weghalen", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.className = "melding trips-melding"; msg.textContent = "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren."; } },
+        el("span", { class: "lang" }, "Weghalen"), el("span", { class: "kort", "aria-hidden": "true" }, "✕")) : null));
+    return tr;
+  };
+  const body = el("tbody");
+  const teken = () => body.replaceChildren(...trips.map(rij), rij({}));
+  teken();
+  const lees = () => [...body.rows].map((r) => Object.fromEntries([...r.querySelectorAll("input")].map((x) => [x.dataset.k, x.value.trim()])));
   vul(c, el("header", { class: "actie-kop" }, el("h2", {}, "Trips"),
-    el("p", { class: "uitleg" }, "Een nieuwe reis is een nieuwe regel. Plaats + coördinaten (rechtsklik in Google Maps) geeft foto's zonder GPS een geschatte locatie; leeg laten bij reizen met meerdere plekken. Tijdzone leeg laten: de app vult hem in vanuit de coördinaten (of Nederland).")),
-    el("datalist", { id: "tijdzones" }, (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : []).map((z) => el("option", { value: z }))),
-    el("div", { class: "breed" }, el("table", { class: "trips" }, el("thead", {}, el("tr", {}, ["Van", "Tot", "Map", "Plaats", "Coördinaten", "Tijdzone"].map((h) => el("th", {}, h)))), body)),
-    el("div", { class: "knoppen" }, el("button", { class: "knop", onclick: () => body.append(rij({})) }, "Trip toevoegen"),
-      el("button", { class: "knop hoofd", onclick: async () => { try { await API.post("/api/trips", lees()); msg.className = "melding goed"; msg.textContent = "Opgeslagen."; trips = await API.get("/api/trips"); body.replaceChildren(...trips.map(rij)); } catch (e) { msg.className = "melding fout"; msg.textContent = e.message; } } }, "Opslaan")), msg);
+    el("p", { class: "uitleg" }, "Vul naam, van en tot in en sla op. Proefdraaien laat zien welke foto's verhuizen; pas Uitvoeren verplaatst ze.")),
+    el("div", { class: "breed" }, el("table", { class: "trips" }, el("thead", {}, el("tr", {}, ["Naam", "Van", "Tot", "Foto's", ""].map((h) => el("th", {}, h)))), body)),
+    el("div", { class: "knoppen" }, el("button", { class: "knop hoofd", onclick: async () => {
+      try {
+        await API.post("/api/trips", lees());
+        trips = await API.get("/api/trips"); teken();
+        msg.className = "melding trips-melding goed"; msg.textContent = "Opgeslagen.";
+        ActieFlow(flow, "trips");
+      } catch (e) { msg.className = "melding trips-melding fout"; msg.textContent = e.message; } } }, "Opslaan")), msg, flow);
+  ActieFlow(flow, "trips");
 }
 
 async function LogboekPaneel(c) {

@@ -95,13 +95,22 @@ def route(pw, poort):
     expect(page.locator(".groot")).to_have_count(0)
     # Trips
     scherm(page, "trips")
-    page.get_by_role("button", name="Trip toevoegen").click()
-    rij = page.locator("table.trips tbody tr").last
+    rij = page.locator("table.trips tbody tr").last                      # 16 dec: lege rij = nieuwe trip
+    rij.locator('[data-k="naam"]').fill("Tainan")
     rij.locator('[data-k="van"]').fill("2026-12-10"); rij.locator('[data-k="tot"]').fill("2026-12-12")
-    rij.locator('[data-k="map"]').fill("2026/2026-12 Tainan"); rij.locator('[data-k="plaats"]').fill("Tainan")
-    rij.locator('[data-k="coord"]').fill("22.99, 120.21")
     page.get_by_role("button", name="Opslaan").click()
-    expect(page.locator(".melding.goed")).to_have_text("Opgeslagen.", timeout=5000)
+    expect(page.locator(".trips-melding.goed")).to_have_text("Opgeslagen.", timeout=5000)
+    expect(page.locator("table.trips")).to_contain_text("2026/2026-12 Tainan")
+    expect(page.get_by_role("button", name="Proefdraaien")).to_be_visible(timeout=10000)
+    page.set_viewport_size({"width": 720, "height": 700})
+    assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1"), "horizontale schuifbalk op half scherm"
+    breed = page.locator("table.trips").evaluate("t => [t.scrollWidth, t.parentElement.clientWidth]")
+    assert breed[0] <= breed[1] + 1, f"tripstabel breder dan het scherm: {breed}"
+    expect(page.get_by_role("button", name="Weghalen").first).to_be_in_viewport()
+    naam_b = page.locator('table.trips [data-k="naam"]').first.evaluate("e => e.offsetWidth")
+    assert naam_b >= 140, f"naamkolom te smal op half scherm: {naam_b}px"
+    page.screenshot(path=f"{UIT}/4b-trips-half.png")
+    page.set_viewport_size({"width": 1280, "height": 800})
     # Telefoon eruit: Start zonder opties, stap wacht op telefoon
     telefoon(nep, "none")
     scherm(page, "start")

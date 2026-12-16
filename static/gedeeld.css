@@ -70,11 +70,7 @@ tr.u-twijfel td:nth-child(2), tr.u-voorstel td:nth-child(2) { color: var(--oranj
 .tw-beelden { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; } .tw-beelden .duim:only-child { grid-column: span 2; }
 .tw-tekst { display: flex; flex-direction: column; gap: .2em; overflow-wrap: anywhere; } .tw-tekst span { color: var(--zacht); }
 .twijfel .knoppen { grid-column: 2; margin: 0; }
-table.trips { table-layout: fixed; width: 100%; min-width: 760px; }
 table.trips input { width: 100%; min-width: 0; padding-left: .35em; padding-right: .2em; }
-table.trips th:nth-child(1), table.trips th:nth-child(2) { width: 15%; }
-table.trips th:nth-child(3) { width: 27%; } table.trips th:nth-child(4) { width: 12%; }
-table.trips th:nth-child(5), table.trips th:nth-child(6) { width: 15.5%; }
 .breed { overflow-x: auto; }
 @media (max-width: 700px) { .twijfel { grid-template-columns: 1fr; } .twijfel .knoppen { grid-column: 1; } }
 /* Nakijken (15 dec): één geval tegelijk */
@@ -95,3 +91,18 @@ table.trips th:nth-child(5), table.trips th:nth-child(6) { width: 15.5%; }
 @media (max-width: 800px) { .tw-paar, .tw-keuzes { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 table.trips th, table.trips td { padding: .3em .25em; }
+/* 16 dec: Trips-scherm, ook op half scherm zonder horizontale schuifbalk */
+table.trips { width: 100%; table-layout: fixed; }
+table.trips th:nth-child(2), table.trips th:nth-child(3) { width: 9.5em; }
+table.trips th:nth-child(4) { width: 4em; } table.trips th:nth-child(5) { width: 6.5em; }
+table.trips input { width: 100%; box-sizing: border-box; }
+table.trips td.getal { text-align: right; color: var(--zacht); }
+table.trips .trips-map { display: block; color: var(--zacht); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trips-flow { margin-top: 1.6rem; }
+table.trips .weghalen .kort { display: none; }
+@media (max-width: 760px) {
+  table.trips th:nth-child(2), table.trips th:nth-child(3) { width: 132px; }
+  table.trips th:nth-child(4) { width: 44px; } table.trips th:nth-child(5) { width: 44px; }
+  table.trips td:last-child { overflow: hidden; }
+  table.trips .weghalen { width: 100%; padding: .55em 0; min-width: 0; } table.trips .weghalen .lang { display: none; } table.trips .weghalen .kort { display: inline; }
+}
