@@ -18,4 +18,6 @@ foreach ($p in $plekken) {
   $lnk.Save()
   Write-Host "Snelkoppeling gemaakt: $(Join-Path $p 'LTC-app.lnk')" -ForegroundColor Green
 }
+# 16 dec: Windows onthoudt iconen per pad; ververs de icoon-cache zodat het nieuwe oranje-zwarte icoon meteen zichtbaar is.
+try { & "$env:WINDIR\System32\ie4uinit.exe" -show } catch { Write-Host "Icoon verversen lukte niet; na opnieuw aanmelden is het nieuwe icoon er." -ForegroundColor Yellow }
 Write-Host "Klaar. Open de LTC-app via het bureaublad of het startmenu."
