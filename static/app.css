@@ -64,7 +64,17 @@ main { padding: 1.6rem 2.2rem 3rem; max-width: 1150px; min-width: 0; }
 .groot { position: fixed; inset: 0; background: rgba(15, 20, 30, .88); display: grid; place-items: center; z-index: 50; }
 .groot img { max-width: 92vw; max-height: 84vh; border-radius: 4px; }
 .groot p { color: #fff; text-align: center; margin: .6rem 0 0; }
-@media (max-width: 900px) { .app { grid-template-columns: 1fr; } .bib { grid-template-columns: 1fr; } .boom { position: static; max-height: 260px; } }
+/* 16 dec: half scherm (Windows-snap, ~640-960 px) houdt de zijbalk ernaast, alleen compacter.
+   Pas echt smal (< 560 px) gaat alles onder elkaar. */
+@media (max-width: 1100px) {
+  .app { grid-template-columns: 180px minmax(0, 1fr); }
+  .zijbalk { padding: .8rem .45rem; } .zijbalk button { padding: .42rem .55rem; font-size: .9rem; }
+  .zijbalk .merk { font-size: 1.15rem; } .zijbalk .lamp { font-size: .8rem; }
+  main { padding: 1.1rem 1.2rem 2rem; }
+  .bib { grid-template-columns: 190px minmax(0, 1fr); gap: .9rem; }
+  .raster { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 6px; }
+}
+@media (max-width: 560px) { .app { grid-template-columns: 1fr; } .bib { grid-template-columns: 1fr; } .boom { position: static; max-height: 260px; } }
 .zijbalk .lamp { display: block; white-space: normal; line-height: 1.35; } .zijbalk .lamp i { display: inline-block; margin-right: .45em; vertical-align: .05em; }
 
 /* Vaste indeling: zijbalk en inhoud scrollen elk apart (niet de hele pagina).
@@ -78,7 +88,7 @@ main:has(> .bib) { overflow: hidden; display: flex; flex-direction: column; padd
 main:has(> .bib) > .bib { flex: 1; min-height: 0; max-width: none; align-items: stretch; }
 .bib > .boom { position: static; max-height: none; min-height: 0; overflow-y: auto; }
 .bib > :last-child { min-height: 0; overflow-y: auto; padding-right: .4rem; }
-@media (max-width: 900px) {
+@media (max-width: 560px) {
   main:has(> .bib) { overflow-y: auto; display: block; }
   .bib > .boom { max-height: 260px; } .bib > :last-child { overflow: visible; }
 }

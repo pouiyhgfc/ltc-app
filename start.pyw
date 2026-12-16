@@ -66,7 +66,11 @@ def bij_sluiten(app, bevestig, sluit_later):
 
 def toon_venster(url, app):
     import webview                                       # pywebview: gebruikt WebView2 (zit in Windows 11)
-    w = webview.create_window(TITEL, url, width=1280, height=820, min_size=(900, 600))
+    from kern import venster
+    venster.eigen_taakbalk_id()                          # 16 dec: eigen icoon in de taakbalk, niet dat van Python
+    # min_size klein genoeg voor een half scherm (Windows-snap) naast een ander venster
+    w = webview.create_window(TITEL, url, width=1280, height=820, min_size=(560, 480))
+    w.events.shown += lambda: venster.zet_icoon(TITEL, os.path.join(HIER, "static", "ltc.ico"))
     klaar = {"sluiten": False}
 
     def sluit_later():

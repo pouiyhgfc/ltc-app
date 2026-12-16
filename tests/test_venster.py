@@ -68,3 +68,20 @@ def test_sluiten_tijdens_actie_bevriest_niet():
     assert start.bij_sluiten(App(), lambda: False, gesloten.set) is False     # "Nee": blijft open
     App.taken.fase = "klaar"
     assert start.bij_sluiten(App(), lambda: True, gesloten.set) is True       # niets bezig: gewoon sluiten
+
+
+def test_icoon_en_taakbalk_veilig_buiten_windows(tmp_path):
+    """16 dec: eigen icoon i.p.v. Python-logo. Buiten Windows (tests) doen de functies niets en gooien ze niet."""
+    from kern import venster
+    import os, sys
+    assert os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "ltc.ico"))
+    if sys.platform != "win32":
+        assert venster.eigen_taakbalk_id() is False
+        assert venster.zet_icoon("LTC-app", "bestaat-niet.ico") is False
+
+
+def test_icoon_heeft_alle_maten():
+    from PIL import Image
+    import os
+    ico = Image.open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "ltc.ico"))
+    assert {(16, 16), (32, 32), (48, 48), (256, 256)} <= set(ico.info["sizes"])
