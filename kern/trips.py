@@ -7,8 +7,36 @@ THUIS_TZ = "Europe/Amsterdam"
 _ONGELDIG = re.compile(r'[<>:"|?*\x00-\x1f]')
 
 
+VOORSTEL = "trips_voorstel_2026-12-11.json"    # 16 dec: Claude's voorstel van 11 dec; nu alleen nog tijdzonebron
+
+
 def laad(pad):
     return lees_json(pad, []) or []
+
+
+def map_voor(naam, van):
+    """16 dec: de map volgt uit naam + begindatum: JJJJ/JJJJ-MM Naam."""
+    return f"{van[:4]}/{van[:7]} {naam.strip()}"
+
+
+def naam_van(t):
+    """Naam van een trip: veld 'naam', anders uit de map (deel na 'JJJJ-MM ')."""
+    if (t.get("naam") or "").strip():
+        return t["naam"].strip()
+    laatste = t.get("map", "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    return re.sub(r"^\d{4}-\d{2} ", "", laatste)
+
+
+def migreer(trips_pad):
+    """Eenmalig (16 dec): het oude voorstel apart zetten als tijdzonebron, Idries' eigen lijst begint leeg.
+    Doet niets als het voorstel-bestand al bestaat. Geeft True als er gemigreerd is."""
+    import os, shutil
+    doel = os.path.join(os.path.dirname(trips_pad), VOORSTEL)
+    if os.path.exists(doel) or not os.path.exists(trips_pad):
+        return False
+    shutil.copy2(trips_pad, doel)
+    schrijf_json_atomair(trips_pad, [])
+    return True
 
 
 def vul_tijdzone(trips):

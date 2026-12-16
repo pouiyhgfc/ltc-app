@@ -27,8 +27,14 @@ class Ctx:
         return tripsmod.laad(self.trips_pad)
 
     def sorteer_trips(self):
-        """Trips waar de app zelf in sorteert. Bij indeling 'jaar' geen: alles los in de jaarmap."""
-        return [] if self.cfg.get("indeling") == "jaar" else self.trips()
+        """Trips waar Sorteren nieuwe foto's in zet: Idries' eigen lijst (16 dec, ook bij indeling 'jaar')."""
+        return self.trips()
+
+    def tijdzone_trips(self):
+        """Tijdzone voor foto's zonder GPS (16 dec): het oude voorstel; Idries' eigen trips hebben geen tijdzone.
+        Zonder voorstel-bestand: terugval op de eigen lijst."""
+        v = os.path.join(os.path.dirname(self.trips_pad), tripsmod.VOORSTEL)
+        return tripsmod.vul_tijdzone(tripsmod.laad(v) if os.path.exists(v) else self.trips())
 
     def binnen(self, pad):
         """Mag de app dit pad aanraken? Alleen binnen de eigen mappen."""

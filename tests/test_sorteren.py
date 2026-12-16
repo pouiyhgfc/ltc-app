@@ -104,7 +104,8 @@ def test_alles_in_jaarmappen(tmp_path):
     assert dagmappen.vind_plat(str(bib))["samenvatting"]["bestanden"] == 0
 
 
-def test_indeling_jaar_negeert_trips(tmp_path):
+def test_indeling_jaar_sorteert_in_eigen_trips(tmp_path):
+    """16 dec: de lijst in het Trips-scherm is van Idries zelf; Sorteren zet nieuwe foto's ook bij 'jaar' in die trips."""
     import json
     from app import App
     cfgp = tmp_path / "config.json"
@@ -112,7 +113,7 @@ def test_indeling_jaar_negeert_trips(tmp_path):
     from kern.config import laad_config
     cfgp.write_text(json.dumps({"werkmap": str(tmp_path / "w"), "indeling": "jaar"}))
     app = App(laad_config(str(cfgp)))
-    assert app.ctx.sorteer_trips() == [] and len(app.ctx.trips()) == 1
+    assert app.ctx.sorteer_trips() == app.ctx.trips() and len(app.ctx.trips()) == 1
 
 
 def test_sorteren_zet_meteen_de_datum_erin(tmp_path):

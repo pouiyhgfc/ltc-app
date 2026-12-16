@@ -150,7 +150,7 @@ class Sorteren(Actie):
         return sorteren.vingerafdruk_map(ctx.cfg["import"])
 
     def proef(self, ctx, vg):
-        r = sorteren.maak_plan(ctx.cfg, ctx.sorteer_trips(), vg, tz_trips=ctx.trips())
+        r = sorteren.maak_plan(ctx.cfg, ctx.sorteer_trips(), vg, tz_trips=ctx.tijdzone_trips())
         bib = ctx.cfg["bibliotheek"]
         vrij = shutil.disk_usage(bib if os.path.isdir(bib) else ctx.cfg["import"]).free / 1e6
         if r["MB_kopie"] + 2000 > vrij:
@@ -271,7 +271,7 @@ class Datumherstel(Actie):
         if _telefoon_ok(ctx)["ok"]:                     # alleen lezen: lijst met bestandsdatums
             lijst = ctx.telefoon.lijst(ctx.cfg["telefoon_mappen"]) + ctx.telefoon.galerij("WhatsApp/Media/")
             tijden = datumherstel.telefoon_tijden(lijst)
-        r = datumherstel.maak_plan(ctx.cfg, ctx.trips(), tijden, vg)
+        r = datumherstel.maak_plan(ctx.cfg, ctx.tijdzone_trips(), tijden, vg)
         vrij = shutil.disk_usage(ctx.cfg["quarantaine"] if os.path.isdir(ctx.cfg["quarantaine"]) else ctx.cfg["bibliotheek"]).free / 1e6
         if r["MB_kopie"] + 2000 > vrij:
             raise Gebruikersfout(f"Niet genoeg ruimte voor de kopieën: nodig {r['MB_kopie'] / 1000:.1f} GB (+2 GB marge), vrij {vrij / 1000:.1f} GB.")
@@ -279,11 +279,11 @@ class Datumherstel(Actie):
 
     def uitvoeren(self, ctx, plan, vg, stop):
         from kern import datumherstel
-        return datumherstel.voer_uit(ctx.cfg, ctx.trips(), plan, vg, stop, ctx.log)
+        return datumherstel.voer_uit(ctx.cfg, ctx.tijdzone_trips(), plan, vg, stop, ctx.log)
 
     def nacontrole(self, ctx, plan, res):
         from kern import datumherstel
-        return datumherstel.nacontrole(ctx.cfg, ctx.trips(), res)
+        return datumherstel.nacontrole(ctx.cfg, ctx.tijdzone_trips(), res)
 
 
 class Locaties(Actie):
@@ -309,7 +309,7 @@ class Locaties(Actie):
 
     def proef(self, ctx, vg):
         from kern import locaties
-        r = locaties.maak_plan(ctx.cfg, ctx.trips(), self._exports(ctx)[1], vg)
+        r = locaties.maak_plan(ctx.cfg, ctx.tijdzone_trips(), self._exports(ctx)[1], vg)
         vrij = shutil.disk_usage(ctx.cfg["quarantaine"] if os.path.isdir(ctx.cfg["quarantaine"]) else ctx.cfg["bibliotheek"]).free / 1e6
         if r["MB_kopie"] + 2000 > vrij:
             raise Gebruikersfout(f"Niet genoeg ruimte voor de kopieën: nodig {r['MB_kopie'] / 1000:.1f} GB (+2 GB marge), vrij {vrij / 1000:.1f} GB.")
