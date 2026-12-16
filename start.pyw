@@ -70,7 +70,6 @@ def toon_venster(url, app):
     venster.eigen_taakbalk_id()                          # 16 dec: eigen icoon in de taakbalk, niet dat van Python
     # min_size klein genoeg voor een half scherm (Windows-snap) naast een ander venster
     w = webview.create_window(TITEL, url, width=1280, height=820, min_size=(560, 480))
-    w.events.shown += lambda: venster.zet_icoon(TITEL, os.path.join(HIER, "static", "ltc.ico"))
     klaar = {"sluiten": False}
 
     def sluit_later():
@@ -90,7 +89,8 @@ def toon_venster(url, app):
         w.destroy()
     app.sluit = herstart_venster
     w.events.closing += sluiten
-    webview.start()
+    # icon=: pywebview 6 (WinForms) zet anders het icoon van pythonw.exe (Python-logo); zie webview/platforms/winforms.py
+    webview.start(icon=os.path.join(HIER, "static", "ltc.ico"))
 
 
 if __name__ == "__main__":

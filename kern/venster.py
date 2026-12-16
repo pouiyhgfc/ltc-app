@@ -47,27 +47,3 @@ def eigen_taakbalk_id():
     except Exception:
         return False
 
-
-def zet_icoon(titel, pad):
-    """Zet het icoon op het open venster (groot voor de taakbalk/Alt+Tab, klein voor de titelbalk) via WM_SETICON."""
-    if sys.platform != "win32" or not os.path.exists(pad):
-        return False
-    try:
-        import ctypes
-        from ctypes import wintypes
-        u = ctypes.windll.user32
-        u.FindWindowW.restype = wintypes.HWND
-        u.LoadImageW.restype = wintypes.HANDLE
-        u.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
-        u.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        hwnd = u.FindWindowW(None, titel)
-        if not hwnd:
-            return False
-        for soort, metriek in ((1, 11), (0, 49)):             # ICON_BIG/SM_CXICON, ICON_SMALL/SM_CXSMICON
-            m = u.GetSystemMetrics(metriek)
-            h = u.LoadImageW(None, pad, 1, m, m, 0x10)        # IMAGE_ICON, LR_LOADFROMFILE
-            if h:
-                u.SendMessageW(hwnd, 0x0080, soort, h)        # WM_SETICON
-        return True
-    except Exception:
-        return False

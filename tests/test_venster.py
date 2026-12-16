@@ -77,7 +77,6 @@ def test_icoon_en_taakbalk_veilig_buiten_windows(tmp_path):
     assert os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "ltc.ico"))
     if sys.platform != "win32":
         assert venster.eigen_taakbalk_id() is False
-        assert venster.zet_icoon("LTC-app", "bestaat-niet.ico") is False
 
 
 def test_icoon_heeft_alle_maten():
