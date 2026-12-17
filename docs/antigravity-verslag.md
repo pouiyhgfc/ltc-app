@@ -1,5 +1,13 @@
 # Antigravity-verslag (fasen 1 t/m 5)
 
+## Fase 3 — Bibliotheek: filteren en mappen beheren (`bib-mappen`)
+
+### Plan
+- TDD-tests in `tests/test_bibliotheek.py` (`tmp_path`) en `tests/test_api.py`: map hernoemen + Ctrl+Z, tripmap-herkenning, samenvoegen met dubbele bestandsnaam + Ctrl+Z, weigeren van `Albums` / `Screenshots & app-afbeeldingen` / ongeldige paden, en `409` tijdens actie.
+- Backend (`kern/bibliotheek.py`, `app.py`): `hernoem_map`, `voeg_samen`, lege mappen opruimen (alleen `os.rmdir` op leeg, ook na `ongedaan`), plus `POST /api/bib/hernoem` en `POST /api/bib/samenvoegen`.
+- Frontend (`static/schermen.js`, `static/app.css`, `static/thema.css`): jaarfilter in `.boom`, vaste koprij `.bibkop` met knoppen `Hernoem map` en `Samenvoegen`, en `<dialog class="mapdialoog">` met tripmap-waarschuwing.
+- Verificatie: `node --check`, `pytest -q`, `tests/ui_test.py` en Playwright-controle op 560/720/1280 px zonder horizontale schuifbalk.
+
 ## Fase 2 — Tests sterker maken (`tests`)
 
 ### Plan
