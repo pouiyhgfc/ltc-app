@@ -3,13 +3,20 @@
 html, body { height: 100%; }
 body { background: #fff; }
 .app { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100vh; }
-.zijbalk { background: var(--zijbalk); border-right: 1px solid var(--lijn); padding: 1rem .7rem; display: flex; flex-direction: column; gap: 2px; }
+.zijbalk { background: var(--zijbalk); border-right: 1px solid var(--lijn); padding: 1rem .7rem; display: flex; flex-direction: column; gap: 2px; overflow-x: hidden; }
 .zijbalk .merk { font: 600 1.35rem var(--kop); padding: .2rem .6rem .8rem; letter-spacing: .02em; }
-.zijbalk .groep { font-size: .78rem; color: var(--zacht); padding: .9rem .6rem .25rem; }
-.zijbalk button { text-align: left; background: none; border: 0; border-radius: var(--r); padding: .5rem .7rem; color: var(--tekst); cursor: pointer; font-size: .95rem; }
+.nav-hoofd, .nav-onderhoud { display: flex; flex-direction: column; gap: 2px; }
+.zijbalk button { text-align: left; background: none; border: 0; border-radius: var(--r); padding: .5rem .7rem; color: var(--tekst); cursor: pointer; font-size: .95rem; width: 100%; overflow-wrap: break-word; }
 .zijbalk button:hover:not(:disabled) { background: #e6eaf0; }
 .zijbalk button.aan { background: #dde6f1; font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
-.zijbalk #herstart { color: var(--zacht); font-size: .85rem; }
+details.onderhoud { margin-top: .45rem; }
+details.onderhoud summary { list-style: none; cursor: pointer; padding: .5rem .7rem; border-radius: var(--r); font-size: .9rem; color: var(--zacht); user-select: none; display: flex; align-items: center; gap: .35rem; }
+details.onderhoud summary::-webkit-details-marker { display: none; }
+details.onderhoud summary::before { content: "▸"; font-size: .8em; display: inline-block; width: .9em; flex: none; }
+details.onderhoud[open] summary::before { content: "▾"; }
+details.onderhoud summary:hover { background: #e6eaf0; color: var(--tekst); }
+details.onderhoud .nav-onderhoud button, details.onderhoud #herstart { padding-left: 1.3rem; font-size: .88rem; }
+.zijbalk #herstart { color: var(--zacht); font-size: .85rem; margin-top: .2rem; }
 .zijbalk button:disabled { color: #a3acb8; cursor: default; }
 .zijbalk .lampjes { margin-top: auto; padding: 1rem .6rem 0; display: grid; gap: .25rem; font-size: .8rem; border-top: 1px solid var(--lijn); }
 main { padding: 1.6rem 2.2rem 3rem; max-width: 1150px; min-width: 0; }
@@ -68,13 +75,22 @@ main { padding: 1.6rem 2.2rem 3rem; max-width: 1150px; min-width: 0; }
    Pas echt smal (< 560 px) gaat alles onder elkaar. */
 @media (max-width: 1100px) {
   .app { grid-template-columns: 180px minmax(0, 1fr); }
-  .zijbalk { padding: .8rem .45rem; } .zijbalk button { padding: .42rem .55rem; font-size: .9rem; }
+  .zijbalk { padding: .8rem .45rem; } .zijbalk button, details.onderhoud summary { padding: .42rem .55rem; font-size: .9rem; }
+  details.onderhoud .nav-onderhoud button, details.onderhoud #herstart { padding-left: 1.05rem; font-size: .84rem; }
   .zijbalk .merk { font-size: 1.15rem; } .zijbalk .lamp { font-size: .8rem; }
   main { padding: 1.1rem 1.2rem 2rem; }
   .bib { grid-template-columns: 190px minmax(0, 1fr); gap: .9rem; }
   .raster { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 6px; }
 }
-@media (max-width: 560px) { .app { grid-template-columns: 1fr; } .bib { grid-template-columns: 1fr; } .boom { position: static; max-height: 260px; } }
+@media (max-width: 760px) {
+  .app { grid-template-columns: 150px minmax(0, 1fr); }
+  .zijbalk { padding: .7rem .35rem; } .zijbalk button, details.onderhoud summary { padding: .38rem .45rem; font-size: .84rem; }
+  details.onderhoud .nav-onderhoud button, details.onderhoud #herstart { padding-left: .85rem; font-size: .8rem; }
+  .zijbalk .merk { font-size: 1.05rem; padding: .15rem .45rem .6rem; }
+  .zijbalk .lampjes { padding: .7rem .4rem 0; font-size: .75rem; }
+  main { padding: .9rem .9rem 2rem; }
+}
+@media (max-width: 559px) { .app { grid-template-columns: 1fr; } .bib { grid-template-columns: 1fr; } .boom { position: static; max-height: 260px; } }
 .zijbalk .lamp { display: block; white-space: normal; line-height: 1.35; } .zijbalk .lamp i { display: inline-block; margin-right: .45em; vertical-align: .05em; }
 
 /* Vaste indeling: zijbalk en inhoud scrollen elk apart (niet de hele pagina).
@@ -88,7 +104,7 @@ main:has(> .bib) { overflow: hidden; display: flex; flex-direction: column; padd
 main:has(> .bib) > .bib { flex: 1; min-height: 0; max-width: none; align-items: stretch; }
 .bib > .boom { position: static; max-height: none; min-height: 0; overflow-y: auto; }
 .bib > :last-child { min-height: 0; overflow-y: auto; padding-right: .4rem; }
-@media (max-width: 560px) {
+@media (max-width: 559px) {
   main:has(> .bib) { overflow-y: auto; display: block; }
   .bib > .boom { max-height: 260px; } .bib > :last-child { overflow: visible; }
 }

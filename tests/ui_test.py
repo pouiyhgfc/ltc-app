@@ -57,7 +57,7 @@ def route(pw, poort):
     page.screenshot(path=f"{UIT}/1-start-werkt.png")
     # Importeren: nieuwe foto's, sorteren, nakijken
     page.locator('[data-kaart="nieuw"] button').click()
-    expect(page.locator("h2", has_text="Importeren en sorteren")).to_be_visible()
+    expect(page.get_by_role("heading", name="Nieuwe foto's", exact=True)).to_be_visible()
     stap(page, "ophalen"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
     stap(page, "sorteren"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
     page.screenshot(path=f"{UIT}/2-importeren.png", full_page=True)

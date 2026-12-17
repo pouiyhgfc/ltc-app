@@ -20,7 +20,7 @@ body { background: var(--achter); color: var(--tekst); }
 /* zijbalk */
 .zijbalk { background: var(--zijbalk); border-right-color: var(--lijn); }
 .zijbalk .merk { color: var(--accent); }
-.zijbalk button:hover:not(:disabled) { background: var(--hover); }
+.zijbalk button:hover:not(:disabled), details.onderhoud summary:hover { background: var(--hover); color: var(--tekst); }
 .zijbalk button.aan { background: var(--aan); color: var(--tekst); }
 .zijbalk button:disabled { color: #5a616c; }
 

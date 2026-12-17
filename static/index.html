@@ -10,21 +10,12 @@
 <div class="app">
   <nav class="zijbalk" aria-label="Onderdelen">
     <div class="merk">LTC-app</div>
-    <div class="groep">Fotobeheer</div>
-    <button data-scherm="start">Start</button>
-    <button data-scherm="importeren">Importeren en sorteren</button>
-    <button data-scherm="exporteren">Exporteren</button>
-    <button data-scherm="bibliotheek">Bibliotheek</button>
-    <div class="groep">Later</div>
-    <button disabled title="Hier komen later andere onderdelen">Nieuw onderdeel</button>
-    <div class="groep">Beheer</div>
-    <button data-scherm="trips">Trips</button>
-    <button data-scherm="logboek">Logboek</button>
-    <button data-scherm="plat">Alles in jaarmappen</button>
-    <button data-scherm="locaties">Locaties aanvullen</button>
-    <button data-scherm="datumherstel">Datums herstellen</button>
-    <button data-scherm="dagmappen">Dagmappen opheffen</button>
-    <button id="herstart" title="Laadt de app opnieuw, bijvoorbeeld na een update. Kan niet terwijl een actie loopt.">App herstarten</button>
+    <div class="nav-hoofd" id="nav-hoofd"></div>
+    <details class="onderhoud" id="onderhoud">
+      <summary>Onderhoud</summary>
+      <div class="nav-onderhoud" id="nav-onderhoud"></div>
+      <button id="herstart" title="Laadt de app opnieuw, bijvoorbeeld na een update. Kan niet terwijl een actie loopt.">App herstarten</button>
+    </details>
     <div class="lampjes" id="lampen" aria-label="Status"></div>
   </nav>
   <main id="scherm" aria-live="polite"></main>

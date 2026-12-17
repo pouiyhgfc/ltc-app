@@ -17,7 +17,7 @@ const STAPLIJST = {
   ],
 };
 const SCHERM_VAN = { ophalen: "importeren", vernieuwen: "importeren", sorteren: "importeren", nakijken: "importeren", twijfel: "importeren", datums: "importeren", bijwerken: "exporteren", backup: "exporteren" };
-const TITELS = { importeren: ["Importeren en sorteren", "Van je telefoon naar je bibliotheek."], exporteren: ["Exporteren", "Van je bibliotheek naar je telefoon en je back-up."] };
+const TITELS = { importeren: ["Nieuwe foto's", "Ophalen, sorteren, nakijken en klaar."], exporteren: ["Naar telefoon", "Van je bibliotheek naar je telefoon en je back-up."] };
 
 let huidig = null, openStapId = null, stopStappen = null, herteken = () => {};
 
@@ -243,22 +243,44 @@ async function BibliotheekScherm() {
   vul(rechts, el("p", { class: "leeg" }, "Kies links een map."));
 }
 
-// ---------- navigatie ----------
+// ---------- schermregister en navigatie (17 dec, zie static/UI-LEESMIJ.md) ----------
+// Eén plek voor zijbalk, geldige hashes en scherm-aanroep; zonder `maak` opent `openPaneel(main, naam)`.
+const SCHERMEN = {
+  start:        { label: "Start",               groep: "hoofd",     maak: () => StartScherm() },
+  importeren:   { label: "Nieuwe foto's",       groep: "hoofd",     maak: (stap) => StappenScherm("importeren", stap) },
+  bibliotheek:  { label: "Bibliotheek",         groep: "hoofd",     maak: () => BibliotheekScherm() },
+  trips:        { label: "Trips",               groep: "hoofd" },
+  exporteren:   { label: "Naar telefoon",       groep: "hoofd",     maak: (stap) => StappenScherm("exporteren", stap) },
+  datumherstel: { label: "Datums herstellen",   groep: "onderhoud" },
+  locaties:     { label: "Locaties aanvullen",  groep: "onderhoud" },
+  plat:         { label: "Alles in jaarmappen", groep: "onderhoud" },
+  dagmappen:    { label: "Dagmappen opheffen",  groep: "onderhoud" },
+  logboek:      { label: "Logboek",             groep: "onderhoud" },
+};
+
+const navGroep = { hoofd: document.getElementById("nav-hoofd"), onderhoud: document.getElementById("nav-onderhoud") };
+for (const [naam, info] of Object.entries(SCHERMEN)) {
+  navGroep[info.groep].append(el("button", { "data-scherm": naam, onclick: () => gaNaar(naam) }, info.label));
+}
+
 function gaNaar(naam, stap) {
+  const info = SCHERMEN[naam];
+  if (!info) return gaNaar("start");
   huidig = naam;
   if (location.hash !== "#" + naam) history.replaceState(null, "", "#" + naam);
   document.querySelectorAll("[data-scherm]").forEach((b) => b.classList.toggle("aan", b.dataset.scherm === naam));
+  if (info.groep === "onderhoud") document.getElementById("onderhoud").open = true;
   main.dataset.token = "";
+  main.scrollTop = 0;
   openStapId = null;
-  if (naam === "start") return StartScherm();
-  if (naam === "importeren" || naam === "exporteren") return StappenScherm(naam, stap);
-  if (naam === "bibliotheek") return BibliotheekScherm().catch((e) => vul(main, el("div", { class: "melding fout" }, "Dit scherm kon niet laden: " + e.message)));
-  return openPaneel(main, naam);                       // trips, logboek, dagmappen
+  if (stopStappen) { stopStappen(); stopStappen = null; }
+  Promise.resolve(info.maak ? info.maak(stap) : openPaneel(main, naam))
+    .catch((e) => vul(main, el("div", { class: "melding fout" }, "Dit scherm kon niet laden: " + e.message)));
 }
-document.querySelectorAll("[data-scherm]").forEach((b) => b.addEventListener("click", () => gaNaar(b.dataset.scherm)));
 startPolling().then(() => {
   renderLampjes(document.getElementById("lampen"));
-  gaNaar((location.hash || "#start").slice(1) in { start: 1, importeren: 1, exporteren: 1, bibliotheek: 1, trips: 1, logboek: 1, dagmappen: 1, plat: 1, locaties: 1, datumherstel: 1 } ? location.hash.slice(1) || "start" : "start");
+  const hash = (location.hash || "").slice(1);
+  gaNaar(SCHERMEN[hash] ? hash : "start");
 });
 
 // ---------- App herstarten (de bewaker start de app opnieuw; deze pagina wacht en laadt dan vers) ----------
