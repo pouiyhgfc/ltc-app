@@ -55,9 +55,11 @@ th { color: var(--zacht); }
 
 /* bibliotheek en foto's */
 .boom { background: var(--vlak); border-color: var(--lijn); }
-.boom input { background: var(--achter); }
+.boom input, .boom .jaarfilter { background: var(--achter); }
 .boom button:hover { background: var(--hover); } .boom button.aan { background: var(--aan); }
 .bibbalk { background: var(--achter); }
+.mapdialoog { background: var(--vlak); border-color: var(--lijn); color: var(--tekst); }
+.mapdialoog::backdrop { background: rgba(0, 0, 0, .72); }
 .raster .foto { background: var(--vlak2); }
 .fotokaart { background: var(--vlak); }
 .groot { background: rgba(0, 0, 0, .92); }

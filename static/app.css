@@ -60,11 +60,22 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
 .bib { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 1.2rem; align-items: start; }
 .boom { border: 1px solid var(--lijn); border-radius: 8px; padding: .5rem; overflow: auto; }
 .boom input { width: 100%; margin-bottom: .4rem; padding: .4rem .5rem; border: 1px solid var(--lijn); border-radius: var(--r); }
+.boom .jaarfilter { width: 100%; margin-bottom: .4rem; padding: .35rem .45rem; font-size: .88rem; }
 .boom button { display: flex; justify-content: space-between; gap: .5rem; width: 100%; text-align: left; background: none; border: 0; padding: .3rem .4rem; border-radius: 4px; cursor: pointer; font-size: .88rem; color: var(--tekst); }
 .boom button:hover { background: #eef2f6; } .boom button.aan { background: #dde6f1; font-weight: 600; }
 .boom button small { color: var(--zacht); }
 .bib-rechts { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
-.bibnaam { margin: 0 0 .2rem; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.bibkop { display: flex; align-items: center; gap: .4rem; min-height: 2.3rem; margin-bottom: .2rem; container-type: inline-size; flex: none; }
+.bibnaam { margin: 0; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.bibkop .knop { flex: none; padding: .32em .65em; font-size: .85rem; }
+.bibkop .kort { display: none; }
+@container (max-width: 480px) { .bibkop .lang { display: none; } .bibkop .kort { display: inline; } .bibkop .knop { padding: .32em .6em; } }
+.mapdialoog { border: 1px solid var(--lijn); border-radius: 10px; background: var(--vlak); color: var(--tekst); padding: 1.2rem 1.3rem; max-width: min(460px, calc(100vw - 2rem)); width: 100%; }
+.mapdialoog::backdrop { background: rgba(0, 0, 0, .55); }
+.mapdialoog h3 { margin-top: 0; }
+.mapdialoog .veldlabel { display: block; margin: .8rem 0 .4rem; font-size: .9rem; color: var(--zacht); }
+.mapdialoog .veldlabel input, .mapdialoog .veldlabel select { display: block; width: 100%; margin-top: .35rem; }
+.mapdialoog .knoppen { margin-bottom: 0; }
 .bibbalk { position: static; flex: none; border-bottom: 1px solid var(--lijn); padding: 0; margin: 0; }
 .bibbalk .knop { padding: .48em .85em; }
 .bibbalk select { flex: 1 1 5rem; min-width: 4.5rem; max-width: 260px; padding: .42em .5em; }

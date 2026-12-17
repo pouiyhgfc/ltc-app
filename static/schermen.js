@@ -186,8 +186,14 @@ function toonGroot(items, i) {
 async function BibliotheekScherm() {
   const actief = claim(main);
   const zoek = el("input", { type: "search", placeholder: "Map zoeken", "aria-label": "Map zoeken" });
+  const jaarFilter = el("select", { class: "jaarfilter", "aria-label": "Filter op jaar" }, el("option", { value: "" }, "Alle jaren"));
   const boomLijst = el("div");
   const naamKop = el("h3", { class: "bibnaam" }, "Kies links een map");
+  const knopHernoem = el("button", { class: "knop stil", "aria-label": "Hernoem map", title: "Hernoem map", disabled: true,
+    onclick: () => openHernoem() }, kortbaar("Hernoem map", "✎"));
+  const knopSamen = el("button", { class: "knop stil", "aria-label": "Samenvoegen", title: "Voeg deze map samen met een andere map", disabled: true,
+    onclick: () => openSamen() }, kortbaar("Samenvoegen", "⇄"));
+  const kopRij = el("div", { class: "bibkop" }, naamKop, knopHernoem, knopSamen);
   const telling = el("strong", { class: "teller" }, "—");
   const doel = el("select", { "aria-label": "Doelmap", disabled: true }, el("option", { value: "" }, "Verplaats naar…"));
   const knopVerplaats = el("button", { class: "knop hoofd", "aria-label": "Verplaats", title: "Verplaats naar gekozen map", disabled: true,
@@ -201,23 +207,53 @@ async function BibliotheekScherm() {
   const hulp = el("p", { class: "bibhulp", title: hulpTekst }, hulpTekst);
   const melding = Statusregel("een-regel");
   const vak = el("div", { class: "fotovak" }, el("p", { class: "leeg" }, "Kies links een map."));
-  const rechts = el("div", { class: "bib-rechts" }, naamKop, balk, hulp, melding, vak);
+  const dialoog = el("dialog", { class: "mapdialoog", onclick: (e) => { if (e.target === dialoog) dialoog.close(); } });
+  const rechts = el("div", { class: "bib-rechts" }, kopRij, balk, hulp, melding, vak);
   vul(main, Kop("Bibliotheek", "Bekijk een map per dag en verplaats foto's. Trips maak je in het scherm Trips."),
-    el("div", { class: "bib" }, el("div", { class: "boom" }, zoek, boomLijst), rechts));
+    el("div", { class: "bib" }, el("div", { class: "boom" }, zoek, jaarFilter, boomLijst), rechts, dialoog));
 
   let boom = [], open = null, gekozen = new Set(), laatst = null, items = [], naSleep = false;
   const meld = (soort, tekst) => melding.zet(soort, tekst);
+  const isBeschermd = (rel) => !rel || ["albums", "screenshots & app-afbeeldingen"].includes(rel.split("/")[0].toLowerCase());
+  const isTripmap = (rel) => !!rel && FB.trips.some((t) => (t.map || "").replace(/\\/g, "/").replace(/^\/|\/$/g, "").toLowerCase() === rel.toLowerCase());
+  const updateMapKnoppen = () => {
+    const verboden = isBeschermd(open);
+    const geenDoel = !boom.some((b) => !isBeschermd(b.rel) && b.rel !== open && !b.rel.startsWith((open || "") + "/"));
+    knopHernoem.disabled = verboden;
+    knopSamen.disabled = verboden || geenDoel;
+    const reden = open && verboden ? "Albums en Screenshots & app-afbeeldingen kun je niet hernoemen of samenvoegen" : "";
+    knopHernoem.title = reden || "Hernoem deze map";
+    knopSamen.title = reden || (geenDoel ? "Geen andere map beschikbaar om mee samen te voegen" : "Voeg deze map samen met een andere map");
+  };
+  const vulJaren = () => {
+    const eerder = jaarFilter.value;
+    const jaren = [...new Set(boom.map((b) => (b.rel.match(/^(\d{4})(?:\/|$)/) || [])[1]).filter(Boolean))].sort().reverse();
+    const heeftOverig = boom.some((b) => !/^\d{4}(?:\/|$)/.test(b.rel));
+    jaarFilter.replaceChildren(
+      el("option", { value: "" }, "Alle jaren"),
+      ...jaren.map((j) => el("option", { value: j }, j)),
+      heeftOverig ? el("option", { value: "overig" }, "Overig") : null,
+    );
+    if ([...jaarFilter.options].some((o) => o.value === eerder)) jaarFilter.value = eerder;
+  };
   const laadBoom = async () => {
     boom = await API.get("/api/bib/boom");
     FB.mappen = await API.get("/api/mappen");
-    if (actief()) tekenBoom();
+    FB.trips = await API.get("/api/trips");
+    if (actief()) { vulJaren(); tekenBoom(); updateMapKnoppen(); }
   };
   const tekenBoom = () => {
-    const z = zoek.value.trim().toLowerCase();
-    boomLijst.replaceChildren(...boom.filter((b) => !z || b.rel.toLowerCase().includes(z)).map((b) =>
+    const j = jaarFilter.value, z = zoek.value.trim().toLowerCase();
+    const gefilterd = boom.filter((b) => {
+      if (j === "overig" && /^\d{4}(?:\/|$)/.test(b.rel)) return false;
+      if (j && j !== "overig" && b.rel !== j && !b.rel.startsWith(j + "/")) return false;
+      return !z || b.rel.toLowerCase().includes(z);
+    });
+    boomLijst.replaceChildren(...gefilterd.map((b) =>
       el("button", { class: b.rel === open ? "aan" : "", title: b.rel, onclick: () => openMap(b.rel) }, b.rel, el("small", {}, b.n))));
   };
   zoek.addEventListener("input", tekenBoom);
+  jaarFilter.addEventListener("change", tekenBoom);
 
   const zetTelling = () => {
     telling.textContent = !open ? "—" : gekozen.size ? `${gekozen.size} geselecteerd` : `${items.length} foto's`;
@@ -270,14 +306,22 @@ async function BibliotheekScherm() {
     doel.replaceChildren(el("option", { value: "" }, "Verplaats naar…"), ...opties.map((r) => el("option", { value: r }, r)));
     if (opties.includes(eerder)) doel.value = eerder;
     doel.disabled = knopVerplaats.disabled = knopWeg.disabled = false;
+    updateMapKnoppen();
     vak.replaceChildren(...(m.dagen.length ? m.dagen.flatMap((d) => [
       el("button", { class: "dag", title: "Hele dag selecteren", onclick: (e) => kiesDag(d, e) }, `${dagNaam(d.dag)} · ${d.items.length}`),
       el("div", { class: "raster" }, d.items.map((it) => el("button", { class: "foto", "data-pad": it.pad, title: it.naam, draggable: "false",
         onclick: (e) => kies(it, e), ondblclick: () => toonGroot(items, items.indexOf(it)) }, thumb(it.pad, it.naam))))]) : [el("p", { class: "leeg" }, "Deze map is leeg.")]));
     zetTelling();
   };
+  const resetMap = () => {
+    open = null; items = []; gekozen = new Set(); laatst = null;
+    naamKop.textContent = "Kies links een map"; naamKop.title = "";
+    doel.disabled = knopVerplaats.disabled = knopWeg.disabled = true;
+    updateMapKnoppen(); zetTelling();
+    vak.replaceChildren(el("p", { class: "leeg" }, "Kies links een map."));
+  };
   const openMap = async (rel) => {
-    open = rel; gekozen = new Set(); laatst = null; items = []; tekenBoom();
+    open = rel; gekozen = new Set(); laatst = null; items = []; tekenBoom(); updateMapKnoppen();
     naamKop.textContent = rel; naamKop.title = rel;
     melding.zet();
     zetTelling();
@@ -294,6 +338,60 @@ async function BibliotheekScherm() {
     gekozen = new Set(); laatst = null; items = m.dagen.flatMap((d) => d.items);
     tekenMap(m); vak.scrollTop = y;
   };
+  const openHernoem = () => {
+    if (!open || isBeschermd(open)) return;
+    const invoer = el("input", { type: "text", value: open.split("/").pop(), "aria-label": "Nieuwe mapnaam", required: true });
+    const fout = el("div", { class: "melding fout", hidden: true });
+    const ok = el("button", { type: "submit", class: "knop hoofd" }, "Hernoemen");
+    const ann = el("button", { type: "button", class: "knop stil", onclick: () => dialoog.close() }, "Annuleren");
+    const vorm = el("form", { onsubmit: async (e) => {
+      e.preventDefault(); fout.hidden = true; ok.disabled = true;
+      try {
+        const r = await API.post("/api/bib/hernoem", { map: open, nieuw: invoer.value });
+        dialoog.close();
+        await laadBoom();
+        await openMap(r.naar);
+        meld("goed", `${r.van} hernoemd naar ${r.naar} (${r.gedaan} bestanden). Ctrl+Z zet dit terug.`);
+      } catch (err) { fout.textContent = err.message; fout.hidden = false; ok.disabled = false; }
+    } },
+      el("h3", {}, "Map hernoemen"),
+      el("p", { class: "uitleg" }, `Huidige map: ${open}`),
+      isTripmap(open) ? el("div", { class: "melding let" }, "Let op: dit is een tripmap. De naam in het scherm Trips blijft leidend; anders zet 'Trips bijwerken' de foto's later terug.") : null,
+      el("label", { class: "veldlabel" }, "Nieuwe naam (alleen laatste mapdeel)", invoer),
+      fout,
+      el("div", { class: "knoppen" }, ok, ann));
+    vul(dialoog, vorm);
+    dialoog.showModal();
+    invoer.focus(); invoer.select();
+  };
+  const openSamen = () => {
+    if (!open || isBeschermd(open)) return;
+    const doelen = boom.map((b) => b.rel).filter((r) => !isBeschermd(r) && r !== open && !r.startsWith(open + "/"));
+    if (!doelen.length) return;
+    const kiesDoel = el("select", { "aria-label": "Doelmap om mee samen te voegen" }, doelen.map((r) => el("option", { value: r }, r)));
+    const fout = el("div", { class: "melding fout", hidden: true });
+    const ok = el("button", { type: "submit", class: "knop hoofd" }, "Samenvoegen");
+    const ann = el("button", { type: "button", class: "knop stil", onclick: () => dialoog.close() }, "Annuleren");
+    const vorm = el("form", { onsubmit: async (e) => {
+      e.preventDefault(); fout.hidden = true; ok.disabled = true;
+      try {
+        const r = await API.post("/api/bib/samenvoegen", { bron: open, doel: kiesDoel.value });
+        dialoog.close();
+        await laadBoom();
+        await openMap(r.naar);
+        meld("goed", `${r.gedaan} bestanden uit ${r.van} samengevoegd in ${r.naar}. Ctrl+Z zet dit terug.`);
+      } catch (err) { fout.textContent = err.message; fout.hidden = false; ok.disabled = false; }
+    } },
+      el("h3", {}, "Mappen samenvoegen"),
+      el("p", { class: "uitleg" }, `Alle foto's uit ${open} verhuizen naar de gekozen map. Dubbele bestandsnamen blijven allebei bestaan. Ctrl+Z zet alles terug.`),
+      isTripmap(open) ? el("div", { class: "melding let" }, "Let op: dit is een tripmap. Pas de trip ook aan in het scherm Trips, anders zet 'Trips bijwerken' de foto's later terug.") : null,
+      el("label", { class: "veldlabel" }, "Samenvoegen in map", kiesDoel),
+      fout,
+      el("div", { class: "knoppen" }, ok, ann));
+    vul(dialoog, vorm);
+    dialoog.showModal();
+    kiesDoel.focus();
+  };
   const verplaatsen = async () => {
     if (!gekozen.size) return meld("fout", "Kies eerst foto's (klik, Ctrl+klik, Shift+klik of slepen).");
     if (!doel.value) return meld("fout", "Kies een map om naartoe te verplaatsen.");
@@ -307,12 +405,19 @@ async function BibliotheekScherm() {
     catch (e) { meld("fout", e.message); }
   };
   const terug = async () => {
-    try { const r = await API.post("/api/bib/ongedaan"); laadBoom(); if (open && r.teruggezet) await vernieuw(); meld("goed", r.teruggezet ? `${r.teruggezet} teruggezet.` : "Niets om ongedaan te maken."); }
-    catch (e) { meld("fout", e.message); }
+    try {
+      const r = await API.post("/api/bib/ongedaan");
+      await laadBoom();
+      if (open && r.teruggezet) {
+        if (boom.some((b) => b.rel === open)) await vernieuw();
+        else resetMap();
+      }
+      meld("goed", r.teruggezet ? `${r.teruggezet} teruggezet.` : "Niets om ongedaan te maken.");
+    } catch (e) { meld("fout", e.message); }
   };
   const toetsen = (e) => {
     if (!actief()) return document.removeEventListener("keydown", toetsen);
-    if (document.querySelector(".groot") || e.target.closest("input, select, textarea")) return;
+    if (document.querySelector(".groot, dialog[open]") || e.target.closest("input, select, textarea")) return;
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && e.key.toLowerCase() === "a" && open) { e.preventDefault(); gekozen = new Set(items.map((x) => x.pad)); teken(); }
     else if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); terug(); }
