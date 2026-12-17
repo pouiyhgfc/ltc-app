@@ -82,27 +82,27 @@ function ActieFlow(c, naam, opties = {}) {
   const a = actie(naam);
   const actief = claim(c);
   const ver = el("ul", { class: "vereisten" });
-  const stappen = el("ol", { class: "stappen" }, STAPPEN.map((s) => el("li", {}, s)));
-  const knopProef = el("button", { class: "knop", onclick: async () => { melding.textContent = ""; try { await API.post("/api/proef/" + naam); } catch (e) { toon("fout", e.message); } } }, "Proefdraaien");
+  const stappen = el("ol", { class: "stappen" }, STAPPEN.map((s) => el("li", { title: s }, s)));
+  const knopProef = el("button", { class: "knop proef", onclick: async () => { melding.zet(); try { await API.post("/api/proef/" + naam); } catch (e) { toon("fout", e.message); } } }, "Proefdraaien");
   const knopUit = el("button", { class: "knop hoofd", disabled: true, onclick: async () => { try { await API.post("/api/uitvoeren", { plan_id: FB.status.taak.plan_id }); } catch (e) { toon("fout", e.message); } } }, "Uitvoeren");
-  const knopStop = el("button", { class: "knop stil", hidden: true, onclick: () => API.post("/api/stop") }, "Stoppen");
+  const knopStop = el("button", { class: "knop stil onzichtbaar", disabled: true, onclick: () => API.post("/api/stop") }, "Stoppen");
   const balk = el("div", { class: "balk" }, el("span"));
   const vgTekst = el("p", { class: "vg-tekst" });
-  const voortgang = el("div", { class: "voortgang", hidden: true }, balk, vgTekst);
+  const voortgang = el("div", { class: "voortgang onzichtbaar" }, balk, vgTekst);
   const tegels = el("div", { class: "getallen" });
   const tabel = el("details", { class: "items", hidden: true });
-  const melding = el("div", { class: "melding", role: "status", "aria-live": "polite" });
+  const melding = Statusregel();
   const let_op = el("div", { class: "melding let", hidden: true });
   const extra = el("div", { class: "extra" });
   // knop = {actie, tekst}: verwijst naar een andere stap (bijv. eerst vernieuwen). openStap staat in schermen.js.
   const knopNaar = (k) => el("button", { class: "knop", onclick: () => (window.openStap ? window.openStap(k.actie) : openPaneel(c, k.actie)) }, k.tekst);
-  const toon = (soort, tekst, knop) => { melding.className = "melding " + soort; vul(melding, tekst, knop ? knopNaar(knop) : null); };
+  const toon = (soort, tekst, knop) => melding.zet(soort, tekst, knop ? knopNaar(knop) : null);
 
   const verKop = el("h3", {}, "Klaar om te starten?");
-  // Melding vóór de lijst per bestand: anders staat "Gelukt" onder een lange tabel, buiten beeld.
+  // Melding altijd op dezelfde plek vóór voortgang en bestandslijst, zodat niets verschuift.
   vul(c, Kop(a.titel, a.uitleg),
     stappen, verKop, ver, el("div", { class: "knoppen" }, knopProef, knopUit, knopStop),
-    voortgang, tegels, melding, let_op, extra, tabel);
+    melding, voortgang, tegels, let_op, extra, tabel);
 
   // Na een gelukte actie is "Import is leeg" geen fout maar het gevolg: dan grijs en een andere kop.
   const laadVereisten = async (naKlaar = false) => {
@@ -121,7 +121,9 @@ function ActieFlow(c, naam, opties = {}) {
     knopProef.disabled = bezig;
     knopProef.textContent = mijn && t.fase === "wacht" ? "Opnieuw proefdraaien" : "Proefdraaien";
     knopUit.disabled = !(mijn && t.fase === "wacht");
-    knopStop.hidden = !(mijn && t.fase === "uitvoeren");
+    const magStop = mijn && t.fase === "uitvoeren";
+    knopStop.classList.toggle("onzichtbaar", !magStop);
+    knopStop.disabled = !magStop;
     if (!mijn) {
       stappen.querySelectorAll("li").forEach((li) => (li.className = ""));
       if (bezig) toon("info", `Er loopt al een andere actie: ${t.titel}. Wacht tot die klaar is.`);
@@ -131,7 +133,8 @@ function ActieFlow(c, naam, opties = {}) {
     const fout = ["fout", "geweigerd", "gestopt", "onderbroken"].includes(t.fase);
     if (fout) nu = t.fase === "geweigerd" ? 0 : t.resultaat ? 4 : t.plan_id ? 3 : 1;
     stappen.querySelectorAll("li").forEach((li, i) => (li.className = i < nu ? "klaar" : i === nu ? (fout ? "mis" : "nu") : ""));
-    voortgang.hidden = !(t.fase === "uitvoeren" || t.fase === "proef") || !t.voortgang.totaal;
+    const toonVg = (t.fase === "uitvoeren" || t.fase === "proef") && !!(t.voortgang && t.voortgang.totaal);
+    voortgang.classList.toggle("onzichtbaar", !toonVg);
     if (t.voortgang && t.voortgang.totaal) {
       balk.firstChild.style.width = Math.round((100 * t.voortgang.n) / t.voortgang.totaal) + "%";
       vgTekst.textContent = `${t.voortgang.n} van ${t.voortgang.totaal}${t.voortgang.tekst ? " · " + t.voortgang.tekst : ""}`;
@@ -176,7 +179,7 @@ async function DatumsPaneel(c) {
     el("span", { class: "fk-naam" }, i.naam), el("span", { class: "fk-reden" }, i.reden));
   const raster = (lijst, aan) => el("div", { class: "fotoraster" }, lijst.slice(0, 120).map((i) => kaart(i, aan)));
   const gekozen = (r) => [...r.querySelectorAll("input:checked")].map((x) => x.value);
-  const msg = el("div", { class: "melding", role: "status" });
+  const msg = Statusregel();
 
   if (!d.items.length && !s.klopt) {
     vul(c, Kop("Datums & trips"), el("p", { class: "leeg" }, "Je bibliotheek is nog niet nagelopen."),
@@ -192,17 +195,18 @@ async function DatumsPaneel(c) {
     voorstel.filter((i) => ok.has(i.bestand)).forEach((i) => { const k = (i.trip || "") + "|" + (i.datum_modus || "behoud"); (groepen[k] = groepen[k] || []).push(i.bestand); });
     let n = 0;
     try { for (const [k, b] of Object.entries(groepen)) { const [trip, modus] = k.split("|"); n += (await API.post("/api/toewijzen", { bestanden: b, trip: trip || null, datum_modus: modus })).gedaan; }
-      msg.className = "melding goed"; msg.textContent = `${n} voorstellen overgenomen.`; opnieuw();
-    } catch (e) { msg.className = "melding fout"; msg.textContent = e.message; }
+      msg.zet("goed", `${n} voorstellen overgenomen.`); opnieuw();
+    } catch (e) { msg.zet("fout", e.message); }
   };
   const wijsToe = async () => {
-    const b = gekozen(rh); if (!b.length) { msg.className = "melding fout"; msg.textContent = "Vink eerst foto's aan."; return; }
+    const b = gekozen(rh); if (!b.length) return msg.zet("fout", "Vink eerst foto's aan.");
     try { const r = await API.post("/api/toewijzen", { bestanden: b, trip: tripKeuze.value, datum_modus: datumKeuze.value });
-      msg.className = "melding goed"; msg.textContent = `${r.gedaan} foto's naar ${tripKeuze.value.split("/").pop()}.`; opnieuw();
-    } catch (e) { msg.className = "melding fout"; msg.textContent = e.message; }
+      msg.zet("goed", `${r.gedaan} foto's naar ${tripKeuze.value.split("/").pop()}.`); opnieuw();
+    } catch (e) { msg.zet("fout", e.message); }
   };
   vul(c,
     Kop("Datums & trips", `${s.klopt || 0} kloppen. ${auto.length} kan de app zelf herstellen, ${voorstel.length} ${voorstel.length === 1 ? "voorstel wacht" : "voorstellen wachten"} op je akkoord, ${hand.length} moet je zelf kiezen.`),
+    msg,
     auto.length ? el("section", { class: "blok" }, el("h3", {}, `Zelf te herstellen (${auto.length})`),
       el("p", {}, "Zekere datum (camera of bestandsnaam) maar verkeerde map of ontbrekende datum. Druk bij Datums & trips controleren op Uitvoeren om deze te herstellen.")) : null,
     el("section", { class: "blok" }, el("h3", {}, `Voorstellen (${voorstel.length})`),
@@ -210,8 +214,7 @@ async function DatumsPaneel(c) {
         el("div", { class: "knoppen" }, el("button", { class: "knop hoofd", onclick: neemOver }, "Aangevinkte voorstellen overnemen"))] : el("p", { class: "leeg" }, "Geen voorstellen.")),
     el("section", { class: "blok" }, el("h3", {}, `Zelf kiezen (${hand.length})`),
       hand.length ? [el("p", {}, "Geen bruikbare datum. Vink foto's aan die bij dezelfde reis horen en kies de trip."), rh,
-        el("div", { class: "knoppen" }, tripKeuze, datumKeuze, el("button", { class: "knop hoofd", onclick: wijsToe }, "Toewijzen aan trip"))] : el("p", { class: "leeg" }, "Niets om zelf te kiezen.")),
-    msg);
+        el("div", { class: "knoppen" }, tripKeuze, datumKeuze, el("button", { class: "knop hoofd", onclick: wijsToe }, "Toewijzen aan trip"))] : el("p", { class: "leeg" }, "Niets om zelf te kiezen.")));
 }
 
 // ---------- twijfelgevallen ----------
@@ -301,7 +304,7 @@ async function TripsPaneel(c) {
   const actief = claim(c);
   let trips = await API.get("/api/trips");
   if (!actief()) return;
-  const msg = el("div", { class: "melding trips-melding", role: "status" });
+  const msg = Statusregel("trips-melding een-regel");
   const flow = el("div", { class: "trips-flow" });
   const veld = (t, k, type) => el("input", { value: t[k] || "", "data-k": k, "aria-label": k, type, placeholder: k === "naam" ? "Nieuwe trip…" : null });
   const rij = (t) => {
@@ -309,7 +312,7 @@ async function TripsPaneel(c) {
       el("td", {}, veld(t, "naam", "text"), t.map ? el("small", { class: "trips-map" }, t.map) : null),
       el("td", {}, veld(t, "van", "date")), el("td", {}, veld(t, "tot", "date")),
       el("td", { class: "getal" }, t.map ? String(t.foto_s) : ""),
-      el("td", {}, t.map ? el("button", { class: "knop stil weghalen", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.className = "melding trips-melding"; msg.textContent = "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren."; } },
+      el("td", {}, t.map ? el("button", { class: "knop stil weghalen", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.zet("info", "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren."); } },
         el("span", { class: "lang" }, "Weghalen"), el("span", { class: "kort", "aria-hidden": "true" }, "✕")) : null));
     return tr;
   };
@@ -319,13 +322,13 @@ async function TripsPaneel(c) {
   const lees = () => [...body.rows].map((r) => Object.fromEntries([...r.querySelectorAll("input")].map((x) => [x.dataset.k, x.value.trim()])));
   vul(c, Kop("Trips", "Vul naam, van en tot in en sla op. Proefdraaien laat zien welke foto's verhuizen; pas Uitvoeren verplaatst ze."),
     el("div", { class: "breed" }, el("table", { class: "trips" }, el("thead", {}, el("tr", {}, ["Naam", "Van", "Tot", "Foto's", ""].map((h) => el("th", {}, h)))), body)),
-    el("div", { class: "knoppen" }, el("button", { class: "knop hoofd", onclick: async () => {
+    el("div", { class: "knoppen trips-acties" }, el("button", { class: "knop hoofd", onclick: async () => {
       try {
         await API.post("/api/trips", lees());
         trips = await API.get("/api/trips"); teken();
-        msg.className = "melding trips-melding goed"; msg.textContent = "Opgeslagen.";
+        msg.zet("goed", "Opgeslagen.");
         ActieFlow(flow, "trips");
-      } catch (e) { msg.className = "melding trips-melding fout"; msg.textContent = e.message; } } }, "Opslaan")), msg, flow);
+      } catch (e) { msg.zet("fout", e.message); } } }, "Opslaan"), msg), flow);
   ActieFlow(flow, "trips");
 }
 

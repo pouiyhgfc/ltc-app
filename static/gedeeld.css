@@ -26,13 +26,13 @@ button, select, input { font: inherit; }
 .lamp-grijs { color: var(--zacht); }
 
 /* actiescherm */
-.stappen { list-style: none; display: flex; gap: .4rem; padding: 0; margin: 1.2rem 0 .4rem; flex-wrap: wrap; counter-reset: s; }
-.stappen li { counter-increment: s; padding: .35em .8em; border: 1px solid var(--lijn); border-radius: 99px; color: var(--zacht); font-size: .9rem; }
+.stappen { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; padding: 0; margin: 1.2rem 0 .4rem; counter-reset: s; }
+.stappen li { counter-increment: s; padding: .35em .5em; border: 2px solid var(--lijn); border-radius: 99px; color: var(--zacht); font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .stappen li::before { content: counter(s) " "; font-family: var(--kop); }
 .stappen li.klaar { border-color: var(--groen); color: var(--tekst); background: color-mix(in srgb, var(--groen) 12%, transparent); }
-.stappen li.nu { border: 2px solid var(--accent); color: var(--tekst); font-weight: 600; }
-.stappen li.mis { border: 2px solid var(--rood); color: var(--rood); font-weight: 600; }
-.vereisten { list-style: none; padding: 0; margin: 0; }
+.stappen li.nu { border-color: var(--accent); color: var(--tekst); font-weight: 600; }
+.stappen li.mis { border-color: var(--rood); color: var(--rood); font-weight: 600; }
+.vereisten { list-style: none; padding: 0; margin: 0; min-height: 4.5em; }
 .vereisten li::before { content: "✓"; display: inline-block; width: 1.4em; color: var(--groen); font-weight: 700; }
 .vereisten li.nee::before { content: "✕"; color: var(--rood); }
 .vereisten li.rust { color: var(--zacht); } .vereisten li.rust::before { content: "–"; color: var(--zacht); }
@@ -41,13 +41,16 @@ button, select, input { font: inherit; }
 .knop:hover:not(:disabled) { border-color: var(--accent); }
 .knop.hoofd { background: var(--accent); border-color: var(--accent); color: var(--accent-tekst); font-weight: 600; }
 .knop.stil { background: transparent; }
+.knop.proef { min-width: 12.8em; text-align: center; }
 .knop:disabled { opacity: .45; cursor: not-allowed; }
+.onzichtbaar { visibility: hidden; pointer-events: none; }
 select, input { padding: .5em .6em; border: 1px solid var(--lijn); border-radius: var(--r); background: var(--vlak); color: var(--tekst); }
+.voortgang { height: 2.6rem; margin: .4rem 0; }
 .voortgang .balk { height: 10px; border-radius: 99px; background: color-mix(in srgb, var(--lijn) 70%, transparent); overflow: hidden; }
 .voortgang .balk span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
-.vg-tekst { color: var(--zacht); font-size: .9rem; margin: .4em 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.getallen { display: flex; flex-wrap: wrap; gap: 1.6rem; margin: 1rem 0; }
-.getal strong { display: block; font: 600 2.2rem/1 var(--kop); }
+.vg-tekst { color: var(--zacht); font-size: .9rem; margin: .4em 0; min-height: 1.4em; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.getallen { display: flex; flex-wrap: wrap; gap: 1.6rem; margin: 1rem 0; min-height: 3.8rem; }
+.getal strong { display: block; font: 600 2.2rem/1 var(--kop); font-variant-numeric: tabular-nums; }
 .getal span { color: var(--zacht); }
 .melding { margin: 1rem 0; padding: 0; max-width: 72ch; }
 /* 17 dec: vaste zones. Een zone is er altijd, ook leeg; alleen de inhoud wisselt. */
@@ -115,13 +118,24 @@ table.trips { width: 100%; table-layout: fixed; }
 table.trips th:nth-child(2), table.trips th:nth-child(3) { width: 9.5em; }
 table.trips th:nth-child(4) { width: 4em; } table.trips th:nth-child(5) { width: 6.5em; }
 table.trips input { width: 100%; box-sizing: border-box; }
-table.trips td.getal { text-align: right; color: var(--zacht); }
+table.trips td.getal { text-align: right; color: var(--zacht); font-variant-numeric: tabular-nums; }
 table.trips .trips-map { display: block; color: var(--zacht); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trips-acties { flex-wrap: wrap; }
+.trips-melding { flex: 1; min-width: 10rem; margin: 0; max-width: none; }
 .trips-flow { margin-top: 1.6rem; }
 table.trips .weghalen .kort { display: none; }
 @media (max-width: 760px) {
+  .stappen { gap: .25rem; } .stappen li { font-size: .76rem; padding: .3em .25em; }
+  .knoppen { gap: .45rem; }
+  .knop.proef { min-width: 11.4em; padding: .55em .75em; }
+  .knoppen .knop:not(.proef) { padding: .55em .75em; }
   table.trips th:nth-child(2), table.trips th:nth-child(3) { width: 132px; }
   table.trips th:nth-child(4) { width: 44px; } table.trips th:nth-child(5) { width: 44px; }
   table.trips td:last-child { overflow: hidden; }
   table.trips .weghalen { width: 100%; padding: .55em 0; min-width: 0; } table.trips .weghalen .lang { display: none; } table.trips .weghalen .kort { display: inline; }
+}
+@media (max-width: 620px) {
+  table.trips th:nth-child(2), table.trips th:nth-child(3) { width: 102px; }
+  table.trips th:nth-child(4) { width: 36px; } table.trips th:nth-child(5) { width: 34px; }
+  table.trips input { font-size: .8rem; padding: .4em .2em; }
 }
