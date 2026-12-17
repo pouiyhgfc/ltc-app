@@ -133,38 +133,86 @@ async function BibliotheekScherm() {
     tekenMap(m);
   };
   const tekenMap = (m) => {
+    // 17 dec: selecteren als de Windows Verkenner; Delete = naar quarantaine, Ctrl+Z = terug.
     const telling = el("strong", {}, "");
     const doel = el("select", { "aria-label": "Doelmap" }, el("option", { value: "" }, "Verplaats naar…"),
       [...new Set([...FB.mappen, ...boom.map((b) => b.rel)])].filter((r) => r !== open).map((r) => el("option", { value: r }, r)));
     const knopVerplaats = el("button", { class: "knop hoofd", onclick: async () => {
-      if (!gekozen.size) return meld("fout", "Kies eerst foto's (klik, shift-klik voor een reeks).");
+      if (!gekozen.size) return meld("fout", "Kies eerst foto's (klik, Ctrl+klik, Shift+klik of slepen).");
       if (!doel.value) return meld("fout", "Kies een map om naartoe te verplaatsen.");
-      try { const r = await API.post("/api/bib/verplaats", { paden: [...gekozen], doel: doel.value }); await laadBoom(); await openMap(open); meld("goed", `${r.gedaan} verplaatst naar ${doel.value}.`); }
+      try { const r = await API.post("/api/bib/verplaats", { paden: [...gekozen], doel: doel.value }); await laadBoom(); await openMap(open); meld("goed", `${r.gedaan} verplaatst naar ${doel.value}. Ctrl+Z zet ze terug.`); }
       catch (e) { meld("fout", e.message); } } }, "Verplaats");
-    const knopTerug = el("button", { class: "knop stil", onclick: async () => {
-      try { const r = await API.post("/api/bib/ongedaan"); await laadBoom(); if (open) await openMap(open); meld("goed", r.teruggezet ? `${r.teruggezet} teruggezet.` : "Niets om ongedaan te maken."); }
-      catch (e) { meld("fout", e.message); } } }, "Ongedaan maken");
-    const balk = el("div", { class: "bibbalk" }, telling, doel, knopVerplaats, knopTerug);   // 16 dec: trips maak je in het Trips-scherm
+    const knopWeg = el("button", { class: "knop", title: "Delete", onclick: () => weggooien() }, "Weggooien");
+    const knopTerug = el("button", { class: "knop stil", title: "Ctrl+Z", onclick: () => terug() }, "Ongedaan maken");
+    const balk = el("div", { class: "bibbalk" }, telling, doel, knopVerplaats, knopWeg, knopTerug);
+    const hulp = el("p", { class: "bibhulp" }, "Klik, Ctrl+klik, Shift+klik of sleep om te kiezen · klik op een dag = hele dag · Ctrl+A alles · Delete weggooien · Ctrl+Z terug");
     const zetTelling = () => { telling.textContent = gekozen.size ? `${gekozen.size} geselecteerd` : `${items.length} foto's`; };
+    const teken = () => { rechts.querySelectorAll(".foto").forEach((f) => f.classList.toggle("gekozen", gekozen.has(f.dataset.pad))); zetTelling(); };
     const kies = (it, e) => {
-      const i = items.indexOf(it);
+      if (Date.now() - netGesleept < 300) return;               // einde van een sleep is geen klik
+      const i = items.indexOf(it), ctrl = e.ctrlKey || e.metaKey;
       if (e.shiftKey && laatst != null) {
-        const [a, b] = [Math.min(laatst, i), Math.max(laatst, i)];
-        items.slice(a, b + 1).forEach((x) => gekozen.add(x.pad));
-      } else if (gekozen.has(it.pad)) gekozen.delete(it.pad);
-      else gekozen.add(it.pad);
-      laatst = i;
-      rechts.querySelectorAll(".foto").forEach((f) => f.classList.toggle("gekozen", gekozen.has(f.dataset.pad)));
-      zetTelling();
+        const reeks = items.slice(Math.min(laatst, i), Math.max(laatst, i) + 1).map((x) => x.pad);
+        gekozen = ctrl ? new Set([...gekozen, ...reeks]) : new Set(reeks);
+      } else if (ctrl) { gekozen.has(it.pad) ? gekozen.delete(it.pad) : gekozen.add(it.pad); laatst = i; }
+      else { gekozen = new Set([it.pad]); laatst = i; }
+      teken();
     };
+    const kiesDag = (d, e) => { const pads = d.items.map((x) => x.pad); gekozen = (e.ctrlKey || e.metaKey) ? new Set([...gekozen, ...pads]) : new Set(pads); laatst = items.indexOf(d.items[0]); teken(); };
     const dagNaam = (d) => d ? new Date(d + "T12:00").toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "long", year: "numeric" }) : "Zonder datum";
-    vul(rechts, el("h3", { style: "margin-top:0" }, m.rel), balk, melding,
-      m.dagen.length ? m.dagen.flatMap((d) => [el("div", { class: "dag" }, `${dagNaam(d.dag)} · ${d.items.length}`),
-        el("div", { class: "raster" }, d.items.map((it) => el("button", { class: "foto", "data-pad": it.pad, title: it.naam,
-          onclick: (e) => kies(it, e), ondblclick: () => groot(items.indexOf(it)) }, thumb(it.pad, it.naam))))]) : el("p", { class: "leeg" }, "Deze map is leeg."));
+    const vak = el("div", { class: "fotovak" }, m.dagen.length ? m.dagen.flatMap((d) => [
+      el("button", { class: "dag", title: "Hele dag selecteren", onclick: (e) => kiesDag(d, e) }, `${dagNaam(d.dag)} · ${d.items.length}`),
+      el("div", { class: "raster" }, d.items.map((it) => el("button", { class: "foto", "data-pad": it.pad, title: it.naam, draggable: "false",
+        onclick: (e) => kies(it, e), ondblclick: () => groot(items.indexOf(it)) }, thumb(it.pad, it.naam))))]) : el("p", { class: "leeg" }, "Deze map is leeg."));
+    // slepen = rechthoek (pas na 5 px, zodat een gewone klik een klik blijft)
+    vak.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const x0 = e.clientX, y0 = e.clientY, basis = (e.ctrlKey || e.metaKey) ? new Set(gekozen) : new Set();
+      let rh = null, vlag = 0;
+      const fotos = [...vak.querySelectorAll(".foto")];
+      const beweeg = (ev) => {
+        const [l, t, r, b] = [Math.min(x0, ev.clientX), Math.min(y0, ev.clientY), Math.max(x0, ev.clientX), Math.max(y0, ev.clientY)];
+        if (!rh) { if (r - l < 5 && b - t < 5) return; rh = el("div", { class: "sleeprechthoek" }); document.body.append(rh); }
+        Object.assign(rh.style, { left: l + "px", top: t + "px", width: r - l + "px", height: b - t + "px" });
+        cancelAnimationFrame(vlag);
+        vlag = requestAnimationFrame(() => {
+          gekozen = new Set(basis);
+          for (const f of fotos) { const q = f.getBoundingClientRect(); if (q.right > l && q.left < r && q.bottom > t && q.top < b) gekozen.add(f.dataset.pad); }
+          teken();
+        });
+      };
+      const los = () => { document.removeEventListener("mousemove", beweeg); document.removeEventListener("mouseup", los);
+        if (rh) { rh.remove(); netGesleept = Date.now(); laatst = null; } };
+      document.addEventListener("mousemove", beweeg); document.addEventListener("mouseup", los);
+    });
+    vul(rechts, el("h3", { style: "margin-top:0" }, m.rel), balk, hulp, melding, vak);
     melding.hidden = true;
     zetTelling();
   };
+  let netGesleept = 0;
+  const weggooien = async () => {
+    if (!gekozen.size) return meld("fout", "Kies eerst foto's om weg te gooien.");
+    try { const r = await API.post("/api/bib/weggooien", { paden: [...gekozen] }); await laadBoom(); await openMap(open);
+      meld("goed", `${r.gedaan} weggegooid (naar de quarantaine). Ctrl+Z zet ze terug.`); }
+    catch (e) { meld("fout", e.message); }
+  };
+  const terug = async () => {
+    try { const r = await API.post("/api/bib/ongedaan"); await laadBoom(); if (open) await openMap(open); meld("goed", r.teruggezet ? `${r.teruggezet} teruggezet.` : "Niets om ongedaan te maken."); }
+    catch (e) { meld("fout", e.message); }
+  };
+  const toetsen = (e) => {
+    if (!actief()) return document.removeEventListener("keydown", toetsen);
+    if (document.querySelector(".groot") || e.target.closest("input, select, textarea")) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === "a" && open) { e.preventDefault(); gekozen = new Set(items.map((x) => x.pad));
+      rechts.querySelectorAll(".foto").forEach((f) => f.classList.add("gekozen")); rechts.querySelector(".bibbalk strong").textContent = `${gekozen.size} geselecteerd`; }
+    else if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); terug(); }
+    else if (e.key === "Delete" && gekozen.size) { e.preventDefault(); weggooien(); }
+    else if (e.key === "Escape" && gekozen.size) { gekozen = new Set(); laatst = null;
+      rechts.querySelectorAll(".foto").forEach((f) => f.classList.remove("gekozen")); rechts.querySelector(".bibbalk strong").textContent = `${items.length} foto's`; }
+  };
+  document.addEventListener("keydown", toetsen);
   const groot = (i) => {
     const sluit = () => { laag.remove(); document.removeEventListener("keydown", toets); };
     const toon = () => { const it = items[i]; vul(laag, el("div", {}, el("img", { src: "/api/thumb?groot=1&pad=" + encodeURIComponent(it.pad), alt: it.naam }), el("p", {}, `${it.naam} · ${i + 1} van ${items.length} · ←/→ bladeren, Esc sluiten`))); };

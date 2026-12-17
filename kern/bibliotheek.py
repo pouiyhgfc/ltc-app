@@ -63,6 +63,28 @@ def verplaats(cfg, paden, doel_rel, log):
     return {"gedaan": len(batch), "overgeslagen": over}
 
 
+WEGGEGOOID = "Weggegooid"
+
+
+def weggooien(cfg, paden, log):
+    """17 dec: Delete in Bibliotheek. Naar <quarantaine>/Weggegooid/<zelfde mappen>; nooit wissen.
+    Zelfde batch als verplaats(), dus ongedaan() (Ctrl+Z) zet het terug."""
+    bib = os.path.realpath(cfg["bibliotheek"])
+    bronnen = [_in_bib(cfg, p) for p in paden]          # eerst alles controleren
+    batch = []
+    try:
+        for p in bronnen:
+            rel = os.path.relpath(os.path.dirname(p), bib)
+            doel = os.path.join(cfg["quarantaine"], WEGGEGOOID, "" if rel == "." else rel)
+            batch.append({"van": p, "naar": veilig_verplaatsen(p, doel, log)})
+    finally:
+        if batch:
+            pad = os.path.join(cfg["werkmap"], BATCHES)
+            alle = (lees_json(pad, []) or []) + [batch]
+            schrijf_json_atomair(pad, alle[-MAX_BATCHES:])
+    return {"gedaan": len(batch)}
+
+
 def ongedaan(cfg, log):
     """Laatste verplaatsing terugzetten (alleen wat nog op de doelplek staat en waarvan de oude plek vrij is)."""
     pad = os.path.join(cfg["werkmap"], BATCHES)

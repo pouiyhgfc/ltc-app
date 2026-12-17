@@ -92,3 +92,12 @@ main:has(> .bib) > .bib { flex: 1; min-height: 0; max-width: none; align-items: 
   main:has(> .bib) { overflow-y: auto; display: block; }
   .bib > .boom { max-height: 260px; } .bib > :last-child { overflow: visible; }
 }
+
+/* 17 dec: Bibliotheek selecteren als de Verkenner */
+.fotovak { user-select: none; }
+.fotovak img { -webkit-user-drag: none; }
+.sleeprechthoek { position: fixed; z-index: 50; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+button.dag { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--lijn); cursor: pointer; }
+button.dag:hover { color: var(--accent); }
+button.dag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bibhulp { margin: .3rem 0 .6rem; font-size: .8rem; color: var(--zacht); }

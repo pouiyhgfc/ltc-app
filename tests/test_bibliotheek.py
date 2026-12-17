@@ -54,3 +54,37 @@ def test_zelfde_map_en_buiten_bib(bib, tmp_path):        # Review Focus 5
     with pytest.raises(ValueError):
         bb.verplaats(cfg, [str(elders)], "2025", log)
     assert os.path.exists(a) and os.path.exists(elders)
+
+
+def test_weggooien_naar_quarantaine_en_terug(bib):
+    """17 dec: Delete in Bibliotheek -> quarantaine/Weggegooid/<zelfde mappen>; Ctrl+Z (ongedaan) zet terug."""
+    cfg, log = bib
+    a = pad(cfg, DAVAO + "/IMG_20260926_101500.jpg")
+    assert bb.weggooien(cfg, [a], log) == {"gedaan": 1}
+    weg = os.path.join(cfg["quarantaine"], "Weggegooid", *DAVAO.split("/"), "IMG_20260926_101500.jpg")
+    assert os.path.exists(weg) and not os.path.exists(a)
+    assert bb.ongedaan(cfg, log)["teruggezet"] == 1
+    assert os.path.exists(a) and not os.path.exists(weg)
+
+
+def test_weggooien_alleen_uit_bibliotheek(bib, tmp_path):
+    cfg, log = bib
+    buiten = tmp_path / "x.jpg"; buiten.write_bytes(b"x")
+    with pytest.raises(ValueError):
+        bb.weggooien(cfg, [str(buiten)], log)
+    assert buiten.exists()
+
+
+def test_weggooien_overschrijft_niet(bib):
+    """Twee keer een foto met dezelfde naam weggooien: beide blijven bestaan in de quarantaine."""
+    cfg, log = bib
+    a = pad(cfg, DAVAO + "/IMG_20260927_210000.jpg")
+    inhoud = open(a, "rb").read()
+    bb.weggooien(cfg, [a], log)
+    open(a, "wb").write(b"andere inhoud")
+    bb.weggooien(cfg, [a], log)
+    map_ = os.path.join(cfg["quarantaine"], "Weggegooid", *DAVAO.split("/"))
+    namen = [n for n in os.listdir(map_) if n.startswith("IMG_20260927_210000")]
+    assert len(namen) == 2 and any(open(os.path.join(map_, n), "rb").read() == inhoud for n in namen)
+    bb.ongedaan(cfg, log); bb.ongedaan(cfg, log)            # map heel laten voor de volgende tests
+    open(a, "wb").write(inhoud)

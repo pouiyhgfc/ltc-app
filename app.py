@@ -178,6 +178,8 @@ def maak_handler(app):
                         raise Bezig(f"Er loopt nog een actie ({t.get('titel')}). Wacht tot die klaar is.")
                 if p == "/api/bib/verplaats":
                     return self._json(bibliotheek.verplaats(ctx.cfg, body.get("paden", []), body.get("doel"), ctx.log))
+                if p == "/api/bib/weggooien":              # 17 dec: Delete -> quarantaine (Ctrl+Z = ongedaan)
+                    return self._json(bibliotheek.weggooien(ctx.cfg, body.get("paden", []), ctx.log))
                 if p == "/api/bib/ongedaan":
                     return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log))
                 return self._json({"fout": "onbekend adres"}, 404)
