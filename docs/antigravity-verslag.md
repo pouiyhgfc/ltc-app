@@ -12,3 +12,11 @@
 7. `kern/bibliotheek.py`: dubbele batch-opslag in `verplaats`/`weggooien` naar `_bewaar_batch`.
 8. `app.py`: `_eis_rustig(app)` voor dubbele taakcheck, `_mappen(ctx)` en `_maak_thumb` uit `maak_handler` (176 r.) halen.
 9. Overgeslagen wegens "Niet voor Antigravity": `kern/locaties.py` (`import io`, `maak_plan`) en `acties/vernieuwen.py` (`_items`).
+
+### Uitslag & niet gedaan / twijfel
+- **Tests:** `node --check` geslaagd; `pytest -q`: **175 passed, 1 skipped**; `tests/ui_test.py`: **route geslaagd; paginafouten: geen** (zowel na 1a als na 1b).
+- **Niet gedaan / twijfel:**
+  - `kern/locaties.py` (`import io`, lange `maak_plan`) en `acties/vernieuwen.py` (lange `_items`) bewust niet aangeraakt i.v.m. "Niet voor Antigravity".
+  - `ActieFlow` (`static/gedeeld.js`, 82 r.) en `maak_handler` (do_GET/do_POST) verder opknippen leek overbodig: router-dispatch in `do_GET`/`do_POST` leest juist directer in één lijst.
+  - Let op `GEMINI.md`: staat als workspace-regelbestand in deze werkmap; op Windows blijft `C:\Users\Idrie\fotobeheer` ongewijzigd.
+
