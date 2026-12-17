@@ -2,7 +2,7 @@
 import os, threading, time
 from conftest import telbestand
 from kern.taken import Taakbeheer
-from kern.telefoonstand import bewaar_stand, lees_stand, telefoon_nu
+from kern.telefoonstand import bewaar_stand, is_leeg, lees_stand, telefoon_nu, vergelijk
 from acties.alle import alle_acties
 
 TB = "Pictures/Fotobibliotheek/"
@@ -69,7 +69,31 @@ def test_na_export_nieuwe_stand(omgeving):
     tb, s = proef(ctx)
     assert s["fase"] == "wacht" and "waarschuwing" not in s
     assert uitvoeren(tb)["fase"] == "klaar"
-    assert lees_stand(ctx.cfg["werkmap"], "ABC123") == telefoon_nu(ctx) == {"2026/a.jpg": lees_stand(ctx.cfg["werkmap"], "ABC123")["2026/a.jpg"]}
+    stand = lees_stand(ctx.cfg["werkmap"], "ABC123")
+    nu = telefoon_nu(ctx)
+    assert set(stand) == set(nu) == {"2026/a.jpg"}
+    assert stand["2026/a.jpg"]["g"] == nu["2026/a.jpg"]["g"]
+    assert abs(stand["2026/a.jpg"]["t"] - nu["2026/a.jpg"]["t"]) <= 2
+    assert is_leeg(vergelijk(stand, nu))
+
+
+def test_na_export_secondegrens_geen_vals_alarm(omgeving, monkeypatch):
+    import time as _t
+    ctx, d = omgeving
+    bib_foto(ctx, "2026/a.jpg")
+    bewaar_stand(ctx.cfg["werkmap"], "ABC123", telefoon_nu(ctx))
+    echte_time = _t.time
+    # Simuleer klokverschil tussen bestand schrijven op telefoon (st_mtime) en stand['t'] = int(time.time())
+    monkeypatch.setattr(_t, "time", lambda: echte_time() + 5.0)
+    tb, s = proef(ctx)
+    assert s["fase"] == "wacht"
+    assert uitvoeren(tb)["fase"] == "klaar"
+    stand = lees_stand(ctx.cfg["werkmap"], "ABC123")
+    nu = telefoon_nu(ctx)
+    assert stand["2026/a.jpg"]["t"] != nu["2026/a.jpg"]["t"]
+    assert is_leeg(vergelijk(stand, nu))
+    _, s2 = proef(ctx)
+    assert "waarschuwing" not in s2
 
 
 def test_export_laat_verborgen_bestanden_op_telefoon_staan(omgeving):
