@@ -118,16 +118,17 @@ table.trips th, table.trips td { padding: .3em .25em; }
 /* 16 dec: Trips-scherm, ook op half scherm zonder horizontale schuifbalk */
 table.trips { width: 100%; table-layout: fixed; }
 table.trips th:nth-child(2), table.trips th:nth-child(3) { width: 9.5em; }
-table.trips th:nth-child(4) { width: 4em; } table.trips th:nth-child(5) { width: 6.5em; }
+table.trips th:nth-child(4) { width: 4em; } table.trips th:nth-child(5) { width: 7.8em; }
 table.trips input { width: 100%; box-sizing: border-box; }
 table.trips td.getal { text-align: right; color: var(--zacht); font-variant-numeric: tabular-nums; }
 table.trips .trips-map { display: block; color: var(--zacht); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trips-acties { flex-wrap: wrap; }
 .trips-melding { flex: 1; min-width: 10rem; margin: 0; max-width: none; }
 .trips-flow { margin-top: 1.6rem; }
+table.trips .weghalen { padding: .45em .7em; }
 table.trips .weghalen .kort { display: none; }
 @media (max-width: 760px) {
-  .stappen { gap: .25rem; } .stappen li { font-size: .76rem; padding: .3em .25em; }
+  .stappen { gap: .25rem; } .stappen li { font-size: .74rem; padding: .28em .2em; }
   .knoppen { gap: .45rem; }
   .knop.proef { min-width: 11.4em; padding: .55em .75em; }
   .knoppen .knop:not(.proef) { padding: .55em .75em; }
@@ -137,7 +138,10 @@ table.trips .weghalen .kort { display: none; }
   table.trips .weghalen { width: 100%; padding: .55em 0; min-width: 0; } table.trips .weghalen .lang { display: none; } table.trips .weghalen .kort { display: inline; }
 }
 @media (max-width: 620px) {
-  table.trips th:nth-child(2), table.trips th:nth-child(3) { width: 102px; }
-  table.trips th:nth-child(4) { width: 36px; } table.trips th:nth-child(5) { width: 34px; }
-  table.trips input { font-size: .8rem; padding: .4em .2em; }
+  .stappen li { font-size: .68rem; padding: .28em .15em; }
+  .stappen li::before { display: block; font-size: .75em; line-height: 1.1; opacity: .8; }
+  table.trips th:nth-child(2), table.trips th:nth-child(3) { width: 112px; }
+  table.trips th:nth-child(4) { width: 32px; } table.trips th:nth-child(5) { width: 32px; }
+  table.trips input { font-size: .74rem; padding: .38em .15em; }
+  table.trips input[type="date"]::-webkit-calendar-picker-indicator { margin-left: 0; padding: 0; width: 13px; }
 }

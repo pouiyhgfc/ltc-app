@@ -103,11 +103,11 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
   .zijbalk .merk { font-size: 1.05rem; padding: .15rem .45rem .6rem; }
   .zijbalk .lampjes { padding: .7rem .4rem 0; font-size: .75rem; }
   main { padding: 0 .9rem 2rem; }
-  .stappenbalk { gap: .3rem; }
-  .stappenbalk .stapnaam { grid-template-columns: 18px minmax(0, 1fr); gap: .15rem .25rem; padding: .35rem; }
-  .stappenbalk .halte { grid-row: 1; width: 18px; height: 18px; border-width: 2px; font-size: .7rem; }
-  .stappenbalk .st-naam { font-size: .8rem; }
-  .stappenbalk .regel { grid-column: 1 / -1; font-size: .74rem; }
+  .stappenbalk { gap: .25rem; }
+  .stappenbalk .stapnaam { grid-template-columns: 16px minmax(0, 1fr); gap: .15rem .2rem; padding: .32rem .28rem; }
+  .stappenbalk .halte { grid-row: 1; width: 16px; height: 16px; border-width: 1.5px; font-size: .66rem; }
+  .stappenbalk .st-naam { font-size: .78rem; }
+  .stappenbalk .regel { grid-column: 1 / -1; font-size: .72rem; }
 }
 @media (max-width: 680px) { .kaarten { grid-template-columns: 1fr; } }
 @media (max-width: 559px) { .app { grid-template-columns: 1fr; } .bib { grid-template-columns: 1fr; grid-template-rows: auto auto; } .boom { max-height: 24vh; } }
