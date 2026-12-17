@@ -1,5 +1,12 @@
 # Antigravity-verslag (fasen 1 t/m 5)
 
+## Fase 5 — Handleiding (`handleiding`)
+
+### Plan
+- Maak via een tijdelijk Playwright-script in `/tmp/` met de demo-bibliotheek 6 heldere schermafbeeldingen (`1280×820`) in `docs/handleiding/`: `start.png`, `nieuwe-fotos.png`, `bibliotheek.png`, `trips.png`, `naar-telefoon.png`, `quarantaine.png`; inspecteer elke afbeelding visueel.
+- Schrijf `docs/HANDLEIDING.md` in gewone, vriendelijke Nederlandse taal zonder code: veiligheid & 4 stappen, "Een normale keer" (van begin tot eind), uitleg van elk scherm in 3–6 zinnen (inclusief Onderhoud en nieuwe functies uit fase 3/4), plus uitleg van de 8 lampjes.
+- Eindverificatie met `pytest -q` en `tests/ui_test.py`, rond `docs/antigravity-verslag.md` af en push branch `handleiding`.
+
 ## Fase 4 — Overzicht van de quarantaine (`quarantaine`)
 
 ### Plan
