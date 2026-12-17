@@ -227,6 +227,10 @@ def maak_handler(app):
                     return self._json(bibliotheek.weggooien(ctx.cfg, body.get("paden", []), ctx.log))
                 if p == "/api/bib/ongedaan":
                     return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log))
+                if p == "/api/bib/hernoem":
+                    return self._json(bibliotheek.hernoem_map(ctx.cfg, body.get("map"), body.get("nieuw"), ctx.log, ctx.trips()))
+                if p == "/api/bib/samenvoegen":
+                    return self._json(bibliotheek.voeg_samen(ctx.cfg, body.get("bron"), body.get("doel"), ctx.log, ctx.trips()))
                 return self._json({"fout": "onbekend adres"}, 404)
             except Bezig as e:
                 return self._json({"fout": str(e)}, 409)

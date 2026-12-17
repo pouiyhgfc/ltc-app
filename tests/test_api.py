@@ -146,3 +146,36 @@ def test_trips_api_naam_van_tot(server):
         assert get(base, "/api/trips") == [{"naam": "Japan", "van": "2026-11-14", "tot": "2026-11-22", "map": "2026/2026-11 Japan", "foto_s": 0}]
     finally:
         tripsmod.bewaar(a.ctx.trips_pad, oud)                      # demo-trips (ook geneste mappen) exact terug
+
+
+def test_bib_hernoem_en_samenvoegen_routes(server, monkeypatch):
+    base, a = server
+    bib = a.ctx.cfg["bibliotheek"]
+    os.makedirs(os.path.join(bib, "Albums"), exist_ok=True)
+    m_a = os.path.join(bib, "2026", "_TestMapA")
+    m_b = os.path.join(bib, "2026", "_TestMapB")
+    os.makedirs(m_a, exist_ok=True)
+    os.makedirs(m_b, exist_ok=True)
+    open(os.path.join(m_a, "f1.jpg"), "wb").write(b"data-a")
+    open(os.path.join(m_b, "f1.jpg"), "wb").write(b"data-b")
+    open(os.path.join(m_b, "f2.jpg"), "wb").write(b"data-b2")
+    try:
+        r1 = post(base, "/api/bib/hernoem", {"map": "2026/_TestMapA", "nieuw": "_TestMapA2"})
+        assert r1["van"] == "2026/_TestMapA" and r1["naar"] == "2026/_TestMapA2" and r1["gedaan"] == 1
+        r2 = post(base, "/api/bib/samenvoegen", {"bron": "2026/_TestMapA2", "doel": "2026/_TestMapB"})
+        assert r2["van"] == "2026/_TestMapA2" and r2["naar"] == "2026/_TestMapB" and r2["gedaan"] == 1
+        assert post(base, "/api/bib/ongedaan")["teruggezet"] == 1
+        assert post(base, "/api/bib/ongedaan")["teruggezet"] == 1
+        assert os.path.exists(os.path.join(m_a, "f1.jpg"))
+
+        assert post(base, "/api/bib/hernoem", {"map": "Albums", "nieuw": "Anders"})["_code"] == 400
+        assert post(base, "/api/bib/samenvoegen", {"bron": "../x", "doel": "2025"})["_code"] == 400
+
+        monkeypatch.setattr(a.taken, "status", lambda: {"fase": "uitvoeren", "titel": "Sorteren"})
+        assert post(base, "/api/bib/hernoem", {"map": "2026/_TestMapA", "nieuw": "_TestX"})["_code"] == 409
+        assert post(base, "/api/bib/samenvoegen", {"bron": "2026/_TestMapA", "doel": "2026/_TestMapB"})["_code"] == 409
+    finally:
+        import shutil
+        for m in (m_a, m_b, os.path.join(bib, "2026", "_TestMapA2")):
+            shutil.rmtree(m, ignore_errors=True)
+

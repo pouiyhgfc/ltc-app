@@ -88,3 +88,114 @@ def test_weggooien_overschrijft_niet(bib):
     assert len(namen) == 2 and any(open(os.path.join(map_, n), "rb").read() == inhoud for n in namen)
     bb.ongedaan(cfg, log); bb.ongedaan(cfg, log)            # map heel laten voor de volgende tests
     open(a, "wb").write(inhoud)
+
+
+def _cfg(tmp_path):
+    cfg = testdata.cfg_voor(str(tmp_path))
+    for k in ("bibliotheek", "import", "twijfel", "quarantaine", "werkmap"):
+        os.makedirs(cfg[k], exist_ok=True)
+    return cfg, str(tmp_path / "log.tsv")
+
+
+def _schrijf(p, data):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "wb") as f:
+        f.write(data)
+
+
+def test_hernoem_map_en_ongedaan(tmp_path):
+    cfg, log = _cfg(tmp_path)
+    _schrijf(pad(cfg, "2026/Oud/a.jpg"), b"foto-a")
+    _schrijf(pad(cfg, "2026/Oud/sub/b.jpg"), b"foto-b")
+    _schrijf(pad(cfg, "2026/GewoneMap/c.jpg"), b"foto-c")
+    trips = [{"naam": "Oud", "van": "2026-09-01", "tot": "2026-09-05", "map": "2026/Oud"}]
+
+    r1 = bb.hernoem_map(cfg, "2026/Oud", "Nieuw", log, trips=trips)
+    assert r1 == {"van": "2026/Oud", "naar": "2026/Nieuw", "gedaan": 2, "tripmap": True}
+    assert not os.path.exists(pad(cfg, "2026/Oud"))
+    assert open(pad(cfg, "2026/Nieuw/a.jpg"), "rb").read() == b"foto-a"
+    assert open(pad(cfg, "2026/Nieuw/sub/b.jpg"), "rb").read() == b"foto-b"
+
+    r2 = bb.hernoem_map(cfg, "2026/GewoneMap", "AndereMap", log, trips=trips)
+    assert r2["tripmap"] is False
+    assert os.path.exists(pad(cfg, "2026/AndereMap/c.jpg"))
+
+    assert bb.ongedaan(cfg, log) == {"teruggezet": 1, "overgeslagen": 0}
+    assert os.path.exists(pad(cfg, "2026/GewoneMap/c.jpg"))
+    assert not os.path.exists(pad(cfg, "2026/AndereMap"))
+
+    assert bb.ongedaan(cfg, log) == {"teruggezet": 2, "overgeslagen": 0}
+    assert open(pad(cfg, "2026/Oud/a.jpg"), "rb").read() == b"foto-a"
+    assert open(pad(cfg, "2026/Oud/sub/b.jpg"), "rb").read() == b"foto-b"
+    assert not os.path.exists(pad(cfg, "2026/Nieuw"))
+
+
+def test_voeg_samen_met_dubbele_naam_en_ongedaan(tmp_path):
+    cfg, log = _cfg(tmp_path)
+    _schrijf(pad(cfg, "2026/A/IMG_1.jpg"), b"inhoud-A")
+    _schrijf(pad(cfg, "2026/A/alleen_A.jpg"), b"extra-A")
+    _schrijf(pad(cfg, "2026/A/sub/x.jpg"), b"sub-A")
+    _schrijf(pad(cfg, "2026/B/IMG_1.jpg"), b"inhoud-B")
+
+    r = bb.voeg_samen(cfg, "2026/A", "2026/B", log)
+    assert r == {"van": "2026/A", "naar": "2026/B", "gedaan": 3, "tripmap": False}
+    assert not os.path.exists(pad(cfg, "2026/A"))
+    assert open(pad(cfg, "2026/B/IMG_1.jpg"), "rb").read() == b"inhoud-B"
+    dubbelen = [n for n in os.listdir(pad(cfg, "2026/B")) if n.startswith("IMG_1") and n.endswith(".jpg")]
+    assert len(dubbelen) == 2
+    assert {open(pad(cfg, f"2026/B/{n}"), "rb").read() for n in dubbelen} == {b"inhoud-A", b"inhoud-B"}
+    assert open(pad(cfg, "2026/B/alleen_A.jpg"), "rb").read() == b"extra-A"
+    assert open(pad(cfg, "2026/B/sub/x.jpg"), "rb").read() == b"sub-A"
+
+    assert bb.ongedaan(cfg, log) == {"teruggezet": 3, "overgeslagen": 0}
+    assert open(pad(cfg, "2026/A/IMG_1.jpg"), "rb").read() == b"inhoud-A"
+    assert open(pad(cfg, "2026/A/alleen_A.jpg"), "rb").read() == b"extra-A"
+    assert open(pad(cfg, "2026/A/sub/x.jpg"), "rb").read() == b"sub-A"
+    assert open(pad(cfg, "2026/B/IMG_1.jpg"), "rb").read() == b"inhoud-B"
+    assert len([n for n in os.listdir(pad(cfg, "2026/B")) if n.startswith("IMG_1")]) == 1
+    assert not os.path.exists(pad(cfg, "2026/B/sub"))
+
+
+def test_hernoem_en_samenvoegen_geweigerd(tmp_path):
+    cfg, log = _cfg(tmp_path)
+    _schrijf(pad(cfg, "Albums/Vakantie/a.jpg"), b"1")
+    _schrijf(pad(cfg, "Screenshots & app-afbeeldingen/LINE/b.png"), b"2")
+    _schrijf(pad(cfg, "2026/Map1/c.jpg"), b"3")
+    _schrijf(pad(cfg, "2026/Map1/Sub/d.jpg"), b"4")
+    _schrijf(pad(cfg, "2026/Map2/e.jpg"), b"5")
+    _schrijf(pad(cfg, "LosseMap/f.jpg"), b"6")
+
+    for fout in ("../buiten", "/etc", "C:/x"):
+        with pytest.raises(ValueError):
+            bb.hernoem_map(cfg, fout, "Nieuw", log)
+        with pytest.raises(ValueError):
+            bb.voeg_samen(cfg, fout, "2026/Map2", log)
+        with pytest.raises(ValueError):
+            bb.voeg_samen(cfg, "2026/Map1", fout, log)
+
+    for prot in ("Albums", "Albums/Vakantie", "Screenshots & app-afbeeldingen", "Screenshots & app-afbeeldingen/LINE"):
+        with pytest.raises(ValueError):
+            bb.hernoem_map(cfg, prot, "Iets", log)
+        with pytest.raises(ValueError):
+            bb.voeg_samen(cfg, prot, "2026/Map2", log)
+        with pytest.raises(ValueError):
+            bb.voeg_samen(cfg, "2026/Map1", prot, log)
+
+    for prot_doel in ("Albums", "albums", "Screenshots & app-afbeeldingen"):
+        with pytest.raises(ValueError):
+            bb.hernoem_map(cfg, "LosseMap", prot_doel, log)
+
+    for slechte_naam in ("", "   ", ".", "..", "a/b", "a\\b", "a:b", "map.", "map "):
+        with pytest.raises(ValueError):
+            bb.hernoem_map(cfg, "2026/Map1", slechte_naam, log)
+
+    with pytest.raises(ValueError):
+        bb.hernoem_map(cfg, "2026/Map1", "Map2", log)
+    with pytest.raises(ValueError):
+        bb.voeg_samen(cfg, "2026/Map1", "2026/Map1", log)
+    with pytest.raises(ValueError):
+        bb.voeg_samen(cfg, "2026/Map1", "2026/Map1/Sub", log)
+
+    assert os.path.exists(pad(cfg, "Albums/Vakantie/a.jpg"))
+    assert os.path.exists(pad(cfg, "2026/Map1/Sub/d.jpg"))
+
