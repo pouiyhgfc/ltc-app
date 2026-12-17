@@ -1,5 +1,13 @@
 # Antigravity-verslag (fasen 1 t/m 5)
 
+## Fase 4 — Overzicht van de quarantaine (`quarantaine`)
+
+### Plan
+- TDD-tests (`tests/test_quarantaine.py`, `tests/test_api.py`): overzicht bij ontbrekende/lege/gevulde quarantaine (aantal, bytes, oudste/nieuwste), beveiligde `open_in_verkenner` (zonder echte `xdg-open`), `test_geen_wisfunctie_in_quarantaine`, en `/api/quarantaine` + `/api/quarantaine/open`.
+- Backend (`kern/quarantaine.py`, `app.py`): strikt alleen-lezen `overzicht(cfg)` en `open_in_verkenner(cfg, rel="")` (nooit wissen/legen/verplaatsen) plus `GET /api/quarantaine` en `POST /api/quarantaine/open`.
+- Frontend (`static/schermen.js`, `static/gedeeld.js`, `static/gedeeld.css`, `static/UI-LEESMIJ.md`): `quarantaine` onder Onderhoud, `QuarantainePaneel` met aantallen, groottes, oudste/nieuwste datum en knop "Openen in Verkenner" (geen wis/legen/verplaatsknoppen).
+- Verificatie: `node --check`, `pytest -q`, `tests/ui_test.py` en viewportcheck 560/720/1280 px zonder horizontale schuifbalk.
+
 ## Fase 3 — Bibliotheek: filteren en mappen beheren (`bib-mappen`)
 
 ### Plan
