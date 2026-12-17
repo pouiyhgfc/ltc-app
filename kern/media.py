@@ -82,7 +82,8 @@ def exif(exiftool, paden):
         deel = paden[i:i + 200]
         try:
             out = _exiftool(exiftool, ["-j", "-n", "-DateTimeOriginal", "-CreateDate", "-GPSLatitude",
-                                       "-GPSLongitude", "-GPSCoordinates", "-GPSHPositioningError"], deel, 300).stdout
+                                       "-GPSLongitude", "-GPSCoordinates", "-GPSHPositioningError",
+                                       "-Keys:CreationDate"], deel, 300).stdout
             for r in json.loads(out.decode("utf-8", "replace") or "[]"):
                 res[os.path.normcase(os.path.normpath(r["SourceFile"]))] = r
         except (ValueError, subprocess.TimeoutExpired):
@@ -163,6 +164,9 @@ def datum(pad, m, trips):
     naam = os.path.basename(pad)
     ext = os.path.splitext(pad)[1].lower()
     if re.search(r"DJI_", naam, re.I):
+        r = re.match(r"(\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2})[+-]\d{2}:\d{2}", str(m.get("CreationDate") or ""))
+        if r:                                         # 17 dec: lokale tijd + offset, gezet via Gegevens aanpassen
+            return datetime.strptime(r.group(1), "%Y:%m:%d %H:%M:%S"), "video-lokaal"
         return None, "drone-video: de tijd kan uren verschoven zijn (wereldtijd); kies zelf de trip"
     nd = naamdatum(naam)
     lat, lon = gps(m)

@@ -32,8 +32,11 @@ def inhoud(cfg, rel, trips):
     for p in paden:
         dt, _ = media.datum(p, media.meta_van(metas, p), trips)
         dag = dt.strftime("%Y-%m-%d") if dt else None
+        la, lo = media.gps(media.meta_van(metas, p))
         per_dag.setdefault(dag, []).append({"naam": os.path.basename(p), "pad": p,
-                                            "video": os.path.splitext(p)[1].lower() in media.VIDEO})
+                                            "video": os.path.splitext(p)[1].lower() in media.VIDEO,
+                                            "tijd": dt.strftime("%H:%M") if dt else None,
+                                            "gps": [la, lo] if la is not None else None})
     volgorde = sorted(k for k in per_dag if k) + ([None] if None in per_dag else [])
     return {"rel": rel, "dagen": [{"dag": k, "items": per_dag[k]} for k in volgorde]}
 
@@ -196,6 +199,17 @@ def ongedaan(cfg, log):
     terug, over = 0, 0
     opruimen = set()
     for st in reversed(alle[-1]):
+        if st.get("soort") == "meta":                 # 17 dec: aangepaste versie naar quarantaine, origineel terug
+            if os.path.exists(st["pad"]) and os.path.exists(st["kopie"]):
+                rel = os.path.relpath(os.path.dirname(st["pad"]), os.path.realpath(cfg["bibliotheek"]))
+                from kern.metadata import ONGEDAAN
+                veilig_verplaatsen(st["pad"], os.path.join(cfg["quarantaine"], ONGEDAAN, "" if rel == "." else rel), log)
+                veilig_verplaatsen(st["kopie"], os.path.dirname(st["pad"]), log, naam=os.path.basename(st["pad"]))
+                opruimen.add(os.path.dirname(st["kopie"]))
+                terug += 1
+            else:
+                over += 1
+            continue
         if os.path.exists(st["naar"]) and not os.path.exists(st["van"]):
             opruimen.add(os.path.dirname(st["naar"]))
             veilig_verplaatsen(st["naar"], os.path.dirname(st["van"]), log, naam=os.path.basename(st["van"]))

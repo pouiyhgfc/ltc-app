@@ -1,0 +1,144 @@
+"""17 dec: metadata aanpassen in Bibliotheek (datum/tijd/plek), proef -> uitvoeren -> Ctrl+Z."""
+import json, os, shutil, subprocess
+import pytest
+import testdata
+from kern import bibliotheek as bb, media, metadata as md
+
+TZ_TRIPS = [{"van": "2026-09-14", "tot": "2026-09-20", "tz": "Asia/Manila", "map": "2026/2026-09 Filipijnen (Davao)"}]
+
+
+def _cfg(tmp_path):
+    cfg = testdata.cfg_voor(str(tmp_path))
+    for k in ("bibliotheek", "import", "twijfel", "quarantaine", "werkmap"):
+        os.makedirs(cfg[k], exist_ok=True)
+    return cfg, str(tmp_path / "log.tsv")
+
+
+def _foto(cfg, rel, datum=None, gps=None):
+    p = os.path.join(cfg["bibliotheek"], rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    testdata.plaatje(len(rel)).save(p, quality=80)
+    tags = [f"-DateTimeOriginal={datum}"] if datum else []
+    if gps:
+        tags += [f"-GPSLatitude={gps[0]}", "-GPSLatitudeRef=N", f"-GPSLongitude={gps[1]}", "-GPSLongitudeRef=E"]
+    if tags:
+        testdata.exif(p, *tags)
+    return p
+
+
+def _video(cfg, rel):
+    p = os.path.join(cfg["bibliotheek"], rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    shutil.copy(testdata.SJABLOON, p)
+    testdata.exif(p, "-QuickTime:CreateDate=2026:09:16 03:00:00")       # DJI-tijd: niet te vertrouwen
+    return p
+
+
+def _lees(p):
+    return json.loads(subprocess.run(["exiftool", "-j", "-n", "-DateTimeOriginal", "-OffsetTimeOriginal", "-GPSLatitude",
+                                      "-GPSLongitude", "-XMP:City", "-XMP:Country", p], capture_output=True).stdout)[0]
+
+
+def test_proef_tijd_houden_en_volgorde(tmp_path):
+    cfg, _ = _cfg(tmp_path)
+    a = _foto(cfg, "2026/a.jpg", "2026:09:10 08:30:00")
+    b = _foto(cfg, "2026/b.jpg")                                          # geen datum
+    c = _foto(cfg, "2026/c.jpg")
+    plan = md.proef(cfg, TZ_TRIPS, [c, a, b], datum="2026-09-14")
+    n = {i["naam"]: i for i in plan["items"]}
+    assert n["a.jpg"]["oud"] == "2026-09-10 08:30" and n["a.jpg"]["nieuw"] == "2026-09-14 08:30"
+    assert n["b.jpg"]["oud"] is None and n["b.jpg"]["nieuw"] == "2026-09-14 12:00"
+    assert n["c.jpg"]["nieuw"] == "2026-09-14 12:01"
+    assert n["a.jpg"]["tz"] == "Asia/Manila"
+    plan = md.proef(cfg, TZ_TRIPS, [a, b], datum="2026-09-14", tijd="09:00")
+    assert [i["nieuw"] for i in plan["items"]] == ["2026-09-14 09:00", "2026-09-14 09:00"]
+    assert [i["zet"] for i in plan["items"]] == ["2026-09-14T09:00:00", "2026-09-14T09:00:01"]
+
+
+def test_weigert(tmp_path):
+    cfg, _ = _cfg(tmp_path)
+    a = _foto(cfg, "2026/a.jpg")
+    buiten = str(tmp_path / "x.jpg"); shutil.copy(a, buiten)
+    with pytest.raises(ValueError):
+        md.proef(cfg, TZ_TRIPS, [a])                                      # niets te doen
+    with pytest.raises(ValueError):
+        md.proef(cfg, TZ_TRIPS, [buiten], datum="2026-09-14")
+    with pytest.raises(ValueError):
+        md.proef(cfg, TZ_TRIPS, [a], datum="14-09-2026")
+    with pytest.raises(ValueError):
+        md.proef(cfg, TZ_TRIPS, [a], datum="2026-09-14", tijd="25:00")
+
+
+def test_uitvoeren_foto_kopie_en_ongedaan(tmp_path):
+    cfg, log = _cfg(tmp_path)
+    p = _foto(cfg, "2026/x/a.jpg", "2026:01:01 10:00:00", gps=(52.0, 4.0))
+    origineel = open(p, "rb").read()
+    plan = md.proef(cfg, TZ_TRIPS, [p], datum="2026-09-15", tijd="14:20",
+                    plek={"lat": 7.07, "lon": 125.61}, plaats="Davao", land="Filipijnen")
+    res = md.uitvoeren(cfg, plan, log)
+    assert res["gedaan"] == 1 and res["fouten"] == []
+    m = _lees(p)
+    assert m["DateTimeOriginal"] == "2026:09:15 14:20:00" and m["OffsetTimeOriginal"] == "+08:00"
+    assert abs(m["GPSLatitude"] - 7.07) < 1e-4 and abs(m["GPSLongitude"] - 125.61) < 1e-4    # bewust overschreven
+    assert m["City"] == "Davao" and m["Country"] == "Filipijnen"
+    kopie = os.path.join(cfg["quarantaine"], md.BACKUP, "2026", "x", "a.jpg")
+    assert open(kopie, "rb").read() == origineel
+    assert bb.ongedaan(cfg, log) == {"teruggezet": 1, "overgeslagen": 0}
+    assert open(p, "rb").read() == origineel
+    assert not os.path.exists(kopie)
+    assert os.path.exists(os.path.join(cfg["quarantaine"], md.ONGEDAAN, "2026", "x", "a.jpg"))
+
+
+def test_twee_keer_aanpassen_en_twee_keer_ongedaan(tmp_path):
+    cfg, log = _cfg(tmp_path)
+    p = _foto(cfg, "2026/a.jpg", "2026:01:01 10:00:00")
+    origineel = open(p, "rb").read()
+    md.uitvoeren(cfg, md.proef(cfg, TZ_TRIPS, [p], datum="2026-09-15"), log)
+    md.uitvoeren(cfg, md.proef(cfg, TZ_TRIPS, [p], datum="2026-09-16"), log)
+    assert _lees(p)["DateTimeOriginal"] == "2026:09:16 10:00:00"
+    assert len(os.listdir(os.path.join(cfg["quarantaine"], md.BACKUP, "2026"))) == 2
+    bb.ongedaan(cfg, log)
+    assert _lees(p)["DateTimeOriginal"] == "2026:09:15 10:00:00"
+    bb.ongedaan(cfg, log)
+    assert open(p, "rb").read() == origineel
+
+
+def test_veranderd_sinds_proef_overgeslagen(tmp_path):
+    cfg, log = _cfg(tmp_path)
+    p = _foto(cfg, "2026/a.jpg")
+    plan = md.proef(cfg, TZ_TRIPS, [p], datum="2026-09-15")
+    with open(p, "ab") as f:
+        f.write(b"\0" * 10)
+    res = md.uitvoeren(cfg, plan, log)
+    assert res["gedaan"] == 0 and len(res["fouten"]) == 1
+    assert not os.path.exists(os.path.join(cfg["quarantaine"], md.BACKUP))
+
+
+def test_alleen_plek_houdt_datum(tmp_path):
+    cfg, log = _cfg(tmp_path)
+    p = _foto(cfg, "2026/a.jpg", "2026:03:03 11:00:00")
+    plan = md.proef(cfg, TZ_TRIPS, [p], plek={"lat": 7.07, "lon": 125.61})
+    assert plan["items"][0]["nieuw"] == plan["items"][0]["oud"] == "2026-03-03 11:00"
+    md.uitvoeren(cfg, plan, log)
+    m = _lees(p)
+    assert m["DateTimeOriginal"] == "2026:03:03 11:00:00" and abs(m["GPSLatitude"] - 7.07) < 1e-4
+
+
+def test_drone_video_datum_terug_te_lezen(tmp_path):
+    cfg, log = _cfg(tmp_path)
+    v = _video(cfg, "2026/Kopie van DJI_0001.mp4")
+    m = media.exif("exiftool", [v])
+    assert media.datum(v, media.meta_van(m, v), [])[0] is None          # drone: niet vertrouwd
+    plan = md.proef(cfg, TZ_TRIPS, [v], datum="2026-09-14")
+    assert plan["items"][0]["nieuw"] == "2026-09-14 12:00" and plan["items"][0]["tz"] == "Asia/Manila"
+    assert md.uitvoeren(cfg, plan, log)["gedaan"] == 1
+    m = media.exif("exiftool", [v])
+    d, bron = media.datum(v, media.meta_van(m, v), [])                    # geen trips nodig: offset staat erin
+    assert d.strftime("%Y-%m-%d %H:%M") == "2026-09-14 12:00" and bron == "video-lokaal"
+
+
+def test_inhoud_geeft_tijd_en_gps(tmp_path):
+    cfg, _ = _cfg(tmp_path)
+    _foto(cfg, "2026/a.jpg", "2026:09:15 08:05:00", gps=(7.07, 125.61))
+    it = bb.inhoud(cfg, "2026", [])["dagen"][0]["items"][0]
+    assert it["tijd"] == "08:05" and abs(it["gps"][0] - 7.07) < 1e-4
