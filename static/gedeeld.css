@@ -50,21 +50,23 @@ select, input { padding: .5em .6em; border: 1px solid var(--lijn); border-radius
 .getal strong { display: block; font: 600 2.2rem/1 var(--kop); }
 .getal span { color: var(--zacht); }
 .melding { margin: 1rem 0; padding: 0; max-width: 72ch; }
-.melding.info, .melding.goed, .melding.fout { padding: .8em 1em; border-radius: var(--r); border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--vlak)); }
+/* 17 dec: vaste zones. Een zone is er altijd, ook leeg; alleen de inhoud wisselt. */
+.melding.zone-status { display: flex; align-items: center; gap: .8rem; min-height: var(--status-h); margin: .6rem 0;
+  border-left: 4px solid transparent; border-radius: var(--r); }
+.melding.info, .melding.goed, .melding.fout, .melding.let { padding: .8em 1em; border-radius: var(--r); border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--vlak)); }
 .melding.goed { border-color: var(--groen); background: color-mix(in srgb, var(--groen) 10%, var(--vlak)); }
 .melding.fout { border-color: var(--rood); background: color-mix(in srgb, var(--rood) 10%, var(--vlak)); }
-/* 17 dec: vaste zones. Een zone is er altijd, ook leeg; alleen de inhoud wisselt. */
-.melding.zone-status { display: flex; align-items: center; gap: .8rem; height: var(--status-h); margin: .6rem 0; padding: 0 1em;
-  border-left: 4px solid transparent; border-radius: var(--r); overflow: hidden; }
-.melding.zone-status > span { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.melding.zone-status.een-regel { height: var(--status-h-kort); }
-.melding.zone-status.een-regel > span { -webkit-line-clamp: 1; }
+.melding.let { border-color: var(--oranje); background: color-mix(in srgb, var(--oranje) 10%, var(--vlak)); }
+.melding.zone-status { padding: .45em 1em; }
+.melding.zone-status > span { flex: 1; min-width: 0; }
+.melding.zone-status.een-regel { height: var(--status-h-kort); min-height: 0; padding: 0 1em; overflow: hidden; }
+.melding.zone-status.een-regel > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .melding.zone-status .knop { flex: none; margin: 0; padding: .35em .9em; }
 .zone-werkbalk { display: flex; flex-wrap: nowrap; gap: .5rem; align-items: center; height: var(--werkbalk-h); container-type: inline-size; }
 .zone-werkbalk > * { flex: none; }
 .zone-werkbalk .kort { display: none; }
-@container (max-width: 520px) { .zone-werkbalk .lang { display: none; } .zone-werkbalk .kort { display: inline; } .zone-werkbalk .knop { padding-left: .8em; padding-right: .8em; } }
-.teller { font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 16ch; }
+@container (max-width: 620px) { .zone-werkbalk .lang { display: none; } .zone-werkbalk .kort { display: inline; } .zone-werkbalk .knop { padding-left: .8em; padding-right: .8em; } }
+.teller { font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 15ch; flex: none; font-size: .92rem; }
 .schermkop { margin: 0 0 .8rem; } .schermkop h2 { margin-bottom: .25rem; }
 .schermkop .uitleg { color: var(--zacht); max-width: 72ch; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 details.items { margin: 1rem 0; } details.items summary { cursor: pointer; color: var(--zacht); }

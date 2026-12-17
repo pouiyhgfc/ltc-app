@@ -54,14 +54,19 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
 .melding .knop { margin-left: .8rem; }
 
 /* Bibliotheek */
-.bib { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 1.4rem; align-items: start; }
-.boom { border: 1px solid var(--lijn); border-radius: 8px; padding: .5rem; max-height: calc(100vh - 160px); overflow: auto; position: sticky; top: 1rem; }
+.bib { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+.boom { border: 1px solid var(--lijn); border-radius: 8px; padding: .5rem; overflow: auto; }
 .boom input { width: 100%; margin-bottom: .4rem; padding: .4rem .5rem; border: 1px solid var(--lijn); border-radius: var(--r); }
 .boom button { display: flex; justify-content: space-between; gap: .5rem; width: 100%; text-align: left; background: none; border: 0; padding: .3rem .4rem; border-radius: 4px; cursor: pointer; font-size: .88rem; color: var(--tekst); }
 .boom button:hover { background: #eef2f6; } .boom button.aan { background: #dde6f1; font-weight: 600; }
 .boom button small { color: var(--zacht); }
-.bibbalk { position: sticky; top: 0; z-index: 2; background: #fff; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--lijn); margin-bottom: .6rem; }
-.bibbalk select, .bibbalk input { padding: .5em .6em; border: 1px solid var(--lijn); border-radius: var(--r); max-width: 280px; }
+.bib-rechts { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+.bibnaam { margin: 0 0 .2rem; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.bibbalk { position: static; flex: none; border-bottom: 1px solid var(--lijn); padding: 0; margin: 0; }
+.bibbalk select { flex: 1 1 5rem; min-width: 4.5rem; max-width: 260px; padding: .42em .5em; }
+.bibhulp { flex: none; margin: .35rem 0 0; font-size: .8rem; color: var(--zacht); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bib .melding.zone-status { flex: none; margin: .35rem 0 .45rem; max-width: none; }
+.fotovak { flex: 1; min-height: 0; overflow-y: auto; padding-right: .4rem; user-select: none; }
 .dag { margin: 1rem 0 .3rem; font: 600 .95rem var(--kop); color: var(--zacht); border-bottom: 1px solid var(--lijn); padding-bottom: .2rem; }
 .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
 .raster .foto { position: relative; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; border: 3px solid transparent; cursor: pointer; background: #eef1f5; padding: 0; }
@@ -80,8 +85,11 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
   .zijbalk .merk { font-size: 1.15rem; } .zijbalk .lamp { font-size: .8rem; }
   main { padding: 0 1.2rem 2rem; }
   main > .schermkop { padding-top: .95rem; margin-bottom: .8rem; }
-  .bib { grid-template-columns: 190px minmax(0, 1fr); gap: .9rem; }
+  .bib { grid-template-columns: 185px minmax(0, 1fr); gap: .9rem; }
   .raster { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 6px; }
+}
+@media (max-width: 860px) {
+  .bib { grid-template-columns: 1fr; grid-template-rows: minmax(0, 24vh) minmax(0, 1fr); gap: .7rem; }
 }
 @media (max-width: 760px) {
   .app { grid-template-columns: 150px minmax(0, 1fr); }
@@ -91,7 +99,7 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
   .zijbalk .lampjes { padding: .7rem .4rem 0; font-size: .75rem; }
   main { padding: 0 .9rem 2rem; }
 }
-@media (max-width: 559px) { .app { grid-template-columns: 1fr; } .bib { grid-template-columns: 1fr; } .boom { position: static; max-height: 260px; } }
+@media (max-width: 559px) { .app { grid-template-columns: 1fr; } .bib { grid-template-columns: 1fr; grid-template-rows: auto auto; } .boom { max-height: 24vh; } }
 .zijbalk .lamp { display: block; white-space: normal; line-height: 1.35; } .zijbalk .lamp i { display: inline-block; margin-right: .45em; vertical-align: .05em; }
 
 /* Vaste indeling: zijbalk en inhoud scrollen elk apart (niet de hele pagina).
@@ -103,18 +111,15 @@ main { height: 100vh; overflow-y: auto; max-width: none; }
 main > * { max-width: 1150px; }
 main:has(> .bib) { overflow: hidden; display: flex; flex-direction: column; padding-bottom: 1rem; }
 main:has(> .bib) > .bib { flex: 1; min-height: 0; max-width: none; align-items: stretch; }
-.bib > .boom { position: static; max-height: none; min-height: 0; overflow-y: auto; }
-.bib > :last-child { min-height: 0; overflow-y: auto; padding-right: .4rem; }
+.bib > .boom { max-height: none; min-height: 0; overflow-y: auto; }
 @media (max-width: 559px) {
   main:has(> .bib) { overflow-y: auto; display: block; }
-  .bib > .boom { max-height: 260px; } .bib > :last-child { overflow: visible; }
+  .bib > .boom { max-height: 24vh; } .bib-rechts, .fotovak { overflow: visible; }
 }
 
 /* 17 dec: Bibliotheek selecteren als de Verkenner */
-.fotovak { user-select: none; }
 .fotovak img { -webkit-user-drag: none; }
 .sleeprechthoek { position: fixed; z-index: 50; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 button.dag { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--lijn); cursor: pointer; }
 button.dag:hover { color: var(--accent); }
 button.dag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.bibhulp { margin: .3rem 0 .6rem; font-size: .8rem; color: var(--zacht); }
