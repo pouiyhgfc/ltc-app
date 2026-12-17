@@ -7,6 +7,18 @@
 - Schrijf `docs/HANDLEIDING.md` in gewone, vriendelijke Nederlandse taal zonder code: veiligheid & 4 stappen, "Een normale keer" (van begin tot eind), uitleg van elk scherm in 3–6 zinnen (inclusief Onderhoud en nieuwe functies uit fase 3/4), plus uitleg van de 8 lampjes.
 - Eindverificatie met `pytest -q` en `tests/ui_test.py`, rond `docs/antigravity-verslag.md` af en push branch `handleiding`.
 
+### Uitslag & niet gedaan / twijfel
+- **Tests:** `pytest -q`: **190 passed, 1 skipped**; `tests/ui_test.py`: **route geslaagd; paginafouten: geen**; alle 6 demo-schermafbeeldingen in `docs/handleiding/` visueel gecontroleerd (`1280×820`, helder en compleet).
+- **Niet gedaan / twijfel:**
+  - Onderhoudsschermen zonder directe noodzaak voor beeldmateriaal (*Datums herstellen*, *Locaties aanvullen*, *Alles in jaarmappen*, *Dagmappen opheffen*, *Logboek*) hebben wel elk 3–5 zinnen uitleg maar geen eigen schermafbeelding gekregen om de handleiding compact te houden.
+  - Let op het kleine verschil tussen Windows en deze Linux-omgeving bij demo-screenshots van datumvelden in `trips.png` (Chromium in Linux toont `mm/dd/yyyy`, terwijl het op jouw Windows-systeem Nederlandse datumopmaak gebruikt).
+- **Gepushte gestapelde branches (vanaf `main`, ongewijzigd op `acf9ce2`):**
+  1. `opruimen` (`ba5295e`) — Fase 1: dood/dubbel opschonen en lange functies opknippen zonder gedragswijziging.
+  2. `tests` (`608d2fc`) — Fase 2: `test_na_export_nieuwe_stand` secondegrens-flakiness verholpen (incl. fix-voorstel voor `acties/alle.py`) + `tests/test_kern_extra.py` (5 unit-tests).
+  3. `bib-mappen` (`a4372b5`) — Fase 3: jaarfilter links + map hernoemen/samenvoegen (met Ctrl+Z, bescherming `Albums`/`Screenshots & app-afbeeldingen`, tripmap-waarschuwing).
+  4. `quarantaine` (`96d1cfd`) — Fase 4: alleen-lezen Quarantaine-overzicht onder Onderhoud + Openen in Verkenner.
+  5. `handleiding` (deze branch) — Fase 5: `docs/HANDLEIDING.md` + `docs/handleiding/*.png` en volledig verslag.
+
 ## Fase 4 — Overzicht van de quarantaine (`quarantaine`)
 
 ### Plan
