@@ -31,6 +31,9 @@ def stap(page, naam):
     page.locator(f'[data-stap="{naam}"] .stapnaam').click()
 
 
+GEZIEN = {}
+
+
 def doorloop(page, wacht=90000):
     werk = page.locator("#werk")
     werk.get_by_role("button", name="Proefdraaien").click()
@@ -42,6 +45,7 @@ def doorloop(page, wacht=90000):
     if vink.count() and vink.first.is_visible():
         expect(uit).to_be_disabled()
         vink.first.check()
+        GEZIEN["bevestig"] = GEZIEN.get("bevestig", 0) + 1
     expect(uit).to_be_enabled(timeout=wacht)
     yield "proef"
     uit.click()
@@ -180,6 +184,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         try:
             f = route(pw, 18900)
+            assert GEZIEN.get("bevestig"), "het Toch doorgaan-vinkje kwam in de route nergens voor"
             print(f"route geslaagd; paginafouten: {f or 'geen'}")
             sys.exit(1 if f else 0)
         except Exception as e:
