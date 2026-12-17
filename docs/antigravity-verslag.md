@@ -8,6 +8,12 @@
 - Frontend (`static/schermen.js`, `static/app.css`, `static/thema.css`): jaarfilter in `.boom`, vaste koprij `.bibkop` met knoppen `Hernoem map` en `Samenvoegen`, en `<dialog class="mapdialoog">` met tripmap-waarschuwing.
 - Verificatie: `node --check`, `pytest -q`, `tests/ui_test.py` en Playwright-controle op 560/720/1280 px zonder horizontale schuifbalk.
 
+### Uitslag & niet gedaan / twijfel
+- **Tests:** `node --check static/gedeeld.js static/schermen.js` geslaagd; `pytest -q`: **185 passed, 1 skipped** (`test_bibliotheek` +3 unit-tests, `test_api` +1 route-test); `tests/ui_test.py`: **route geslaagd; paginafouten: geen**; `/tmp/check_f3.py`: jaarfilter, tripmap-waarschuwing, beschermde-mapblokkering, hernoemen + Ctrl+Z en 560/720/1280 px zonder horizontale schuifbalk geslaagd.
+- **Niet gedaan / twijfel:**
+  - Alleen een volledig lege map (zonder bestanden) aanmaken of apart verwijderen is niet toegevoegd; `hernoem_map` en `voeg_samen` werken op alle bestaande mappen met `veilig_verplaatsen` en ruimen daarna lege bronmappen op met `os.rmdir`.
+  - Het hernoemen van een tripmap past bewust niet zelf `trips.json` aan ("Niet voor Antigravity": `Trips bijwerken`-logica), maar toont vooraf de gevraagde waarschuwing dat de naam in het scherm Trips leidend blijft.
+
 ## Fase 2 — Tests sterker maken (`tests`)
 
 ### Plan
