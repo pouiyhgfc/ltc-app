@@ -44,23 +44,28 @@ def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", lan
     for i, p in enumerate(bronnen):
         m = media.meta_van(metas, p)
         oud, _ = media.datum(p, m, tz_trips)
+        eigen = media.gps(m)
+        op = dag or (oud.date() if oud else None)
+        if plek:
+            tz = media.tf().timezone_at(lat=plek["lat"], lng=plek["lon"]) or THUIS_TZ
+        elif op and trip_voor(tz_trips, op.strftime("%Y-%m-%d")):
+            tz = tz_voor(tz_trips, op.strftime("%Y-%m-%d"))
+        elif eigen[0] is not None:
+            tz = media.tf().timezone_at(lat=eigen[0], lng=eigen[1]) or THUIS_TZ
+        else:
+            tz = THUIS_TZ
+        drone_utc = media._exifdatum(m.get("CreateDate")) if (oud is None and re.search(r"DJI_", p, re.I)
+                                                               and os.path.splitext(p)[1].lower() in media.VIDEO) else None
         nieuw = oud
         if dag and uur:
             nieuw = datetime.combine(dag, uur) + timedelta(seconds=i)           # volgorde houden
         elif dag and oud:
             nieuw = datetime.combine(dag, oud.time())
+        elif dag and drone_utc:                           # drone-video: wereldtijd -> klok van de gekozen tijdzone
+            nieuw = datetime.combine(dag, drone_utc.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(tz)).time())
         elif dag:
             nieuw = datetime.combine(dag, datetime.min.time()).replace(hour=12) + timedelta(minutes=zonder)
             zonder += 1
-        eigen = media.gps(m)
-        if plek:
-            tz = media.tf().timezone_at(lat=plek["lat"], lng=plek["lon"]) or THUIS_TZ
-        elif nieuw and trip_voor(tz_trips, nieuw.strftime("%Y-%m-%d")):
-            tz = tz_voor(tz_trips, nieuw.strftime("%Y-%m-%d"))
-        elif eigen[0] is not None:
-            tz = media.tf().timezone_at(lat=eigen[0], lng=eigen[1]) or THUIS_TZ
-        else:
-            tz = THUIS_TZ
         items.append({"pad": p, "naam": os.path.basename(p), "grootte": os.path.getsize(p),
                       "oud": _fmt(oud), "nieuw": _fmt(nieuw), "tz": tz,
                       "zet": nieuw.strftime("%Y-%m-%dT%H:%M:%S") if (dag and nieuw) else None,

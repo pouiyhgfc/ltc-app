@@ -163,7 +163,7 @@ def datum(pad, m, trips):
     """(datetime lokaal of None, bron). Volgorde getest in Test 6."""
     naam = os.path.basename(pad)
     ext = os.path.splitext(pad)[1].lower()
-    if re.search(r"DJI_", naam, re.I):
+    if re.search(r"DJI_", naam, re.I) and ext in VIDEO:     # drone-foto's: EXIF = lokale cameratijd (17 dec)
         r = re.match(r"(\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2})[+-]\d{2}:\d{2}", str(m.get("CreationDate") or ""))
         if r:                                         # 17 dec: lokale tijd + offset, gezet via Gegevens aanpassen
             return datetime.strptime(r.group(1), "%Y:%m:%d %H:%M:%S"), "video-lokaal"

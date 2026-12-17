@@ -130,11 +130,19 @@ def test_drone_video_datum_terug_te_lezen(tmp_path):
     m = media.exif("exiftool", [v])
     assert media.datum(v, media.meta_van(m, v), [])[0] is None          # drone: niet vertrouwd
     plan = md.proef(cfg, TZ_TRIPS, [v], datum="2026-09-14")
-    assert plan["items"][0]["nieuw"] == "2026-09-14 12:00" and plan["items"][0]["tz"] == "Asia/Manila"
+    assert plan["items"][0]["nieuw"] == "2026-09-14 11:00" and plan["items"][0]["tz"] == "Asia/Manila"   # 03:00 UTC
     assert md.uitvoeren(cfg, plan, log)["gedaan"] == 1
     m = media.exif("exiftool", [v])
     d, bron = media.datum(v, media.meta_van(m, v), [])                    # geen trips nodig: offset staat erin
-    assert d.strftime("%Y-%m-%d %H:%M") == "2026-09-14 12:00" and bron == "video-lokaal"
+    assert d.strftime("%Y-%m-%d %H:%M") == "2026-09-14 11:00" and bron == "video-lokaal"
+
+
+def test_drone_foto_datum_wel_vertrouwd(tmp_path):
+    """Drone-foto's hebben de lokale cameratijd in EXIF (gecontroleerd op DJI_0425/0490/0503); alleen video is wereldtijd."""
+    cfg, _ = _cfg(tmp_path)
+    p = _foto(cfg, "2026/Kopie van DJI_0425.JPG", "2026:09:28 10:52:10")
+    d, bron = media.datum(p, media.meta_van(media.exif("exiftool", [p]), p), [])
+    assert d.strftime("%Y-%m-%d %H:%M") == "2026-09-28 10:52" and bron == "exif"
 
 
 def test_inhoud_geeft_tijd_en_gps(tmp_path):
