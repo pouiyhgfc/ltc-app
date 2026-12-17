@@ -67,7 +67,8 @@ def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", lan
                       "plek": plek, "plaats": plaats, "land": land})
     wat = " en ".join(x for x in (f"datum {dag.strftime('%d-%m-%Y')}" if dag else "",
                                     "plek" if (plek or plaats or land) else "") if x)
-    return {"items": items, "melding": f"{len(items)} bestanden krijgen een nieuwe {wat}. "
+    wie = "1 bestand krijgt" if len(items) == 1 else f"{len(items)} bestanden krijgen"
+    return {"items": items, "melding": f"{wie} een nieuwe {wat}. "
                                        f"Eerst gaat een kopie van elk origineel naar de quarantaine ({BACKUP})."}
 
 

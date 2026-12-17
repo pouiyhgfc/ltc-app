@@ -126,6 +126,7 @@ def route(pw, poort):
     page.locator(".metapaneel").get_by_role("button", name="Proef").click()
     expect(page.locator(".metapaneel table tbody tr")).to_have_count(1, timeout=15000)
     expect(page.locator(".metapaneel").get_by_role("button", name="Uitvoeren")).to_be_enabled()
+    page.screenshot(path=f"{UIT}/4c-gegevens-aanpassen.png")
     page.locator(".metapaneel").get_by_role("button", name="Annuleren").click()
     expect(page.locator(".metapaneel")).to_have_count(0)
     page.keyboard.press("Escape")

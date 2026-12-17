@@ -402,7 +402,7 @@ async function BibliotheekScherm() {
     const datum = el("input", { type: "date", "aria-label": "Datum" });
     const tijd = el("input", { type: "time", "aria-label": "Tijd" });
     const plek = el("select", { "aria-label": "Plek overnemen van" }, el("option", { value: "" }, "— niet veranderen —"),
-      ...items.filter((it) => it.gps).map((it) => el("option", { value: it.gps.join(",") }, `${it.naam} · ${it.tijd || "?"}`)));
+      ...items.filter((it) => it.gps).map((it) => el("option", { value: it.gps.join(",") }, it.tijd ? `${it.naam} · ${it.tijd}` : it.naam)));
     const plaats = el("input", { type: "text", "aria-label": "Plaats" });
     const land = el("input", { type: "text", "aria-label": "Land" });
     const fout = el("div", { class: "melding fout", hidden: true });
