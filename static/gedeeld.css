@@ -131,6 +131,12 @@ table.trips .weghalen .kort { display: none; }
   table.trips th:nth-child(4) { width: 44px; } table.trips th:nth-child(5) { width: 44px; }
   table.trips td:last-child { overflow: hidden; }
   table.trips .weghalen { width: 100%; padding: .55em 0; min-width: 0; } table.trips .weghalen .lang { display: none; } table.trips .weghalen .kort { display: inline; }
+  table.quarantaine thead { display: none; }
+  table.quarantaine tr { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .6rem; padding: .6rem 0; border-bottom: 1px solid var(--lijn); }
+  table.quarantaine td { border: 0; padding: 0; text-align: left; }
+  table.quarantaine td:first-child, table.quarantaine td:last-child { grid-column: 1 / -1; }
+  table.quarantaine td:first-child { font-weight: 600; }
+  table.quarantaine td[data-label]:not([data-label=""]):not(:first-child)::before { content: attr(data-label) ": "; color: var(--zacht); }
 }
 @media (max-width: 620px) {
   .stappen li { font-size: .68rem; padding: .28em .15em; }
@@ -140,3 +146,8 @@ table.trips .weghalen .kort { display: none; }
   table.trips input { font-size: .74rem; padding: .38em .15em; }
   table.trips input[type="date"]::-webkit-calendar-picker-indicator { margin-left: 0; padding: 0; width: 13px; }
 }
+table.quarantaine td.getal { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.quarantaine td.datum { white-space: nowrap; color: var(--zacht); font-variant-numeric: tabular-nums; }
+table.quarantaine td.actie { text-align: right; }
+table.quarantaine td.actie .knop { padding: .35em .75em; white-space: nowrap; }
+@media (max-width: 760px) { table.quarantaine td.getal, table.quarantaine td.actie { text-align: left; } }

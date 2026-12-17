@@ -343,6 +343,42 @@ async function LogboekPaneel(c) {
       el("p", { class: "leeg" }, "Nog geen acties gedaan."));
 }
 
+const grootteNL = (b) => b < 1e3 ? `${b} B`
+  : b < 1e6 ? `${(b / 1e3).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} KB`
+  : b < 1e9 ? `${(b / 1e6).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} MB`
+  : `${(b / 1e9).toLocaleString("nl-NL", { maximumFractionDigits: 2 })} GB`;
+
+async function QuarantainePaneel(c) {
+  const actief = claim(c);
+  const msg = Statusregel("een-regel");
+  const d = await API.get("/api/quarantaine");
+  if (!actief()) return;
+  const openMap = async (rel, label) => {
+    try { await API.post("/api/quarantaine/open", { rel }); msg.zet("goed", `${label} geopend in de Verkenner.`); }
+    catch (e) { msg.zet("fout", e.message); }
+  };
+  const rijen = d.mappen.map((m) => el("tr", {},
+    el("td", { "data-label": "Map" }, m.naam),
+    el("td", { class: "getal", "data-label": "Bestanden" }, m.aantal.toLocaleString("nl-NL")),
+    el("td", { class: "getal", "data-label": "Grootte" }, grootteNL(m.bytes)),
+    el("td", { class: "datum", "data-label": "Oudste" }, m.oudste ? datumNL(m.oudste) : "—"),
+    el("td", { class: "datum", "data-label": "Nieuwste" }, m.nieuwste ? datumNL(m.nieuwste) : "—"),
+    el("td", { class: "actie", "data-label": "" }, el("button", { class: "knop stil", onclick: () => openMap(m.rel, m.naam) }, "Openen in Verkenner"))));
+  vul(c,
+    Kop("Quarantaine", "Alleen bekijken: hier staan weggegooide en dubbele bestanden. Zelf opruimen doe je in de Verkenner."),
+    msg,
+    el("div", { class: "getallen" },
+      el("div", { class: "getal" }, el("strong", {}, d.totaal_bestanden.toLocaleString("nl-NL")), el("span", {}, "bestanden")),
+      el("div", { class: "getal" }, el("strong", {}, grootteNL(d.totaal_bytes)), el("span", {}, "totale grootte"))),
+    el("div", { class: "knoppen" },
+      el("button", { class: "knop hoofd", disabled: !d.bestaat, onclick: () => openMap("", "Quarantainemap") }, "Quarantainemap openen in Verkenner")),
+    d.mappen.length
+      ? el("div", { class: "breed" }, el("table", { class: "quarantaine" },
+          el("thead", {}, el("tr", {}, ["Map", "Bestanden", "Grootte", "Oudste", "Nieuwste", ""].map((h) => el("th", {}, h)))),
+          el("tbody", {}, rijen)))
+      : el("p", { class: "leeg" }, d.bestaat ? "De quarantaine is leeg." : "De quarantainemap bestaat nog niet."));
+}
+
 function openPaneel(c, naam) {
   c.dataset.token = "";
   const vang = (pr) => pr && pr.catch && pr.catch((e) => vul(c, el("div", { class: "melding fout" }, "Dit scherm kon niet laden: " + e.message + ". Draait app.py nog?")));
@@ -353,5 +389,6 @@ function _openPaneel(c, naam) {
   if (naam === "datumsLijst") return DatumsPaneel(c);
   if (naam === "trips") return TripsPaneel(c);
   if (naam === "logboek") return LogboekPaneel(c);
+  if (naam === "quarantaine") return QuarantainePaneel(c);
   return ActieFlow(c, naam, naam === "datums" ? { naKlaar: (x) => x.replaceChildren(el("button", { class: "knop", onclick: () => DatumsPaneel(c) }, "Voorstellen en zelf kiezen bekijken")) } : {});
 }

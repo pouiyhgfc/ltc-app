@@ -440,6 +440,7 @@ const SCHERMEN = {
   locaties:     { label: "Locaties aanvullen",  groep: "onderhoud" },
   plat:         { label: "Alles in jaarmappen", groep: "onderhoud" },
   dagmappen:    { label: "Dagmappen opheffen",  groep: "onderhoud" },
+  quarantaine:  { label: "Quarantaine",         groep: "onderhoud" },
   logboek:      { label: "Logboek",             groep: "onderhoud" },
 };
 

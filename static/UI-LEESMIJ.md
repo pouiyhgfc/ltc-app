@@ -19,7 +19,7 @@ Voor wie (mens of AI) aan `static/` verder bouwt. Lees dit, dan hoef je de rest 
 | Bestand | Wat |
 |---|---|
 | `index.html` | geraamte: zijbalk (`#nav-hoofd`, `<details id="onderhoud">`, `#lampen`) + `<main id="scherm">` |
-| `gedeeld.js` | `API`, `el`, `vul`, `claim`, lampjes, bouwstenen (`Kop`, `Statusregel`, `kortbaar`), `ActieFlow`, panelen (`DatumsPaneel`, `TwijfelPaneel`, `TripsPaneel`, `LogboekPaneel`), `openPaneel` |
+| `gedeeld.js` | `API`, `el`, `vul`, `claim`, lampjes, bouwstenen (`Kop`, `Statusregel`, `kortbaar`), `ActieFlow`, panelen (`DatumsPaneel`, `TwijfelPaneel`, `TripsPaneel`, `LogboekPaneel`, `QuarantainePaneel`), `openPaneel` |
 | `schermen.js` | `SCHERMEN`-register, navigatie `gaNaar`, schermen (`StartScherm`, `StappenScherm`, `BibliotheekScherm`), App herstarten |
 | `gedeeld.css` | gedeelde onderdelen, zone-maten (`--werkbalk-h`, `--status-h`, `--status-h-kort`) en zone-klassen |
 | `app.css` | indeling zijbalk, sticky schermkop, Start, horizontale stappenbalk, Bibliotheek en smalle schermen (`<= 559px`) |
@@ -70,7 +70,7 @@ Vuistregels:
 3. Draai daarna `tests/ui_test.py` en controleer 560 px, 720 px en 1280 px zonder horizontale schuifbalk.
 
 ## Namen die tests gebruiken (niet hernoemen)
-`data-scherm` = `start importeren exporteren bibliotheek trips logboek plat locaties datumherstel dagmappen`,
+`data-scherm` = `start importeren exporteren bibliotheek trips logboek quarantaine plat locaties datumherstel dagmappen`,
 `data-stap` = `ophalen sorteren nakijken klaar bijwerken backup` (+ `.stapnaam`), `data-kaart` = `nieuw naar_telefoon veranderd`,
 `#herstart`, `#werk`, `.telkaart`, `.bibbalk`, `.bibbalk strong`, `.raster .foto`, `.foto.gekozen`, `.fotovak`, `.dag`,
 `.bib .melding`, `.boom button`, `table.trips`, `[data-k="naam|van|tot"]`, `.trips-melding(.goed)`, `.tw-kop h2`,
