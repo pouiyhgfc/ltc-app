@@ -1,8 +1,6 @@
-"""Bibliotheek-scherm: mappen bekijken (per dag gegroepeerd, alleen in beeld), foto's verplaatsen,
-de laatste verplaatsing ongedaan maken en een nieuwe trip maken van een selectie (ontwerp §5 en §6.5)."""
+"""Bibliotheek-scherm: mappen bekijken (per dag gegroepeerd), foto's verplaatsen, weggooien naar quarantaine en ongedaan maken."""
 import os
 from kern import media
-from kern import trips as tripsmod
 from kern.bestanden import binnen_bibliotheek, lees_json, schrijf_json_atomair, veilig_verplaatsen
 
 BATCHES = "bibliotheek_batches.json"

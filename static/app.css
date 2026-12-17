@@ -54,7 +54,6 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
 .stappenbalk .stap.open .halte { background: var(--lijnkleur); color: #fff; }
 .stappenbalk .stap.wacht .halte { border-color: #c4cbd5; color: #9aa3ae; } .stappenbalk .stap.wacht .stapnaam { color: #8d96a2; cursor: default; }
 #werk { padding-top: .2rem; min-width: 0; }
-.melding.let { background: #fff6dc; border-color: #e2b84c; }
 .melding .knop { margin-left: .8rem; }
 
 /* Bibliotheek */

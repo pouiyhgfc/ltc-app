@@ -8,7 +8,6 @@ from kern import media
 from kern.bestanden import veilig_verplaatsen, schrijf_json_atomair, lees_json
 from kern.trips import trip_voor
 
-WA_MAP = "Gedeeld via WhatsApp"
 APP_MAP = "Screenshots & app-afbeeldingen"
 
 
@@ -113,7 +112,7 @@ def _datum_van(cfg, metas, trips, pad):
 
 
 def maak_plan(cfg, trips, vg=None, tz_trips=None):
-    """trips: waarin gesorteerd wordt (leeg bij indeling 'jaar'); tz_trips: alle trips, voor de tijdzone van een datum."""
+    """trips: waarin gesorteerd wordt; tz_trips: trips als tijdzonebron voor foto's zonder GPS."""
     from kern import datumherstel
     bib = cfg["bibliotheek"]
     idx, _ = bib_index(cfg, vg)

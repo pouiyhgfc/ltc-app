@@ -43,7 +43,6 @@ main > .schermkop { background: var(--achter); }
 .stappenbalk .stap.open { border-color: var(--lijnkleur); background: var(--aan); }
 .stappenbalk .stap.open .halte { background: var(--lijnkleur); color: var(--accent-tekst); }
 .stappenbalk .stap.wacht .halte { border-color: #3a404a; color: #6b7380; } .stappenbalk .stap.wacht .stapnaam { color: #6b7380; }
-.melding.let { background: color-mix(in srgb, var(--oranje) 10%, var(--vlak)); border-color: var(--oranje); }
 
 /* knoppen, invoer, tabellen */
 .knop { background: var(--vlak2); border-color: var(--lijn); color: var(--tekst); }

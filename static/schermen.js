@@ -1,4 +1,4 @@
-// Schermen van de LTC-app: Start, Importeren en sorteren, Exporteren, Bibliotheek en Beheer.
+// Schermen van de LTC-app: Start, Nieuwe foto's, Naar telefoon, Bibliotheek, Trips en Onderhoud.
 "use strict";
 const main = document.getElementById("scherm");
 

@@ -90,13 +90,8 @@ tr.u-twijfel td:nth-child(2), tr.u-voorstel td:nth-child(2) { color: var(--oranj
 .duim { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: calc(var(--r) - 2px); background: var(--lijn); display: block; }
 .fk-naam { font-weight: 600; overflow-wrap: anywhere; } .fk-reden { color: var(--zacht); }
 .blok { margin-top: 1.6rem; }
-.twijfel { display: grid; grid-template-columns: minmax(200px, 340px) 1fr; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--lijn); align-items: start; }
-.tw-beelden { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; } .tw-beelden .duim:only-child { grid-column: span 2; }
-.tw-tekst { display: flex; flex-direction: column; gap: .2em; overflow-wrap: anywhere; } .tw-tekst span { color: var(--zacht); }
-.twijfel .knoppen { grid-column: 2; margin: 0; }
 table.trips input { width: 100%; min-width: 0; padding-left: .35em; padding-right: .2em; }
 .breed { overflow-x: auto; }
-@media (max-width: 700px) { .twijfel { grid-template-columns: 1fr; } .twijfel .knoppen { grid-column: 1; } }
 /* Nakijken (15 dec): één geval tegelijk */
 .tw { max-width: 1100px; }
 .tw-kop { display: flex; align-items: center; justify-content: space-between; gap: 1rem; } .tw-kop .knoppen { margin: 0; }

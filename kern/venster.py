@@ -1,5 +1,5 @@
 """Hulpjes voor het eigen venster van de LTC-app (Windows): draait hij al, venster naar voren, foutmelding."""
-import json, os, sys, urllib.request
+import json, sys, urllib.request
 
 
 def al_open(poort):
