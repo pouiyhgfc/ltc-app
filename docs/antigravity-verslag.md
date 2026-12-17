@@ -8,6 +8,12 @@
 - Frontend (`static/schermen.js`, `static/gedeeld.js`, `static/gedeeld.css`, `static/UI-LEESMIJ.md`): `quarantaine` onder Onderhoud, `QuarantainePaneel` met aantallen, groottes, oudste/nieuwste datum en knop "Openen in Verkenner" (geen wis/legen/verplaatsknoppen).
 - Verificatie: `node --check`, `pytest -q`, `tests/ui_test.py` en viewportcheck 560/720/1280 px zonder horizontale schuifbalk.
 
+### Uitslag & niet gedaan / twijfel
+- **Tests:** `node --check static/gedeeld.js static/schermen.js` geslaagd; `pytest -q`: **190 passed, 1 skipped** (`tests/test_quarantaine.py`: 4 tests incl. `test_geen_wisfunctie_in_quarantaine`; `tests/test_api.py`: +1 route-test); `tests/ui_test.py`: **route geslaagd; paginafouten: geen**; `/tmp/check_f4.py`: Openen in Verkenner werkt, geen wis/legen/verplaatsknoppen, 560/720/1280 px zonder horizontale schuifbalk.
+- **Niet gedaan / twijfel:**
+  - Alleen mappen met minstens één bestand worden in de quarantainetabel getoond, zodat een map die je in de Verkenner hebt leeggegooid niet als lege regel blijft staan (de hoofdknop "Quarantainemap openen in Verkenner" blijft beschikbaar zodra de quarantainemap bestaat).
+  - "Openen in Verkenner" is alleen in de Verkenner/test op Linux met gemockte `xdg-open` getest; op Windows gebruikt `kern/quarantaine.py` `os.startfile(pad)` (standaard in Python voor Windows).
+
 ## Fase 3 — Bibliotheek: filteren en mappen beheren (`bib-mappen`)
 
 ### Plan
