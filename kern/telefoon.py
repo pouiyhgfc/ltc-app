@@ -179,6 +179,12 @@ class Telefoon:
         if self.grootte(dst) != g or self.grootte(src) != -1:
             raise TelefoonFout(f"Verplaatsen op de telefoon lukte niet: {dst.rsplit('/', 1)[1]} (bestaat het doel al?)")
 
+    def verwijder(self, pad):
+        """17 dec: echt verwijderen op de telefoon (alleen voor bestanden die de laptop kent; zie Bijwerken). Controleert daarna."""
+        self.shell(f"rm -f -- {shlex.quote(pad)}")
+        if self.grootte(pad) != -1:
+            raise TelefoonFout(f"Verwijderen op de telefoon lukte niet: {pad.rsplit('/', 1)[-1]}")
+
     def grootte(self, pad):
         out = self.shell(f"stat -c %s {shlex.quote(pad)} 2>/dev/null").strip()
         return int(out) if out.isdigit() else -1

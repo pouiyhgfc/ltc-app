@@ -18,8 +18,8 @@ def proef(ctx, naam="bijwerken"):
     return tb, tb.status()
 
 
-def uitvoeren(tb):
-    tb.start_uitvoeren(tb.status()["plan_id"])
+def uitvoeren(tb, bevestigd=False):
+    tb.start_uitvoeren(tb.status()["plan_id"], bevestigd=bevestigd)
     eind = time.time() + 30
     while tb.status()["fase"] in ("uitvoeren", "nacontrole"):
         assert time.time() < eind
@@ -33,15 +33,18 @@ def bib_foto(ctx, rel, b=b"x" * 10):
     open(p, "wb").write(b)
 
 
-def test_geen_stand_weigert_met_knop(omgeving):
+def test_geen_stand_mag_wel(omgeving):
+    """17 dec: laptop is de baas; zonder eerdere momentopname mag Naar telefoon gewoon (niets onbekends wordt verwijderd)."""
     ctx, d = omgeving
     bib_foto(ctx, "2026/a.jpg")
     tb, s = proef(ctx)
-    assert s["fase"] == "geweigerd" and s["knop"] == {"actie": "vernieuwen", "tekst": "Naar vernieuwen"}
-    assert "Vernieuw eerst" in s["melding"]
+    assert s["fase"] == "wacht" and "waarschuwing" not in s
+    assert uitvoeren(tb)["fase"] == "klaar"
 
 
-def test_telefoon_veranderd_weigert(omgeving):
+def test_telefoon_veranderd_waarschuwt_en_vraagt_bevestiging(omgeving):
+    """17 dec: geen weigering meer, wel een waarschuwing die je eerst moet bevestigen (ook op de server)."""
+    import pytest
     ctx, d = omgeving
     bib_foto(ctx, "2026/a.jpg"); telbestand(d, TB + "2026/a.jpg", b"x" * 10)
     bewaar_stand(ctx.cfg["werkmap"], "ABC123", telefoon_nu(ctx))
@@ -49,7 +52,11 @@ def test_telefoon_veranderd_weigert(omgeving):
     os.replace(os.path.join(d, "telefoon", "Pictures", "Fotobibliotheek", "2026", "a.jpg"),
                os.path.join(d, "telefoon", "Pictures", "Fotobibliotheek", "2026", "Trip", "a.jpg"))
     tb, s = proef(ctx)
-    assert s["fase"] == "geweigerd" and "1 verplaatst" in s["melding"] and s["knop"]["actie"] == "vernieuwen"
+    assert s["fase"] == "wacht" and s["waarschuwing"]["bevestig"] is True and "1 verplaatst" in s["waarschuwing"]["tekst"]
+    with pytest.raises(ValueError):
+        tb.start_uitvoeren(s["plan_id"])
+    assert uitvoeren(tb, bevestigd=True)["fase"] == "klaar"
+    assert os.path.exists(os.path.join(d, "telefoon", *TB.split("/"), "2026", "a.jpg"))          # laptop is de baas
 
 
 def test_nieuwe_fotos_waarschuwt_maar_mag(omgeving):
@@ -58,7 +65,7 @@ def test_nieuwe_fotos_waarschuwt_maar_mag(omgeving):
     bewaar_stand(ctx.cfg["werkmap"], "ABC123", telefoon_nu(ctx))
     telbestand(d, "DCIM/Camera/IMG_1.jpg"); telbestand(d, "DCIM/Camera/IMG_2.jpg")
     tb, s = proef(ctx)
-    assert s["fase"] == "wacht" and "2 nieuwe foto's" in s["waarschuwing"]["tekst"]
+    assert s["fase"] == "wacht" and "2 nieuwe foto's" in s["waarschuwing"]["tekst"] and s["waarschuwing"]["bevestig"]
     assert s["waarschuwing"]["knop"] == {"actie": "ophalen", "tekst": "Eerst importeren"}
 
 

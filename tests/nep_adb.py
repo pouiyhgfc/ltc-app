@@ -117,6 +117,12 @@ if a[:1] == ["shell"]:
         if not os.path.exists(b_):
             os.replace(a_, b_)
         sys.exit(0)
+    m = re.match(r"rm -f -- (.+)$", cmd)
+    if m:
+        q = lokaal(shlex.split(m.group(1))[0])
+        if os.path.isfile(q):
+            os.remove(q)
+        sys.exit(0)
     if cmd.startswith("df -k"):
         print("Filesystem 1K-blocks Used Available Use% Mounted on")
         print(f"/data 250000000 200000000 {st.get('vrij_kb', 41000000)} 80% /storage/emulated")

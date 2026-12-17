@@ -38,7 +38,10 @@ def doorloop(base, actie, t=120):
         assert time.time() < eind
         time.sleep(0.1)
     assert s["fase"] == "wacht", s.get("melding")
-    assert post(base, "/api/uitvoeren", {"plan_id": s["plan_id"]}).get("ok")
+    bevestig = bool((s.get("waarschuwing") or {}).get("bevestig"))       # 17 dec: waarschuwing eerst bevestigen
+    if bevestig:
+        assert post(base, "/api/uitvoeren", {"plan_id": s["plan_id"]})["_code"] == 400
+    assert post(base, "/api/uitvoeren", {"plan_id": s["plan_id"], "bevestigd": bevestig}).get("ok")
     while True:
         s = get(base, "/api/taak")
         if s["fase"] in ("klaar", "fout", "gestopt"):

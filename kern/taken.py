@@ -82,7 +82,7 @@ class Taakbeheer:
             threading.Thread(target=self._proef, args=(actie,), daemon=True).start()
             return self.taak["id"]
 
-    def start_uitvoeren(self, plan_id):
+    def start_uitvoeren(self, plan_id, bevestigd=False):
         with self._lock:
             if self.taak.get("fase") in BEZIG:
                 raise Bezig(f"Er loopt al een actie: {self.taak.get('titel')}")
@@ -90,6 +90,8 @@ class Taakbeheer:
             if not plan or self.taak.get("plan_id") != plan_id:
                 raise Verouderd("Deze proef bestaat niet meer. Draai opnieuw een proef.")
             actie = self.acties[plan["actie"]]
+            if (plan.get("waarschuwing") or {}).get("bevestig") and not bevestigd:   # 17 dec: eerst 'Toch doorgaan'
+                raise ValueError("Lees eerst de waarschuwing en kies 'Toch doorgaan'.")
             geldig = self.ctx.cfg.get("proef_geldig_min", 60)    # 15 dec: 15 -> 60; de vingerafdruk is de echte bewaker
             if time.time() - plan["tijd"] > geldig * 60:
                 raise Verouderd(f"De proef is ouder dan {geldig} minuten. Draai opnieuw een proef.")

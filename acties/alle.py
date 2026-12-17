@@ -115,8 +115,21 @@ class Ophalen(Actie):
             raise Gebruikersfout(f"Niet genoeg ruimte op de laptop: nodig {mb / 1000:.1f} GB (+2 GB marge), vrij {vrij / 1000:.1f} GB.")
         import time as _t
         schrijf_json_atomair(os.path.join(ctx.cfg["werkmap"], "ophalen.json"), {"t": _t.time()})
-        return {"items": items, "samenvatting": {"nieuw": len(items), "MB": _mb(mb)}, "vingerafdruk": _vingerafdruk(items),
+        plan = {"items": items, "samenvatting": {"nieuw": len(items), "MB": _mb(mb)}, "vingerafdruk": _vingerafdruk(items),
                 "melding": "Geen nieuwe foto's op je telefoon." if not items else f"{len(items)} nieuwe bestanden gevonden."}
+        if items and ctx.telefoon is not None:                     # 17 dec: ritme ophalen -> sorteren -> naar telefoon
+            try:
+                open_ = [i for i in Bijwerken()._verschil(ctx) if i["uitkomst"] != "alleen op telefoon"]
+            except Exception:                                      # telefoonkopie niet te lezen: geen waarschuwing, ophalen mag
+                open_ = []
+            if open_:
+                from kern import synclog
+                l = synclog.laatste(ctx.cfg["werkmap"])["naar_telefoon"]
+                wanneer = f" (laatst naar telefoon: {l['wanneer'][:10]})" if l else ""
+                plan["waarschuwing"] = {"bevestig": True, "knop": {"actie": "bijwerken", "tekst": "Eerst naar telefoon"},
+                                        "tekst": f"Op je laptop staan {len(open_)} wijzigingen die nog niet op je telefoon staan{wanneer}. "
+                                                 "Toch eerst nieuwe foto's ophalen?"}
+        return plan
 
     def uitvoeren(self, ctx, plan, vg, stop):
         gedaan = []
@@ -129,6 +142,8 @@ class Ophalen(Actie):
             with open(os.path.join(ctx.cfg["werkmap"], self.GEZIEN), "a", encoding="utf-8") as f:
                 f.write(f"{it['naam']}|{it['grootte']}\n")
             vg(i + 1, len(plan["items"]), it["naam"])
+        from kern import synclog
+        synclog.noteer(ctx.cfg["werkmap"], "ophalen", aantal=len(gedaan), MB=round(sum(g["grootte"] for g in gedaan) / 1e6))
         return {"gedaan": gedaan, "melding": f"{len(gedaan)} nieuwe bestanden opgehaald. Volgende stap: Sorteren."}
 
     def nacontrole(self, ctx, plan, res):
@@ -354,8 +369,9 @@ class Locaties(Actie):
 
 class Bijwerken(Actie):
     naam, titel = "bijwerken", "Naar telefoon"
-    uitleg = ("Maakt de kopie op je telefoon gelijk aan de bibliotheek: nieuwe foto's erop, verplaatste foto's ook op de telefoon "
-              "verplaatsen. Wat niet meer in de bibliotheek staat, of op de telefoon wordt vervangen, gaat op de telefoon naar _Opruimen; er wordt niets gewist.")
+    uitleg = ("Maakt de kopie op je telefoon gelijk aan de bibliotheek (de laptop is de baas): nieuwe foto's erop, verplaatste "
+              "foto's ook op de telefoon verplaatsen, en wat jij op de laptop weggooide gaat ook op de telefoon weg. Iets wat alleen "
+              "op je telefoon staat, blijft staan. Alleen de verschillen gaan over.")
     nodig_telefoon = True
     OPRUIM = "_Opruimen/Fotobibliotheek (niet meer op laptop)"
     VERVANGEN = "_Opruimen/Vervangen door laptop"
@@ -379,6 +395,7 @@ class Bijwerken(Actie):
         lib = {}
         for p in media.alle_media(bib):
             lib[os.path.relpath(p, bib).replace("\\", "/")] = (p, os.path.getsize(p))
+        bekend, _ = Ophalen()._bekend(ctx)        # 17 dec: alleen wat de laptop kent mag op de telefoon weg
         oud = {}                                  # op telefoon, niet (meer) in bibliotheek: (naam, grootte) -> [rel]
         for rel, g in optel.items():
             if rel not in lib:
@@ -396,39 +413,43 @@ class Bijwerken(Actie):
                 continue                          # staat al elders op de telefoon (bv. Galerij-album): niet dubbel zetten
             else:
                 zetten.append({"bestand": p, "naam": os.path.basename(p), "rel": rel, "grootte": g, "doel": f"{troot}/{rel}",
-                               "uitkomst": "nieuw" if rel not in optel else "gewijzigd", "reden": rel})
-        opruimen = [{"bestand": f"{troot}/{rel}", "doel": f"{ctx.cfg['telefoon_root']}/{self.OPRUIM}/{rel}", "naam": rel.rsplit("/", 1)[-1],
-                     "grootte": g, "uitkomst": "naar _Opruimen op telefoon", "reden": rel}
-                    for (naam, g), rels in oud.items() for rel in rels]
+                               "uitkomst": "nieuw" if rel not in optel else "gewijzigd", "reden": rel,
+                               **({"oud_bekend": (os.path.basename(p).lower(), optel[rel]) in bekend} if rel in optel else {})})
+        opruimen = []
+        for (naam, g), rels in oud.items():
+            for rel in rels:
+                weg = (naam.lower(), g) in bekend
+                opruimen.append({"bestand": f"{troot}/{rel}", "doel": None, "naam": naam, "grootte": g, "reden": rel,
+                                 "uitkomst": "verwijderen op telefoon" if weg else "alleen op telefoon"})
         return verplaatsen + opruimen + zetten
 
     def vingerafdruk(self, ctx):
         return _vingerafdruk(self._verschil(ctx))
 
-    def _vangnet(self, ctx):
-        """Niet exporteren zolang er op de telefoon iets veranderd is dat de laptop nog niet weerspiegelt (ontwerp §6.3).
-        Geeft (serial, telefoonstand) terug: daaruit wordt na de export de nieuwe momentopname gemaakt."""
+    def _waarschuwingen(self, ctx):
+        """17 dec: de laptop is de baas. Telefoonwijzigingen en niet-opgehaalde foto's blokkeren niet meer, maar je moet
+        ze eerst zien en bevestigen. Geeft (serial, telefoonstand, [teksten], knop)."""
         from kern import telefoonstand as ts
         from acties.vernieuwen import Vernieuwen
-        naar_vernieuwen = {"actie": "vernieuwen", "tekst": "Naar vernieuwen"}
         serial = ctx.telefoon.toestel().get("serial")
-        if ts.lees_stand(ctx.cfg["werkmap"], serial) is None:
-            raise Gebruikersfout("Vernieuw eerst één keer, dan weet de app wat er op je telefoon staat.", knop=naar_vernieuwen)
-        items, _, _ = Vernieuwen()._items(ctx)
-        open_ = [i for i in items if i["uitkomst"] in Vernieuwen.OPENSTAAND]
-        if open_ and all(i["uitkomst"] == "nakijken" for i in open_):
-            raise Gebruikersfout(f"Op je telefoon staan {len(open_)} foto's die de app niet zeker kan plaatsen. Leg ze eerst in de "
-                                 "Bibliotheek in dezelfde map als op je telefoon; daarna kun je exporteren.")
-        if open_:
+        teksten, knop = [], None
+        if ts.lees_stand(ctx.cfg["werkmap"], serial) is not None:
+            items, _, _ = Vernieuwen()._items(ctx)
+            open_ = [i for i in items if i["uitkomst"] in Vernieuwen.OPENSTAAND]
             tel = lambda u: sum(1 for i in open_ if i["uitkomst"] == u)
             delen = [f"{n} {w}" for n, w in ((tel("verplaatsen"), "verplaatst"), (tel("ophalen"), "nieuw"),
                                              (tel("naar quarantaine"), "weggegooid"), (tel("nakijken"), "om na te kijken")) if n]
-            raise Gebruikersfout(f"Op je telefoon is iets veranderd ({', '.join(delen)}). Eerst vernieuwen, anders gaat dat verloren.",
-                                 knop=naar_vernieuwen)
-        return serial, ts.telefoon_nu(ctx)
+            if delen:
+                teksten.append(f"Op je telefoon is in de Fotobibliotheek iets veranderd ({', '.join(delen)}). "
+                               "De laptop is de baas: dat wordt teruggezet zoals op de laptop.")
+        n = len(Ophalen()._nieuw(ctx))
+        if n:
+            teksten.append(f"Er staan nog {n} nieuwe foto's op je telefoon die niet zijn opgehaald. Eerst importeren?")
+            knop = {"actie": "ophalen", "tekst": "Eerst importeren"}
+        return serial, ts.telefoon_nu(ctx), teksten, knop
 
     def proef(self, ctx, vg):
-        serial, stand_voor = self._vangnet(ctx)
+        serial, stand_voor, teksten, knop = self._waarschuwingen(ctx)
         items = self._verschil(ctx)
         mb = sum(i["grootte"] for i in items if i["uitkomst"] in ("nieuw", "gewijzigd")) / 1e6
         vrij = ctx.telefoon.vrij_gb()
@@ -437,11 +458,10 @@ class Bijwerken(Actie):
         tel = lambda u: sum(1 for i in items if i["uitkomst"] == u)
         plan = {"items": items, "vingerafdruk": _vingerafdruk(items), "serial": serial, "stand_voor": stand_voor,
                 "samenvatting": {"erop zetten": tel("nieuw") + tel("gewijzigd"), "verplaatsen": tel("verplaatsen op telefoon"),
-                                 "naar _Opruimen": tel("naar _Opruimen op telefoon"), "MB": _mb(mb)}}
-        n = len(Ophalen()._nieuw(ctx))
-        if n:
-            plan["waarschuwing"] = {"tekst": f"Er staan nog {n} nieuwe foto's op je telefoon. Eerst importeren?",
-                                    "knop": {"actie": "ophalen", "tekst": "Eerst importeren"}}
+                                 "verwijderen": tel("verwijderen op telefoon"), "alleen op telefoon": tel("alleen op telefoon"),
+                                 "MB": _mb(mb)}}
+        if teksten:
+            plan["waarschuwing"] = {"tekst": " ".join(teksten), "bevestig": True, **({"knop": knop} if knop else {})}
         return plan
 
     def uitvoeren(self, ctx, plan, vg, stop):
@@ -460,8 +480,19 @@ class Bijwerken(Actie):
             for i, it in enumerate(plan["items"]):
                 if stop.is_set():
                     break
-                if it["uitkomst"] in ("nieuw", "gewijzigd"):
-                    if it["uitkomst"] == "gewijzigd":          # nooit overschrijven: telefoonversie eerst apart zetten
+                if it["uitkomst"] == "alleen op telefoon":     # onbekend op de laptop: niet aankomen
+                    continue
+                if it["uitkomst"] == "verwijderen op telefoon":
+                    ctx.telefoon.verwijder(it["bestand"])
+                    stand.pop(rel(it["bestand"]), None)
+                elif it["uitkomst"] == "gewijzigd" and it.get("oud_bekend"):
+                    nieuw = it["doel"] + ".ltcnieuw"           # eerst de nieuwe versie volledig erop, dan pas de oude weg
+                    ctx.telefoon.zetten(it["bestand"], nieuw)
+                    ctx.telefoon.verwijder(it["doel"])
+                    ctx.telefoon.verplaats(nieuw, it["doel"])
+                    stand[rel(it["doel"])] = {"g": it["grootte"], "t": int(_t.time())}
+                elif it["uitkomst"] in ("nieuw", "gewijzigd"):
+                    if it["uitkomst"] == "gewijzigd":          # op de telefoon bewerkt (laptop kent die versie niet): apart zetten
                         ctx.telefoon.verplaats(it["doel"], f"{ctx.cfg['telefoon_root']}/{self.VERVANGEN}/{bewaar_map}/{rel(it['doel'])}")
                     ctx.telefoon.zetten(it["bestand"], it["doel"])
                     stand[rel(it["doel"])] = {"g": it["grootte"], "t": int(_t.time())}
@@ -475,6 +506,10 @@ class Bijwerken(Actie):
         finally:
             if plan.get("serial"):
                 ts.bewaar_stand(ctx.cfg["werkmap"], plan["serial"], stand)
+            from kern import synclog
+            t = lambda *u: sum(1 for g in gedaan if g["uitkomst"] in u)
+            synclog.noteer(ctx.cfg["werkmap"], "naar_telefoon", erop=t("nieuw", "gewijzigd"), verplaatst=t("verplaatsen op telefoon"),
+                           verwijderd=t("verwijderen op telefoon"), gestopt=len(gedaan) < sum(1 for i in plan["items"] if i["uitkomst"] != "alleen op telefoon"))
         return {"gedaan": gedaan, "melding": f"Telefoon bijgewerkt: {len(gedaan)} wijzigingen."}
 
     def nacontrole(self, ctx, plan, res):
@@ -483,6 +518,10 @@ class Bijwerken(Actie):
     def _controleer(self, ctx, res):
         fout = []
         for g in res["gedaan"][:300]:
+            if g["uitkomst"] == "verwijderen op telefoon":
+                if ctx.telefoon.grootte(g["bestand"]) != -1:
+                    fout.append(f"{g['naam']} staat nog op de telefoon")
+                continue
             if ctx.telefoon.grootte(g["doel"]) != g["grootte"]:
                 fout.append(f"{g['naam']} staat niet goed op de telefoon")
             elif g["uitkomst"] not in ("nieuw", "gewijzigd") and ctx.telefoon.grootte(g["bestand"]) != -1:

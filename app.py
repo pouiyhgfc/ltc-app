@@ -175,6 +175,9 @@ def maak_handler(app):
                     return self._json(tripsmod.overzicht(ctx.trips_pad, ctx.cfg["bibliotheek"]))
                 if p == "/api/mappen":
                     return self._json(_mappen(ctx))
+                if p == "/api/synclog":                     # 17 dec: laatst opgehaald / laatst naar telefoon
+                    from kern import synclog
+                    return self._json(synclog.laatste(ctx.cfg["werkmap"]))
                 if p == "/api/logboek":
                     return self._json(app.taken.logboek())
                 if p == "/api/quarantaine":
@@ -198,7 +201,7 @@ def maak_handler(app):
                 if p.startswith("/api/proef/"):
                     return self._json({"id": app.taken.start_proef(p.rsplit("/", 1)[1])})
                 if p == "/api/uitvoeren":
-                    app.taken.start_uitvoeren(body.get("plan_id"))
+                    app.taken.start_uitvoeren(body.get("plan_id"), bool(body.get("bevestigd")))
                     return self._json({"ok": True})
                 if p == "/api/herstart":
                     _eis_rustig(app)

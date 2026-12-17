@@ -29,7 +29,7 @@ def test_1_exiftool_via_argumentbestand(tmp_path):
     assert media.gps(media.meta_van(media.exif("exiftool", [p]), p))[0] == pytest.approx(7.07)
 
 
-# 2. Bijwerken: verplaatste bibliotheekfoto wordt op de telefoon verplaatst (geen dubbel); weg uit bibliotheek -> _Opruimen
+# 2. Bijwerken: verplaatste bibliotheekfoto wordt op de telefoon verplaatst (geen dubbel); weg uit bibliotheek -> verwijderd (17 dec)
 def test_2_bijwerken_volgt_verplaatsingen(neptel, tmp_path):
     adb, d = neptel
     from acties.alle import Bijwerken
@@ -37,6 +37,8 @@ def test_2_bijwerken_volgt_verplaatsingen(neptel, tmp_path):
     nieuw = bib / "2026" / "trip" / "a.jpg"; nieuw.parent.mkdir(parents=True); nieuw.write_bytes(b"A" * 300)
     telbestand(d, "Pictures/Fotobibliotheek/2026/trip/2026-09-27/a.jpg", b"A" * 300)       # oude plek (dagmap)
     telbestand(d, "Pictures/Fotobibliotheek/2025/weg.jpg", b"W" * 10)                     # niet meer in bibliotheek
+    telbestand(d, "Pictures/Fotobibliotheek/2025/eigen.jpg", b"E" * 10)                   # 17 dec: alleen op telefoon
+    q = tmp_path / "q" / "Weggegooid" / "2025"; q.mkdir(parents=True); (q / "weg.jpg").write_bytes(b"W" * 10)   # laptop kent weg.jpg
     cfg = {"adb": adb, "telefoon_root": "/storage/emulated/0", "telefoon_bibliotheek": "Pictures/Fotobibliotheek",
            "bibliotheek": str(bib), "werkmap": str(tmp_path), "telefoon_mappen": ["DCIM/Camera"],
            "import": str(tmp_path / "imp"), "twijfel": str(tmp_path / "tw"), "quarantaine": str(tmp_path / "q")}
@@ -49,14 +51,15 @@ def test_2_bijwerken_volgt_verplaatsingen(neptel, tmp_path):
     a = Bijwerken()
     plan = a.proef(ctx, lambda *x: None)
     uit = {i["naam"]: i["uitkomst"] for i in plan["items"]}
-    assert uit == {"a.jpg": "verplaatsen op telefoon", "weg.jpg": "naar _Opruimen op telefoon"}, uit
+    assert uit == {"a.jpg": "verplaatsen op telefoon", "weg.jpg": "verwijderen op telefoon", "eigen.jpg": "alleen op telefoon"}, uit
     res = a.uitvoeren(ctx, plan, lambda *x: None, threading.Event())
     assert a.nacontrole(ctx, plan, res) == []
     tel = os.path.join(d, "telefoon")
     assert os.path.exists(os.path.join(tel, "Pictures/Fotobibliotheek/2026/trip/a.jpg"))
     assert not os.path.exists(os.path.join(tel, "Pictures/Fotobibliotheek/2026/trip/2026-09-27/a.jpg"))
-    assert os.path.exists(os.path.join(tel, "_Opruimen/Fotobibliotheek (niet meer op laptop)/2025/weg.jpg"))
-    assert a.proef(ctx, lambda *x: None)["items"] == []
+    assert not os.path.exists(os.path.join(tel, "Pictures/Fotobibliotheek/2025/weg.jpg"))          # 17 dec: echt weg
+    assert os.path.exists(os.path.join(tel, "Pictures/Fotobibliotheek/2025/eigen.jpg"))           # onbekend: blijft
+    assert [i["uitkomst"] for i in a.proef(ctx, lambda *x: None)["items"]] == ["alleen op telefoon"]
 
 
 # 3. Screenshot met datum in de naam hoort in Screenshots & app-afbeeldingen, niet in de trip

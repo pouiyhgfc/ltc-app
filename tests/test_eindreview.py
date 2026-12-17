@@ -79,8 +79,8 @@ def test_i1_twijfel_blijft_openstaan_en_export_draait_niets_terug(omgeving):
         telweg(d, r)
     tel(d, "z/a.jpg", b"aaaaa"); tel(d, "w/a.jpg", b"aaaaa")
     doe(Vernieuwen(), ctx)
-    with pytest.raises(Gebruikersfout, match="Bibliotheek"):
-        Bijwerken().proef(ctx, lambda *x: None)                 # niet stil terugdraaien: eerst zelf goed leggen
+    w = Bijwerken().proef(ctx, lambda *x: None)["waarschuwing"]  # 17 dec: niet stil terugdraaien: eerst zien en bevestigen
+    assert w["bevestig"] and "om na te kijken" in w["tekst"]
     for oud, nieuw in (("x/a.jpg", "z"), ("y/a.jpg", "w")):     # Idries legt het zelf goed in de Bibliotheek
         p = os.path.join(ctx.cfg["bibliotheek"], *oud.split("/"))
         os.makedirs(os.path.join(ctx.cfg["bibliotheek"], nieuw)); os.replace(p, os.path.join(ctx.cfg["bibliotheek"], nieuw, "a.jpg"))
