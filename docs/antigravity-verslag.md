@@ -1,5 +1,13 @@
 # Antigravity-verslag (fasen 1 t/m 5)
 
+## Fase 2 — Tests sterker maken (`tests`)
+
+### Plan
+- `tests/test_vangnet.py`: fix `test_na_export_nieuwe_stand` door paden, grootte (`"g"`), `is_leeg(vergelijk(stand, nu))` en tijdverschil (`<= 2 s`) te controleren; voeg `test_na_export_secondegrens_geen_vals_alarm` toe die een +1 s klokverschil tijdens `Bijwerken.uitvoeren` nabootst.
+- Productiecode (`acties/alle.py`, `Bijwerken.uitvoeren`) niet aanpassen (valt onder "Niet voor Antigravity"); exacte 2-regelige fix voor Claude documenteren in dit verslag.
+- `tests/test_kern_extra.py`: gerichte unit-tests toevoegen voor `bestanden.binnen_bibliotheek`, `bestanden.vrije_naam`, `trips.trip_voor` + `trips.trip_van_map`, `media.vervang`, en `datumcheck.werk_lijst_bij`.
+- Verificatie na elke code-commit: `pytest -q` en `tests/ui_test.py`.
+
 ## Fase 1 — Opruimen zonder gedrag te veranderen (`opruimen`)
 
 ### Plan
