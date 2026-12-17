@@ -179,3 +179,18 @@ def test_bib_hernoem_en_samenvoegen_routes(server, monkeypatch):
         for m in (m_a, m_b, os.path.join(bib, "2026", "_TestMapA2")):
             shutil.rmtree(m, ignore_errors=True)
 
+
+def test_quarantaine_routes(server, monkeypatch):
+    import subprocess
+    base, a = server
+    d = get(base, "/api/quarantaine")
+    assert {"map", "bestaat", "totaal_bestanden", "totaal_bytes", "mappen"} <= set(d)
+    assert post(base, "/api/quarantaine/open", {"rel": "../buiten"})["_code"] == 400
+
+    geopend = []
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **kw: geopend.append(args))
+    monkeypatch.setattr(os, "startfile", lambda pad: geopend.append([pad]), raising=False)
+    r = post(base, "/api/quarantaine/open", {"rel": ""})
+    assert r.get("ok") is True and len(geopend) == 1
+
+

@@ -9,7 +9,7 @@ sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
-from kern import sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart
+from kern import sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
@@ -176,6 +176,8 @@ def maak_handler(app):
                     return self._json(_mappen(ctx))
                 if p == "/api/logboek":
                     return self._json(app.taken.logboek())
+                if p == "/api/quarantaine":
+                    return self._json(quarantaine.overzicht(ctx.cfg))
                 if p == "/api/thumb":
                     pad = q.get("pad", [""])[0]
                     if not pad or not ctx.binnen(pad) or not os.path.isfile(pad):
@@ -231,6 +233,8 @@ def maak_handler(app):
                     return self._json(bibliotheek.hernoem_map(ctx.cfg, body.get("map"), body.get("nieuw"), ctx.log, ctx.trips()))
                 if p == "/api/bib/samenvoegen":
                     return self._json(bibliotheek.voeg_samen(ctx.cfg, body.get("bron"), body.get("doel"), ctx.log, ctx.trips()))
+                if p == "/api/quarantaine/open":
+                    return self._json(quarantaine.open_in_verkenner(ctx.cfg, body.get("rel", "")))
                 return self._json({"fout": "onbekend adres"}, 404)
             except Bezig as e:
                 return self._json({"fout": str(e)}, 409)
