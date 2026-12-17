@@ -6,50 +6,73 @@ const main = document.getElementById("scherm");
 const telefoonWerkt = () => lamp("telefoon").kleur === "groen";
 const STAPLIJST = {
   importeren: [
-    { id: "ophalen", naam: "Nieuwe foto's", telefoon: true, regel: () => "Van je telefoon naar de import" },
-    { id: "vernieuwen", naam: "Vernieuwen", telefoon: true, regel: () => "Wat je op je telefoon veranderde ook op de laptop" },
-    { id: "sorteren", naam: "Sorteren", regel: () => lamp("import").aantal ? `${lamp("import").aantal} bestanden wachten` : "Import is leeg", werk: () => !!lamp("import").aantal },
-    { id: "nakijken", naam: "Nakijken", regel: () => { const t = lamp("twijfel").aantal || 0, d = lamp("datums").aantal; return d == null ? `${t} twijfel · datums nog niet gecontroleerd` : `${t} twijfel · ${d} datumvragen`; }, werk: () => !!(lamp("twijfel").aantal || lamp("datums").aantal) },
+    { id: "ophalen",  naam: "Ophalen",  telefoon: true, regel: () => "Van telefoon naar import" },
+    { id: "sorteren", naam: "Sorteren", regel: () => lamp("import").aantal ? `${lamp("import").aantal} wachten` : "Import is leeg", werk: () => !!lamp("import").aantal },
+    { id: "nakijken", naam: "Nakijken", regel: () => { const t = lamp("twijfel").aantal || 0, d = lamp("datums").aantal; return d == null ? `${t} twijfel` : `${t} twijfel · ${d} datums`; }, werk: () => !!(lamp("twijfel").aantal || lamp("datums").aantal) },
+    { id: "klaar",    naam: "Klaar",    regel: () => (!lamp("import").aantal && !lamp("twijfel").aantal) ? "Alles in bibliotheek" : "Nog niet klaar" },
   ],
   exporteren: [
-    { id: "bijwerken", naam: "Naar telefoon", telefoon: true, regel: () => "De bibliotheek op je telefoon gelijk maken" },
-    { id: "backup", naam: "Back-up", regel: () => `Externe schijf · laatste: ${lamp("backup").tekst || "nooit"}`, werk: () => ["rood", "oranje"].includes(lamp("backup").kleur) },
+    { id: "bijwerken", naam: "Naar telefoon", telefoon: true, regel: () => "Telefoon gelijk maken" },
+    { id: "backup",    naam: "Back-up", regel: () => `Laatste: ${lamp("backup").tekst || "nooit"}`, werk: () => ["rood", "oranje"].includes(lamp("backup").kleur) },
   ],
 };
-const SCHERM_VAN = { ophalen: "importeren", vernieuwen: "importeren", sorteren: "importeren", nakijken: "importeren", twijfel: "importeren", datums: "importeren", bijwerken: "exporteren", backup: "exporteren" };
+const SCHERM_VAN = { ophalen: "importeren", vernieuwen: "importeren", sorteren: "importeren", nakijken: "importeren", klaar: "importeren", twijfel: "importeren", datums: "importeren", bijwerken: "exporteren", backup: "exporteren" };
 const TITELS = { importeren: ["Nieuwe foto's", "Ophalen, sorteren, nakijken en klaar."], exporteren: ["Naar telefoon", "Van je bibliotheek naar je telefoon en je back-up."] };
 
 let huidig = null, openStapId = null, stopStappen = null, herteken = () => {};
 
 function StappenScherm(naam, kies) {
-  const lijst = el("ol", { class: "stappenlijst" });
+  const lijst = el("ol", { class: "stappenbalk", style: `--n:${STAPLIJST[naam].length}` });
   const werk = el("section", { id: "werk" });
   const [titel, uitleg] = TITELS[naam];
-  vul(main, Kop(titel, uitleg), lijst, werk);
+  const knopVernieuwen = naam === "importeren" ? el("button", { class: "knop stil",
+    title: "Wat je op je telefoon veranderde ook op de laptop",
+    onclick: () => window.openStap("vernieuwen") }, "Vernieuwen") : null;
+  const kop = Kop(titel, uitleg, lijst);
+  if (knopVernieuwen) kop.prepend(el("div", { class: "kop-rij" }, kop.firstChild, knopVernieuwen));
+  vul(main, kop, werk);
   let vorige = "";
   const teken = () => {
-    const regels = STAPLIJST[naam].map((st) => [st.id, st.regel(), st.werk ? st.werk() : false, st.telefoon && !telefoonWerkt()]);
-    const sleutel = JSON.stringify([regels, openStapId]);
+    const telOk = telefoonWerkt();
+    const regels = STAPLIJST[naam].map((st) => [st.id, st.regel(), st.werk ? st.werk() : false, st.telefoon && !telOk]);
+    const sleutel = JSON.stringify([regels, openStapId, telOk]);
     if (sleutel === vorige) return;            // alleen tekenen als er iets veranderde: anders kan een klik wegvallen
     vorige = sleutel;
+    if (knopVernieuwen) {
+      knopVernieuwen.disabled = !telOk;
+      knopVernieuwen.setAttribute("aria-pressed", openStapId === "vernieuwen" ? "true" : "false");
+    }
     lijst.replaceChildren(...STAPLIJST[naam].map((st, i) => {
-      const wacht = st.telefoon && !telefoonWerkt();
-      const cls = ["stap", st.werk && st.werk() ? "werk" : "", wacht ? "wacht" : "", st.id === openStapId ? "open" : ""].join(" ");
+      const wacht = st.telefoon && !telOk;
+      const tekst = wacht ? "wacht op telefoon" : st.regel();
+      const cls = ["stap", st.werk && st.werk() ? "werk" : "", wacht ? "wacht" : "", st.id === openStapId ? "open" : ""].filter(Boolean).join(" ");
       return el("li", { class: cls, "data-stap": st.id },
-        el("span", { class: "halte", "aria-hidden": "true" }, i + 1),
-        el("div", {}, el("button", { class: "stapnaam", disabled: wacht, onclick: () => window.openStap(st.id) }, st.naam), el("span", { class: "regel" }, st.regel())),
-        wacht ? el("span", { class: "wachtlabel" }, "wacht op telefoon") : null);
+        el("button", { class: "stapnaam", disabled: wacht, onclick: () => window.openStap(st.id) },
+          el("span", { class: "halte", "aria-hidden": "true" }, i + 1),
+          el("span", { class: "st-body" },
+            el("span", { class: "st-naam" }, st.naam),
+            el("span", { class: "regel", title: tekst }, tekst))));
     }));
   };
   if (stopStappen) stopStappen();
   stopStappen = opStatus(() => (huidig === naam ? teken() : (stopStappen && stopStappen())));
   herteken = teken;
-  if (kies) openWerk(kies, werk);
+  if (kies) openWerk(kies, werk); else vul(werk, el("p", { class: "leeg" }, "Kies hierboven een stap."));
   teken();
 }
 
 function openWerk(id, werk) {
   openStapId = id;
+  if (id === "klaar") {
+    const allesKlaar = !lamp("import").aantal && !lamp("twijfel").aantal;
+    werk.dataset.token = "";
+    return vul(werk,
+      Kop("Klaar", allesKlaar ? "Alle nieuwe foto's zijn verwerkt en nagekeken." : "Er wachten nog foto's bij Ophalen, Sorteren of Nakijken."),
+      el("p", { class: "leeg" }, allesKlaar ? "Je kunt je bibliotheek bekijken of bijwerken naar je telefoon." : "Werk eerst de openstaande stappen hierboven af."),
+      el("div", { class: "knoppen" },
+        el("button", { class: "knop hoofd", onclick: () => gaNaar("bibliotheek") }, "Naar bibliotheek"),
+        el("button", { class: "knop", onclick: () => gaNaar("exporteren", "bijwerken") }, "Naar telefoon")));
+  }
   if (id !== "nakijken" && id !== "twijfel" && id !== "datums") return openPaneel(werk, id);
   const doel = el("div");
   const knoppen = [["twijfel", "Twijfelgevallen"], ["datums", "Datums controleren"], ["datumsLijst", "Voorstellen en zelf kiezen"]].map(([n, t]) =>
@@ -70,32 +93,52 @@ window.openStap = (id) => {
 
 // ---------- Start ----------
 async function StartScherm() {
-  const kaart = el("div", { class: "telkaart geen" });
-  const rest = el("div");
-  vul(main, Kop("Start", "Eerst je telefoon; daarna zie je wat er te doen is."), kaart, rest);
+  const actief = claim(main);
+  const kaart = el("div", { class: "telkaart geen" },
+    el("span", { class: "ico", "aria-hidden": "true" }, "○"),
+    el("div", {}, el("b", {}, "Telefoon controleren…"), el("span", {}, "Even wachten.")));
+  const status = Statusregel("een-regel");
+  const kaartenVak = el("div", { class: "kaarten" });
+  const plekKaart = (label, waarde, knopTekst) =>
+    el("div", { class: "kaart plek" }, el("span", {}, label), el("strong", {}, waarde),
+      el("button", { class: "knop", disabled: true }, knopTekst));
+  const vulPlekken = () => vul(kaartenVak,
+    plekKaart("Op je telefoon", "—", "Importeren"),
+    plekKaart("Naar je telefoon", "—", "Exporteren"),
+    plekKaart("Op je telefoon veranderd", "—", "Vernieuwen"));
+  vulPlekken();
+  vul(main, Kop("Start", "Eerst je telefoon; daarna zie je wat er te doen is."), kaart, status, kaartenVak);
+
+  let vorige = "";
   const ververs = async () => {
-    if (huidig !== "start") return;
+    if (!actief() || huidig !== "start") return;
     let o;
     try { o = await API.get("/api/overzicht"); } catch (e) { return setTimeout(ververs, 3000); }
-    if (huidig !== "start") return;
+    if (!actief() || huidig !== "start") return;
     const t = o.telefoon, staat = t.staat;
-    const tekst = {
-      geen: ["○", "Sluit je telefoon aan", "Gebruik de USB-kabel. De app ziet het vanzelf."],
-      toestaan: ["!", "Telefoon gevonden", "Tik op je telefoon op Toestaan (USB-foutopsporing)."],
-      verbonden: ["✓", `${t.model || "Telefoon"} werkt`, "Verbonden en toegestaan."],
-    }[staat] || ["✕", "Telefoon reageert niet", t.melding || "Steek de kabel opnieuw in."];
-    kaart.className = "telkaart " + ({ geen: "geen", toestaan: "toestaan", verbonden: "verbonden" }[staat] || "fout");
-    vul(kaart, el("span", { class: "ico", "aria-hidden": "true" }, tekst[0]), el("div", {}, el("b", {}, tekst[1]), el("span", {}, tekst[2])));
-    if (staat !== "verbonden") {
-      vul(rest, el("p", { class: "leeg-start" }, "De opties verschijnen zodra je telefoon werkt."));
-    } else {
-      const getal = (v) => (v == null ? "tellen…" : v);
-      const kaarten = [
-        el("div", { class: "kaart", "data-kaart": "nieuw" }, el("span", {}, "Op je telefoon"), el("strong", {}, getal(o.nieuw)), el("button", { class: "knop", onclick: () => gaNaar("importeren", "ophalen") }, "Importeren")),
-        el("div", { class: "kaart", "data-kaart": "naar_telefoon" }, el("span", {}, "Naar je telefoon"), el("strong", {}, getal(o.naar_telefoon)), el("button", { class: "knop", onclick: () => gaNaar("exporteren", "bijwerken") }, "Exporteren")),
-      ];
-      if (o.telefoon_veranderd) kaarten.push(el("div", { class: "kaart let", "data-kaart": "veranderd" }, el("span", {}, "Op je telefoon veranderd"), el("strong", {}, o.telefoon_veranderd), el("button", { class: "knop", onclick: () => gaNaar("importeren", "vernieuwen") }, "Vernieuwen")));
-      vul(rest, el("div", { class: "kaarten" }, kaarten));
+    const sleutel = JSON.stringify([staat, t.model, t.melding, o.nieuw, o.naar_telefoon, o.telefoon_veranderd]);
+    if (sleutel !== vorige) {
+      vorige = sleutel;
+      const tekst = {
+        geen: ["○", "Sluit je telefoon aan", "Gebruik de USB-kabel. De app ziet het vanzelf."],
+        toestaan: ["!", "Telefoon gevonden", "Tik op je telefoon op Toestaan (USB-foutopsporing)."],
+        verbonden: ["✓", `${t.model || "Telefoon"} werkt`, "Verbonden en toegestaan."],
+      }[staat] || ["✕", "Telefoon reageert niet", t.melding || "Steek de kabel opnieuw in."];
+      kaart.className = "telkaart " + ({ geen: "geen", toestaan: "toestaan", verbonden: "verbonden" }[staat] || "fout");
+      vul(kaart, el("span", { class: "ico", "aria-hidden": "true" }, tekst[0]), el("div", {}, el("b", {}, tekst[1]), el("span", {}, tekst[2])));
+      if (staat !== "verbonden") {
+        status.zet("info", "De opties worden actief zodra je telefoon werkt.");
+        vulPlekken();
+      } else {
+        status.zet();
+        const getal = (v) => (v == null ? "tellen…" : v);
+        vul(kaartenVak,
+          el("div", { class: "kaart", "data-kaart": "nieuw" }, el("span", {}, "Op je telefoon"), el("strong", {}, getal(o.nieuw)), el("button", { class: "knop", onclick: () => gaNaar("importeren", "ophalen") }, "Importeren")),
+          el("div", { class: "kaart", "data-kaart": "naar_telefoon" }, el("span", {}, "Naar je telefoon"), el("strong", {}, getal(o.naar_telefoon)), el("button", { class: "knop", onclick: () => gaNaar("exporteren", "bijwerken") }, "Exporteren")),
+          o.telefoon_veranderd
+            ? el("div", { class: "kaart let", "data-kaart": "veranderd" }, el("span", {}, "Op je telefoon veranderd"), el("strong", {}, o.telefoon_veranderd), el("button", { class: "knop", onclick: () => gaNaar("importeren", "vernieuwen") }, "Vernieuwen"))
+            : plekKaart("Op je telefoon veranderd", "0", "Geen wijzigingen"));
+      }
     }
     setTimeout(ververs, o.bezig ? 1000 : 3000);
   };

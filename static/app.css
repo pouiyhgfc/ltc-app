@@ -23,33 +23,36 @@ main { padding: 0 2.2rem 3rem; max-width: 1150px; min-width: 0; }
 main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background: var(--vlak); padding: 1.3rem 0 .8rem; margin: 0 0 1rem; border-bottom: 1px solid var(--lijn); max-width: none; }
 
 /* Start */
-.telkaart { display: flex; gap: 1rem; align-items: center; padding: 1.1rem 1.3rem; border-radius: 10px; max-width: 640px; }
+.telkaart { display: flex; gap: 1rem; align-items: center; padding: 1.1rem 1.3rem; border-radius: 10px; max-width: 640px; min-height: 5.2rem; }
 .telkaart .ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 600 1.3rem var(--kop); flex: none; }
 .telkaart b { display: block; font: 600 1.15rem var(--kop); }
 .telkaart.geen { background: #eef1f5; } .telkaart.geen .ico { background: #d9dee7; color: var(--zacht); }
 .telkaart.toestaan { background: #fbf2dc; } .telkaart.toestaan .ico { background: #f2d58f; color: #6b4b00; }
 .telkaart.verbonden { background: #e2f3e9; } .telkaart.verbonden .ico { background: var(--groen); color: #fff; }
 .telkaart.fout { background: #f9e3e1; } .telkaart.fout .ico { background: var(--rood); color: #fff; }
-.kaarten { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; margin-top: 1.2rem; max-width: 760px; }
-.kaart { border: 1px solid var(--lijn); border-radius: 10px; padding: 1rem 1.2rem; }
+.kaarten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: .4rem; max-width: 760px; }
+.kaart { border: 1px solid var(--lijn); border-radius: 10px; padding: 1rem 1.2rem; min-height: 8.8rem; display: flex; flex-direction: column; justify-content: space-between; }
 .kaart span { color: var(--zacht); font-size: .9rem; }
-.kaart strong { display: block; font: 600 2rem var(--kop); margin: .1rem 0 .6rem; }
+.kaart strong { display: block; font: 600 2rem var(--kop); margin: .1rem 0 .6rem; font-variant-numeric: tabular-nums; min-height: 2.2rem; }
 .kaart.let { border-color: #e2b84c; background: #fffaf0; }
-.leeg-start { color: var(--zacht); margin-top: 1.2rem; }
+.kaart.plek { opacity: .55; }
 
-/* Stappen (stationslijn van ontwerp B) */
-.stappenlijst { list-style: none; padding: 0; margin: .4rem 0 1.4rem; position: relative; max-width: 760px; }
-.stappenlijst::before { content: ""; position: absolute; left: 19px; top: 24px; bottom: 24px; width: 6px; background: var(--lijnkleur); border-radius: 3px; }
-.stap { position: relative; display: grid; grid-template-columns: 44px 1fr auto; gap: 1rem; align-items: center; padding: .55rem 0; }
-.stap .halte { width: 44px; height: 44px; border-radius: 50%; background: #fff; border: 6px solid var(--lijnkleur); font: 600 1rem var(--kop); display: grid; place-items: center; z-index: 1; }
-.stap .stapnaam { font: 600 1.15rem var(--kop); background: none; border: 0; padding: 0; color: var(--tekst); cursor: pointer; text-align: left; }
-.stap .regel { display: block; color: var(--zacht); font-size: .9rem; }
-.stap.werk .halte { border-color: #d39a14; } .stap.werk .regel { color: #8a6400; font-weight: 600; }
-.stap.open .halte { background: var(--lijnkleur); color: #fff; }
-.stap.open .stapnaam { text-decoration: underline 3px var(--lijnkleur); text-underline-offset: 5px; }
-.stap.wacht .halte { border-color: #c4cbd5; color: #9aa3ae; } .stap.wacht .stapnaam { color: #8d96a2; cursor: default; }
-.stap .wachtlabel { font-size: .85rem; color: var(--zacht); white-space: nowrap; }
-#werk { border-top: 1px solid var(--lijn); padding-top: 1rem; min-width: 0; }
+/* Stappen (horizontale stappenbalk in kop) */
+.kop-rij { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.kop-rij h2 { margin-bottom: .25rem; min-width: 0; }
+.stappenbalk { list-style: none; padding: 0; margin: .7rem 0 0; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: .5rem; max-width: 1150px; }
+.stappenbalk .stap { border: 2px solid var(--lijn); border-radius: 10px; background: var(--vlak); min-width: 0; }
+.stappenbalk .stapnaam { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: .15rem .55rem; align-items: center; width: 100%; height: 100%; padding: .5rem .65rem; background: none; border: 0; color: var(--tekst); cursor: pointer; text-align: left; }
+.stappenbalk .halte { grid-row: span 2; width: 32px; height: 32px; border-radius: 50%; background: #fff; border: 3px solid var(--lijnkleur); font: 600 .9rem var(--kop); display: grid; place-items: center; }
+.stappenbalk .st-body { display: contents; }
+.stappenbalk .st-naam { font: 600 1rem var(--kop); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stappenbalk .regel { font-size: .82rem; color: var(--zacht); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stappenbalk .stap.werk { border-color: #d39a14; }
+.stappenbalk .stap.werk .halte { border-color: #d39a14; } .stappenbalk .stap.werk .regel { color: #8a6400; font-weight: 600; }
+.stappenbalk .stap.open { border-color: var(--lijnkleur); background: #eef4fb; }
+.stappenbalk .stap.open .halte { background: var(--lijnkleur); color: #fff; }
+.stappenbalk .stap.wacht .halte { border-color: #c4cbd5; color: #9aa3ae; } .stappenbalk .stap.wacht .stapnaam { color: #8d96a2; cursor: default; }
+#werk { padding-top: .2rem; min-width: 0; }
 .melding.let { background: #fff6dc; border-color: #e2b84c; }
 .melding .knop { margin-left: .8rem; }
 
@@ -98,7 +101,13 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
   .zijbalk .merk { font-size: 1.05rem; padding: .15rem .45rem .6rem; }
   .zijbalk .lampjes { padding: .7rem .4rem 0; font-size: .75rem; }
   main { padding: 0 .9rem 2rem; }
+  .stappenbalk { gap: .3rem; }
+  .stappenbalk .stapnaam { grid-template-columns: 18px minmax(0, 1fr); gap: .15rem .25rem; padding: .35rem; }
+  .stappenbalk .halte { grid-row: 1; width: 18px; height: 18px; border-width: 2px; font-size: .7rem; }
+  .stappenbalk .st-naam { font-size: .8rem; }
+  .stappenbalk .regel { grid-column: 1 / -1; font-size: .74rem; }
 }
+@media (max-width: 680px) { .kaarten { grid-template-columns: 1fr; } }
 @media (max-width: 559px) { .app { grid-template-columns: 1fr; } .bib { grid-template-columns: 1fr; grid-template-rows: auto auto; } .boom { max-height: 24vh; } }
 .zijbalk .lamp { display: block; white-space: normal; line-height: 1.35; } .zijbalk .lamp i { display: inline-block; margin-right: .45em; vertical-align: .05em; }
 

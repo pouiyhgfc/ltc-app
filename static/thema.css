@@ -35,17 +35,21 @@ main > .schermkop { background: var(--achter); }
 .kaart { background: var(--vlak); border-color: var(--lijn); }
 .kaart.let { border-color: color-mix(in srgb, var(--oranje) 50%, var(--lijn)); background: var(--vlak); }
 
-/* stappen (stationslijn) */
-.stap .halte { background: var(--achter); color: var(--tekst); }
-.stap.werk .halte { border-color: var(--oranje); } .stap.werk .regel { color: var(--oranje); }
-.stap.open .halte { background: var(--lijnkleur); color: var(--accent-tekst); }
-.stap.wacht .halte { border-color: #3a404a; color: #6b7380; } .stap.wacht .stapnaam { color: #6b7380; }
+/* stappen (horizontale balk) */
+.stappenbalk .stap { background: var(--vlak); border-color: var(--lijn); }
+.stappenbalk .halte { background: var(--achter); color: var(--tekst); }
+.stappenbalk .stap.werk { border-color: var(--oranje); }
+.stappenbalk .stap.werk .halte { border-color: var(--oranje); } .stappenbalk .stap.werk .regel { color: var(--oranje); }
+.stappenbalk .stap.open { border-color: var(--lijnkleur); background: var(--aan); }
+.stappenbalk .stap.open .halte { background: var(--lijnkleur); color: var(--accent-tekst); }
+.stappenbalk .stap.wacht .halte { border-color: #3a404a; color: #6b7380; } .stappenbalk .stap.wacht .stapnaam { color: #6b7380; }
 .melding.let { background: color-mix(in srgb, var(--oranje) 10%, var(--vlak)); border-color: var(--oranje); }
 
 /* knoppen, invoer, tabellen */
 .knop { background: var(--vlak2); border-color: var(--lijn); color: var(--tekst); }
 .knop.stil { background: transparent; }
 .knop.hoofd { background: var(--accent); border-color: var(--accent); color: var(--accent-tekst); }
+.knop[aria-pressed="true"] { border-color: var(--accent); background: var(--aan); font-weight: 600; }
 select, input { background: var(--vlak); border-color: var(--lijn); color: var(--tekst); }
 .voortgang .balk { background: var(--vlak2); }
 th { color: var(--zacht); }

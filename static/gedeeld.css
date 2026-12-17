@@ -42,6 +42,7 @@ button, select, input { font: inherit; }
 .knop.hoofd { background: var(--accent); border-color: var(--accent); color: var(--accent-tekst); font-weight: 600; }
 .knop.stil { background: transparent; }
 .knop.proef { min-width: 12.8em; text-align: center; }
+.knop[aria-pressed="true"] { border-color: var(--accent); background: #eef4fb; font-weight: 600; }
 .knop:disabled { opacity: .45; cursor: not-allowed; }
 .onzichtbaar { visibility: hidden; pointer-events: none; }
 select, input { padding: .5em .6em; border: 1px solid var(--lijn); border-radius: var(--r); background: var(--vlak); color: var(--tekst); }
