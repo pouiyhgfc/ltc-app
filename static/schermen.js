@@ -25,7 +25,7 @@ function StappenScherm(naam, kies) {
   const lijst = el("ol", { class: "stappenlijst" });
   const werk = el("section", { id: "werk" });
   const [titel, uitleg] = TITELS[naam];
-  vul(main, el("header", { class: "schermkop" }, el("h2", {}, titel), el("p", {}, uitleg)), lijst, werk);
+  vul(main, Kop(titel, uitleg), lijst, werk);
   let vorige = "";
   const teken = () => {
     const regels = STAPLIJST[naam].map((st) => [st.id, st.regel(), st.werk ? st.werk() : false, st.telefoon && !telefoonWerkt()]);
@@ -72,7 +72,7 @@ window.openStap = (id) => {
 async function StartScherm() {
   const kaart = el("div", { class: "telkaart geen" });
   const rest = el("div");
-  vul(main, el("header", { class: "schermkop" }, el("h2", {}, "Start"), el("p", {}, "Eerst je telefoon; daarna zie je wat er te doen is.")), kaart, rest);
+  vul(main, Kop("Start", "Eerst je telefoon; daarna zie je wat er te doen is."), kaart, rest);
   const ververs = async () => {
     if (huidig !== "start") return;
     let o;
@@ -108,7 +108,7 @@ async function BibliotheekScherm() {
   const zoek = el("input", { type: "search", placeholder: "Map zoeken", "aria-label": "Map zoeken" });
   const boomLijst = el("div");
   const rechts = el("div");
-  vul(main, el("header", { class: "schermkop" }, el("h2", {}, "Bibliotheek"), el("p", {}, "Bekijk een map per dag en verplaats foto's. Trips maak je in het scherm Trips.")),
+  vul(main, Kop("Bibliotheek", "Bekijk een map per dag en verplaats foto's. Trips maak je in het scherm Trips."),
     el("div", { class: "bib" }, el("div", { class: "boom" }, zoek, boomLijst), rechts));
   let boom = [], open = null, gekozen = new Set(), laatst = null, items = [];
   const laadBoom = async () => {

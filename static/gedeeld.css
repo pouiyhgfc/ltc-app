@@ -26,7 +26,6 @@ button, select, input { font: inherit; }
 .lamp-grijs { color: var(--zacht); }
 
 /* actiescherm */
-.actie-kop .uitleg { color: var(--zacht); max-width: 68ch; margin: 0; }
 .stappen { list-style: none; display: flex; gap: .4rem; padding: 0; margin: 1.2rem 0 .4rem; flex-wrap: wrap; counter-reset: s; }
 .stappen li { counter-increment: s; padding: .35em .8em; border: 1px solid var(--lijn); border-radius: 99px; color: var(--zacht); font-size: .9rem; }
 .stappen li::before { content: counter(s) " "; font-family: var(--kop); }
@@ -66,6 +65,7 @@ select, input { padding: .5em .6em; border: 1px solid var(--lijn); border-radius
 .zone-werkbalk .kort { display: none; }
 @container (max-width: 520px) { .zone-werkbalk .lang { display: none; } .zone-werkbalk .kort { display: inline; } .zone-werkbalk .knop { padding-left: .8em; padding-right: .8em; } }
 .teller { font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 16ch; }
+.schermkop { margin: 0 0 .8rem; } .schermkop h2 { margin-bottom: .25rem; }
 .schermkop .uitleg { color: var(--zacht); max-width: 72ch; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 details.items { margin: 1rem 0; } details.items summary { cursor: pointer; color: var(--zacht); }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; margin-top: .6rem; }

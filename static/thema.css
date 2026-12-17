@@ -14,6 +14,7 @@
   --accent: #3d7bff; --accent-tekst: #ffffff;
 }
 body { background: var(--achter); color: var(--tekst); }
+main > .schermkop { background: var(--achter); }
 ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 * { scrollbar-color: var(--lijn) transparent; }
 

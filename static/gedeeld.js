@@ -100,7 +100,7 @@ function ActieFlow(c, naam, opties = {}) {
 
   const verKop = el("h3", {}, "Klaar om te starten?");
   // Melding vóór de lijst per bestand: anders staat "Gelukt" onder een lange tabel, buiten beeld.
-  vul(c, el("header", { class: "actie-kop" }, el("h2", {}, a.titel), el("p", { class: "uitleg" }, a.uitleg)),
+  vul(c, Kop(a.titel, a.uitleg),
     stappen, verKop, ver, el("div", { class: "knoppen" }, knopProef, knopUit, knopStop),
     voortgang, tegels, melding, let_op, extra, tabel);
 
@@ -179,7 +179,7 @@ async function DatumsPaneel(c) {
   const msg = el("div", { class: "melding", role: "status" });
 
   if (!d.items.length && !s.klopt) {
-    vul(c, el("h2", {}, "Datums & trips"), el("p", { class: "leeg" }, "Je bibliotheek is nog niet nagelopen."),
+    vul(c, Kop("Datums & trips"), el("p", { class: "leeg" }, "Je bibliotheek is nog niet nagelopen."),
       el("div", { class: "knoppen" }, el("button", { class: "knop hoofd", onclick: () => openPaneel(c, "datums") }, "Nu controleren")));
     return;
   }
@@ -201,9 +201,8 @@ async function DatumsPaneel(c) {
       msg.className = "melding goed"; msg.textContent = `${r.gedaan} foto's naar ${tripKeuze.value.split("/").pop()}.`; opnieuw();
     } catch (e) { msg.className = "melding fout"; msg.textContent = e.message; }
   };
-  vul(c, 
-    el("header", { class: "actie-kop" }, el("h2", {}, "Datums & trips"),
-      el("p", { class: "uitleg" }, `${s.klopt || 0} kloppen. ${auto.length} kan de app zelf herstellen, ${voorstel.length} ${voorstel.length === 1 ? "voorstel wacht" : "voorstellen wachten"} op je akkoord, ${hand.length} moet je zelf kiezen.`)),
+  vul(c,
+    Kop("Datums & trips", `${s.klopt || 0} kloppen. ${auto.length} kan de app zelf herstellen, ${voorstel.length} ${voorstel.length === 1 ? "voorstel wacht" : "voorstellen wachten"} op je akkoord, ${hand.length} moet je zelf kiezen.`),
     auto.length ? el("section", { class: "blok" }, el("h3", {}, `Zelf te herstellen (${auto.length})`),
       el("p", {}, "Zekere datum (camera of bestandsnaam) maar verkeerde map of ontbrekende datum. Druk bij Datums & trips controleren op Uitvoeren om deze te herstellen.")) : null,
     el("section", { class: "blok" }, el("h3", {}, `Voorstellen (${voorstel.length})`),
@@ -318,8 +317,7 @@ async function TripsPaneel(c) {
   const teken = () => body.replaceChildren(...trips.map(rij), rij({}));
   teken();
   const lees = () => [...body.rows].map((r) => Object.fromEntries([...r.querySelectorAll("input")].map((x) => [x.dataset.k, x.value.trim()])));
-  vul(c, el("header", { class: "actie-kop" }, el("h2", {}, "Trips"),
-    el("p", { class: "uitleg" }, "Vul naam, van en tot in en sla op. Proefdraaien laat zien welke foto's verhuizen; pas Uitvoeren verplaatst ze.")),
+  vul(c, Kop("Trips", "Vul naam, van en tot in en sla op. Proefdraaien laat zien welke foto's verhuizen; pas Uitvoeren verplaatst ze."),
     el("div", { class: "breed" }, el("table", { class: "trips" }, el("thead", {}, el("tr", {}, ["Naam", "Van", "Tot", "Foto's", ""].map((h) => el("th", {}, h)))), body)),
     el("div", { class: "knoppen" }, el("button", { class: "knop hoofd", onclick: async () => {
       try {
@@ -336,7 +334,7 @@ async function LogboekPaneel(c) {
   const l = await API.get("/api/logboek");
   if (!actief()) return;
   const nl = { klaar: "gelukt", fout: "mislukt", gestopt: "gestopt", geweigerd: "niet gestart", onderbroken: "onderbroken", wacht: "proef, niet uitgevoerd" };
-  vul(c, el("header", { class: "actie-kop" }, el("h2", {}, "Logboek"), el("p", { class: "uitleg" }, "Alle eerdere acties. Elke verplaatsing staat ook in verplaatsingen.tsv.")),
+  vul(c, Kop("Logboek", "Alle eerdere acties. Elke verplaatsing staat ook in verplaatsingen.tsv."),
     l.length ? el("table", { class: "logboek" }, el("thead", {}, el("tr", {}, ["Wanneer", "Actie", "Uitkomst", "Melding"].map((h) => el("th", {}, h)))),
       el("tbody", {}, l.map((r) => el("tr", { class: "f-" + r.fase }, el("td", {}, (r.start || "").replace("T", " ").slice(0, 16)), el("td", {}, r.titel), el("td", {}, nl[r.fase] || r.fase), el("td", {}, r.melding || ""))))) :
       el("p", { class: "leeg" }, "Nog geen acties gedaan."));
