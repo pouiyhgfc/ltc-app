@@ -145,6 +145,43 @@ async function StartScherm() {
   ververs();
 }
 
+function sleepSelectie(vak, opties) {
+  // slepen = rechthoek (pas na 5 px, zodat een gewone klik een klik blijft)
+  vak.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || !opties.actief() || e.target.closest(".dag")) return;
+    const box = vak.getBoundingClientRect();
+    if (e.clientX >= box.left + vak.clientWidth || e.clientY >= box.top + vak.clientHeight) return;
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY, basis = (e.ctrlKey || e.metaKey) ? opties.basis() : new Set();
+    let rh = null, vlag = 0;
+    const fotos = [...vak.querySelectorAll(".foto")];
+    const beweeg = (ev) => {
+      const [l, t, r, b] = [Math.min(x0, ev.clientX), Math.min(y0, ev.clientY), Math.max(x0, ev.clientX), Math.max(y0, ev.clientY)];
+      if (!rh) { if (r - l < 5 && b - t < 5) return; rh = el("div", { class: "sleeprechthoek" }); document.body.append(rh); }
+      Object.assign(rh.style, { left: l + "px", top: t + "px", width: r - l + "px", height: b - t + "px" });
+      cancelAnimationFrame(vlag);
+      vlag = requestAnimationFrame(() => {
+        const nieuw = new Set(basis);
+        for (const f of fotos) { const q = f.getBoundingClientRect(); if (q.right > l && q.left < r && q.bottom > t && q.top < b) nieuw.add(f.dataset.pad); }
+        opties.zet(nieuw);
+      });
+    };
+    const los = () => {
+      document.removeEventListener("mousemove", beweeg); document.removeEventListener("mouseup", los);
+      if (rh) { rh.remove(); opties.na(); }
+    };
+    document.addEventListener("mousemove", beweeg); document.addEventListener("mouseup", los);
+  });
+}
+
+function toonGroot(items, i) {
+  const sluit = () => { laag.remove(); document.removeEventListener("keydown", toets); };
+  const toon = () => { const it = items[i]; vul(laag, el("div", {}, el("img", { src: "/api/thumb?groot=1&pad=" + encodeURIComponent(it.pad), alt: it.naam }), el("p", {}, `${it.naam} · ${i + 1} van ${items.length} · ←/→ bladeren, Esc sluiten`))); };
+  const toets = (e) => { if (e.key === "Escape") sluit(); if (e.key === "ArrowRight" && i < items.length - 1) { i++; toon(); } if (e.key === "ArrowLeft" && i > 0) { i--; toon(); } };
+  const laag = el("div", { class: "groot", onclick: (e) => e.target === laag && sluit() });
+  document.body.append(laag); document.addEventListener("keydown", toets); toon();
+}
+
 // ---------- Bibliotheek ----------
 async function BibliotheekScherm() {
   const actief = claim(main);
@@ -218,29 +255,11 @@ async function BibliotheekScherm() {
     teken();
   };
 
-  // slepen = rechthoek (pas na 5 px, zodat een gewone klik een klik blijft)
-  vak.addEventListener("mousedown", (e) => {
-    if (e.button !== 0 || !items.length || e.target.closest(".dag")) return;
-    const box = vak.getBoundingClientRect();
-    if (e.clientX >= box.left + vak.clientWidth || e.clientY >= box.top + vak.clientHeight) return;
-    e.preventDefault();
-    const x0 = e.clientX, y0 = e.clientY, basis = (e.ctrlKey || e.metaKey) ? new Set(gekozen) : new Set();
-    let rh = null, vlag = 0;
-    const fotos = [...vak.querySelectorAll(".foto")];
-    const beweeg = (ev) => {
-      const [l, t, r, b] = [Math.min(x0, ev.clientX), Math.min(y0, ev.clientY), Math.max(x0, ev.clientX), Math.max(y0, ev.clientY)];
-      if (!rh) { if (r - l < 5 && b - t < 5) return; rh = el("div", { class: "sleeprechthoek" }); document.body.append(rh); }
-      Object.assign(rh.style, { left: l + "px", top: t + "px", width: r - l + "px", height: b - t + "px" });
-      cancelAnimationFrame(vlag);
-      vlag = requestAnimationFrame(() => {
-        gekozen = new Set(basis);
-        for (const f of fotos) { const q = f.getBoundingClientRect(); if (q.right > l && q.left < r && q.bottom > t && q.top < b) gekozen.add(f.dataset.pad); }
-        teken();
-      });
-    };
-    const los = () => { document.removeEventListener("mousemove", beweeg); document.removeEventListener("mouseup", los);
-      if (rh) { rh.remove(); laatst = null; naSleep = true; setTimeout(() => { naSleep = false; }, 0); } };   // alleen deze ene klik
-    document.addEventListener("mousemove", beweeg); document.addEventListener("mouseup", los);
+  sleepSelectie(vak, {
+    actief: () => items.length > 0,
+    basis: () => new Set(gekozen),
+    zet: (nieuw) => { gekozen = nieuw; teken(); },
+    na: () => { laatst = null; naSleep = true; setTimeout(() => { naSleep = false; }, 0); },   // alleen deze ene klik
   });
 
   const tekenMap = (m) => {
@@ -254,7 +273,7 @@ async function BibliotheekScherm() {
     vak.replaceChildren(...(m.dagen.length ? m.dagen.flatMap((d) => [
       el("button", { class: "dag", title: "Hele dag selecteren", onclick: (e) => kiesDag(d, e) }, `${dagNaam(d.dag)} · ${d.items.length}`),
       el("div", { class: "raster" }, d.items.map((it) => el("button", { class: "foto", "data-pad": it.pad, title: it.naam, draggable: "false",
-        onclick: (e) => kies(it, e), ondblclick: () => groot(items.indexOf(it)) }, thumb(it.pad, it.naam))))]) : [el("p", { class: "leeg" }, "Deze map is leeg.")]));
+        onclick: (e) => kies(it, e), ondblclick: () => toonGroot(items, items.indexOf(it)) }, thumb(it.pad, it.naam))))]) : [el("p", { class: "leeg" }, "Deze map is leeg.")]));
     zetTelling();
   };
   const openMap = async (rel) => {
@@ -301,13 +320,6 @@ async function BibliotheekScherm() {
     else if (e.key === "Escape" && gekozen.size) { gekozen = new Set(); laatst = null; teken(); }
   };
   document.addEventListener("keydown", toetsen);
-  const groot = (i) => {
-    const sluit = () => { laag.remove(); document.removeEventListener("keydown", toets); };
-    const toon = () => { const it = items[i]; vul(laag, el("div", {}, el("img", { src: "/api/thumb?groot=1&pad=" + encodeURIComponent(it.pad), alt: it.naam }), el("p", {}, `${it.naam} · ${i + 1} van ${items.length} · ←/→ bladeren, Esc sluiten`))); };
-    const toets = (e) => { if (e.key === "Escape") sluit(); if (e.key === "ArrowRight" && i < items.length - 1) { i++; toon(); } if (e.key === "ArrowLeft" && i > 0) { i--; toon(); } };
-    const laag = el("div", { class: "groot", onclick: (e) => e.target === laag && sluit() });
-    document.body.append(laag); document.addEventListener("keydown", toets); toon();
-  };
   await laadBoom();
 }
 

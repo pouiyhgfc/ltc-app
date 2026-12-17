@@ -42,6 +42,14 @@ def _in_bib(cfg, pad):
     return p
 
 
+def _bewaar_batch(cfg, batch):
+    if not batch:
+        return
+    pad = os.path.join(cfg["werkmap"], BATCHES)
+    alle = (lees_json(pad, []) or []) + [batch]
+    schrijf_json_atomair(pad, alle[-MAX_BATCHES:])
+
+
 def verplaats(cfg, paden, doel_rel, log):
     """Verplaats een selectie naar een map in de bibliotheek; onthoudt de batch voor ongedaan maken."""
     doel = binnen_bibliotheek(cfg, doel_rel)
@@ -54,10 +62,7 @@ def verplaats(cfg, paden, doel_rel, log):
                 continue
             batch.append({"van": p, "naar": veilig_verplaatsen(p, doel, log)})
     finally:                                         # ook een half gelukte verplaatsing is ongedaan te maken
-        if batch:
-            pad = os.path.join(cfg["werkmap"], BATCHES)
-            alle = (lees_json(pad, []) or []) + [batch]
-            schrijf_json_atomair(pad, alle[-MAX_BATCHES:])
+        _bewaar_batch(cfg, batch)
     return {"gedaan": len(batch), "overgeslagen": over}
 
 
@@ -76,10 +81,7 @@ def weggooien(cfg, paden, log):
             doel = os.path.join(cfg["quarantaine"], WEGGEGOOID, "" if rel == "." else rel)
             batch.append({"van": p, "naar": veilig_verplaatsen(p, doel, log)})
     finally:
-        if batch:
-            pad = os.path.join(cfg["werkmap"], BATCHES)
-            alle = (lees_json(pad, []) or []) + [batch]
-            schrijf_json_atomair(pad, alle[-MAX_BATCHES:])
+        _bewaar_batch(cfg, batch)
     return {"gedaan": len(batch)}
 
 

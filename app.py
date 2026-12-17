@@ -8,7 +8,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
-from kern.taken import Taakbeheer, Bezig, Verouderd
+from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
 from kern import sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
@@ -53,6 +53,52 @@ class App:
         self.taken = Taakbeheer(self.ctx, self.acties)
         self.herstart = False                            # True: na het sluiten stopt het proces met herstart.CODE
         self.sluit = None                                # stopt server of venster; gezet door wie de app start
+
+
+def _eis_rustig(app):
+    t = app.taken.status() or {}
+    if t.get("fase") in BEZIG:
+        raise Bezig(f"Er loopt nog een actie ({t.get('titel')}). Wacht tot die klaar is.")
+
+
+def _mappen(ctx):
+    bib = ctx.cfg["bibliotheek"]
+    uit = [t["map"] for t in sorted(ctx.sorteer_trips(), key=lambda t: t["van"], reverse=True)]   # indeling jaar: alleen echte mappen
+    if os.path.isdir(bib):
+        uit += sorted([x for x in os.listdir(bib) if os.path.isdir(os.path.join(bib, x))], reverse=True)
+    return uit
+
+
+def _maak_thumb(cfg, pad, groot=False):
+    from PIL import Image, ImageDraw, ImageOps
+    d = os.path.join(cfg["werkmap"], "thumbs")
+    os.makedirs(d, exist_ok=True)
+    st = os.stat(pad)
+    maat = 1600 if groot else 320
+    t = os.path.join(d, hashlib.sha1(f"{pad}|{st.st_size}|{st.st_mtime}|{maat}".encode()).hexdigest() + ".jpg")
+    if not os.path.exists(t):
+        Image.MAX_IMAGE_PIXELS = 400_000_000                     # 108-200 MP telefoonfoto's zijn echt, geen aanval
+        video = os.path.splitext(pad)[1].lower() in media.VIDEO
+        im = videobeeld(pad) if video else None
+        try:
+            if im is None and not video:
+                with Image.open(pad) as bron:
+                    bron.draft("RGB", (maat, maat))                    # JPEG: direct verkleind inlezen (veel sneller)
+                    im = ImageOps.exif_transpose(bron).convert("RGB")  # staand blijft staand
+            if im is None:
+                raise ValueError("geen beeld")
+            im.thumbnail((maat, maat))
+        except Exception:
+            im = None
+        if im is None:                                               # geen beeld: donker vlak, NIET bewaren
+            im = Image.new("RGB", (320, 240), (40, 38, 36))          # (anders blijft het donker, ook als het later wel lukt,
+            t = os.path.join(d, "_mislukt.jpg")                     #  bv. na een codec-installatie; 15 dec)
+        if video:                                                    # speelknopje zodat je ziet dat het een video is
+            w, h = im.size; r = max(14, min(w, h) // 9); cx, cy = w // 2, h // 2
+            dr = ImageDraw.Draw(im, "RGBA"); dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 140))
+            dr.polygon([(cx - r * .35, cy - r * .5), (cx - r * .35, cy + r * .5), (cx + r * .55, cy)], fill=(255, 255, 255, 230))
+        im.save(t, quality=80)
+    return t
 
 
 def maak_handler(app):
@@ -127,11 +173,14 @@ def maak_handler(app):
                 if p == "/api/trips":                       # 16 dec: overzicht voor het Trips-scherm
                     return self._json(tripsmod.overzicht(ctx.trips_pad, ctx.cfg["bibliotheek"]))
                 if p == "/api/mappen":
-                    return self._json(self._mappen())
+                    return self._json(_mappen(ctx))
                 if p == "/api/logboek":
                     return self._json(app.taken.logboek())
                 if p == "/api/thumb":
-                    return self._thumb(q.get("pad", [""])[0], groot="groot" in q)
+                    pad = q.get("pad", [""])[0]
+                    if not pad or not ctx.binnen(pad) or not os.path.isfile(pad):
+                        return self._json({"fout": "geen toegang"}, 403)
+                    return self._bestand(_maak_thumb(ctx.cfg, pad, groot="groot" in q), "image/jpeg")
                 return self._json({"fout": "onbekend adres"}, 404)
             except Exception as e:
                 return self._json({"fout": f"{type(e).__name__}: {e}"}, 500)
@@ -149,9 +198,7 @@ def maak_handler(app):
                     app.taken.start_uitvoeren(body.get("plan_id"))
                     return self._json({"ok": True})
                 if p == "/api/herstart":
-                    t = app.taken.status() or {}
-                    if t.get("fase") in ("controleren", "proef", "uitvoeren", "nacontrole"):
-                        raise Bezig(f"Er loopt nog een actie ({t.get('titel')}). Wacht tot die klaar is.")
+                    _eis_rustig(app)
                     if not herstart.is_kind() or not app.sluit:
                         raise ValueError("Herstarten kan alleen als de app via een start-bat of de snelkoppeling is gestart.")
                     app.herstart = True
@@ -173,9 +220,7 @@ def maak_handler(app):
                 if p == "/api/trips":                       # alleen de lijst; verplaatsen gaat via de actie 'trips'
                     return self._json({"ok": True, "trips": tripsmod.bewaar_lijst(ctx.trips_pad, body)})
                 if p.startswith("/api/bib/"):        # niet schuiven terwijl een actie dezelfde bestanden gebruikt
-                    t = app.taken.status() or {}
-                    if t.get("fase") in ("controleren", "proef", "uitvoeren", "nacontrole"):
-                        raise Bezig(f"Er loopt nog een actie ({t.get('titel')}). Wacht tot die klaar is.")
+                    _eis_rustig(app)
                 if p == "/api/bib/verplaats":
                     return self._json(bibliotheek.verplaats(ctx.cfg, body.get("paden", []), body.get("doel"), ctx.log))
                 if p == "/api/bib/weggooien":              # 17 dec: Delete -> quarantaine (Ctrl+Z = ongedaan)
@@ -189,46 +234,6 @@ def maak_handler(app):
                 return self._json({"fout": str(e)}, 400)
             except Exception as e:
                 return self._json({"fout": f"{type(e).__name__}: {e}"}, 500)
-
-        def _mappen(self):
-            bib = ctx.cfg["bibliotheek"]
-            uit = [t["map"] for t in sorted(ctx.sorteer_trips(), key=lambda t: t["van"], reverse=True)]   # indeling jaar: alleen echte mappen
-            if os.path.isdir(bib):
-                uit += sorted([x for x in os.listdir(bib) if os.path.isdir(os.path.join(bib, x))], reverse=True)
-            return uit
-
-        def _thumb(self, pad, groot=False):
-            if not pad or not ctx.binnen(pad) or not os.path.isfile(pad):
-                return self._json({"fout": "geen toegang"}, 403)
-            from PIL import Image, ImageDraw, ImageOps
-            d = os.path.join(ctx.cfg["werkmap"], "thumbs")
-            os.makedirs(d, exist_ok=True)
-            st = os.stat(pad)
-            maat = 1600 if groot else 320
-            t = os.path.join(d, hashlib.sha1(f"{pad}|{st.st_size}|{st.st_mtime}|{maat}".encode()).hexdigest() + ".jpg")
-            if not os.path.exists(t):
-                Image.MAX_IMAGE_PIXELS = 400_000_000                     # 108-200 MP telefoonfoto's zijn echt, geen aanval
-                video = os.path.splitext(pad)[1].lower() in media.VIDEO
-                im = videobeeld(pad) if video else None
-                try:
-                    if im is None and not video:
-                        with Image.open(pad) as bron:
-                            bron.draft("RGB", (maat, maat))                    # JPEG: direct verkleind inlezen (veel sneller)
-                            im = ImageOps.exif_transpose(bron).convert("RGB")  # staand blijft staand
-                    if im is None:
-                        raise ValueError("geen beeld")
-                    im.thumbnail((maat, maat))
-                except Exception:
-                    im = None
-                if im is None:                                               # geen beeld: donker vlak, NIET bewaren
-                    im = Image.new("RGB", (320, 240), (40, 38, 36))          # (anders blijft het donker, ook als het later wel lukt,
-                    t = os.path.join(d, "_mislukt.jpg")                     #  bv. na een codec-installatie; 15 dec)
-                if video:                                                    # speelknopje zodat je ziet dat het een video is
-                    w, h = im.size; r = max(14, min(w, h) // 9); cx, cy = w // 2, h // 2
-                    dr = ImageDraw.Draw(im, "RGBA"); dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 140))
-                    dr.polygon([(cx - r * .35, cy - r * .5), (cx - r * .35, cy + r * .5), (cx + r * .55, cy)], fill=(255, 255, 255, 230))
-                im.save(t, quality=80)
-            return self._bestand(t, "image/jpeg")
 
     return H
 
