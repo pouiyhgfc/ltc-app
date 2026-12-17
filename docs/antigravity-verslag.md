@@ -8,6 +8,12 @@
 - `tests/test_kern_extra.py`: gerichte unit-tests toevoegen voor `bestanden.binnen_bibliotheek`, `bestanden.vrije_naam`, `trips.trip_voor` + `trips.trip_van_map`, `media.vervang`, en `datumcheck.werk_lijst_bij`.
 - Verificatie na elke code-commit: `pytest -q` en `tests/ui_test.py`.
 
+### Uitslag & niet gedaan / twijfel
+- **Oorzaak `test_na_export_nieuwe_stand`:** in `acties/alle.py:466-477` (`Bijwerken.uitvoeren`) schrijft `ctx.telefoon.zetten(...)` eerst het bestand naar de telefoon (waarmee het bestandssysteem `st_mtime` krijgt) en voert daarna pas `stand[rel] = {"g": it["grootte"], "t": int(_t.time())}` uit. Passeert de klok daartussen een secondegrens, dan verschilt `"t"` 1 seconde van `telefoon_nu(ctx)` (dat `int(st_mtime)` leest), waardoor exacte dict-vergelijking faalt terwijl `vergelijk()` alleen paden en `"g"` controleert.
+- **Voorgestelde 2-regelige fix voor Claude (`acties/alle.py` valt onder "Niet voor Antigravity"):** sla na een geslaagde export de daadwerkelijke `mtime` uit `telefoon_nu(ctx)` op in plaats van `int(_t.time())` (of laat `zetten` de actuele `st_mtime` teruggeven).
+- **Tests:** `pytest -q`: **181 passed, 1 skipped** (`176 passed` na fix `test_vangnet.py`, `181 passed` na `tests/test_kern_extra.py`); `tests/ui_test.py`: **route geslaagd; paginafouten: geen**.
+- **Niet gedaan / twijfel:** `acties/alle.py` bewust ongemoeid gelaten ("Niet voor Antigravity"); de 5 geteste `kern/`-functies toonden geen productiebugs.
+
 ## Fase 1 — Opruimen zonder gedrag te veranderen (`opruimen`)
 
 ### Plan
