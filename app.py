@@ -9,7 +9,7 @@ sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
-from kern import sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine
+from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
@@ -52,6 +52,7 @@ class App:
         self.acties = alle_acties()
         self.taken = Taakbeheer(self.ctx, self.acties)
         self.herstart = False                            # True: na het sluiten stopt het proces met herstart.CODE
+        self.meta_plan = None                            # laatste proef van 'Gegevens aanpassen'
         self.sluit = None                                # stopt server of venster; gezet door wie de app start
 
 
@@ -229,6 +230,16 @@ def maak_handler(app):
                     return self._json(bibliotheek.weggooien(ctx.cfg, body.get("paden", []), ctx.log))
                 if p == "/api/bib/ongedaan":
                     return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log))
+                if p == "/api/bib/metadata/proef":          # 17 dec: gegevens aanpassen, eerst proef
+                    app.meta_plan = None
+                    app.meta_plan = metadata.proef(ctx.cfg, ctx.tijdzone_trips(), body.get("paden", []), body.get("datum") or None,
+                                                   body.get("tijd") or None, body.get("plek") or None, body.get("plaats", ""), body.get("land", ""))
+                    return self._json(app.meta_plan)
+                if p == "/api/bib/metadata/uitvoeren":
+                    if not app.meta_plan:
+                        return self._json({"fout": "Doe eerst een proef"}, 400)
+                    plan, app.meta_plan = app.meta_plan, None
+                    return self._json(metadata.uitvoeren(ctx.cfg, plan, ctx.log))
                 if p == "/api/bib/hernoem":
                     return self._json(bibliotheek.hernoem_map(ctx.cfg, body.get("map"), body.get("nieuw"), ctx.log, ctx.trips()))
                 if p == "/api/bib/samenvoegen":

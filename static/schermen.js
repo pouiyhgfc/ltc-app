@@ -200,9 +200,11 @@ async function BibliotheekScherm() {
     onclick: () => verplaatsen() }, kortbaar("Verplaats", "→"));
   const knopWeg = el("button", { class: "knop", "aria-label": "Weggooien", title: "Weggooien (Delete)", disabled: true,
     onclick: () => weggooien() }, kortbaar("Weggooien", "✕"));
+  const knopMeta = el("button", { class: "knop", id: "bibmeta", "aria-label": "Gegevens aanpassen", title: "Datum, tijd of plek van de selectie aanpassen", disabled: true,
+    onclick: () => openMeta() }, kortbaar("Gegevens aanpassen", "✎"));
   const knopTerug = el("button", { class: "knop stil", "aria-label": "Ongedaan maken", title: "Ongedaan maken (Ctrl+Z)",
     onclick: () => terug() }, kortbaar("Ongedaan maken", "↶"));
-  const balk = el("div", { class: "bibbalk zone-werkbalk" }, telling, doel, knopVerplaats, knopWeg, knopTerug);
+  const balk = el("div", { class: "bibbalk zone-werkbalk" }, telling, doel, knopVerplaats, knopMeta, knopWeg, knopTerug);
   const hulpTekst = "Klik, Ctrl+klik, Shift+klik of sleep om te kiezen · klik op een dag = hele dag · Ctrl+A alles · Delete weggooien · Ctrl+Z terug";
   const hulp = el("p", { class: "bibhulp", title: hulpTekst }, hulpTekst);
   const melding = Statusregel("een-regel");
@@ -257,6 +259,7 @@ async function BibliotheekScherm() {
 
   const zetTelling = () => {
     telling.textContent = !open ? "—" : gekozen.size ? `${gekozen.size} geselecteerd` : `${items.length} foto's`;
+    knopMeta.disabled = !gekozen.size;
   };
   const teken = () => {
     vak.querySelectorAll(".foto").forEach((f) => f.classList.toggle("gekozen", gekozen.has(f.dataset.pad)));
@@ -391,6 +394,61 @@ async function BibliotheekScherm() {
     vul(dialoog, vorm);
     dialoog.showModal();
     kiesDoel.focus();
+  };
+  const openMeta = () => {                           // 17 dec: datum/tijd/plek aanpassen: eerst Proef, dan Uitvoeren
+    if (!gekozen.size) return meld("fout", "Kies eerst foto's om aan te passen.");
+    const pads = [...gekozen];
+    const dlg = el("dialog", { class: "mapdialoog metapaneel", onclick: (e) => { if (e.target === dlg) dlg.close(); }, onclose: () => dlg.remove() });
+    const datum = el("input", { type: "date", "aria-label": "Datum" });
+    const tijd = el("input", { type: "time", "aria-label": "Tijd" });
+    const plek = el("select", { "aria-label": "Plek overnemen van" }, el("option", { value: "" }, "— niet veranderen —"),
+      ...items.filter((it) => it.gps).map((it) => el("option", { value: it.gps.join(",") }, `${it.naam} · ${it.tijd || "?"}`)));
+    const plaats = el("input", { type: "text", "aria-label": "Plaats" });
+    const land = el("input", { type: "text", "aria-label": "Land" });
+    const fout = el("div", { class: "melding fout", hidden: true });
+    const uitkomst = el("div", { class: "metauitkomst" });
+    const proefKnop = el("button", { type: "button", class: "knop" }, "Proef");
+    const ok = el("button", { type: "button", class: "knop hoofd", disabled: true }, "Uitvoeren");
+    const ann = el("button", { type: "button", class: "knop stil", onclick: () => dlg.close() }, "Annuleren");
+    let plan = false;
+    const verouderd = () => { plan = false; ok.disabled = true; };
+    [datum, tijd, plek, plaats, land].forEach((v) => v.addEventListener("input", verouderd));
+    const toonFout = (t) => { fout.textContent = t; fout.hidden = !t; };
+    proefKnop.onclick = async () => {
+      toonFout(""); uitkomst.replaceChildren(); verouderd(); proefKnop.disabled = true;
+      try {
+        const [la, lo] = plek.value ? plek.value.split(",").map(Number) : [];
+        const r = await API.post("/api/bib/metadata/proef", { paden: pads, datum: datum.value, tijd: tijd.value,
+          plek: plek.value ? { lat: la, lon: lo } : null, plaats: plaats.value, land: land.value });
+        uitkomst.replaceChildren(el("table", { class: "metatabel" },
+          el("thead", {}, el("tr", {}, el("th", {}, "Naam"), el("th", {}, "Nu"), el("th", {}, "Wordt"))),
+          el("tbody", {}, r.items.map((x) => el("tr", {}, el("td", {}, x.naam), el("td", {}, x.oud || "—"), el("td", {}, x.nieuw || x.oud || "—"))))),
+          el("p", { class: "uitleg" }, r.melding));
+        plan = true; ok.disabled = false;
+      } catch (e) { toonFout(e.message); }
+      proefKnop.disabled = false;
+    };
+    ok.onclick = async () => {
+      if (!plan) return;
+      ok.disabled = proefKnop.disabled = true; toonFout("");
+      try {
+        const r = await API.post("/api/bib/metadata/uitvoeren", {});
+        dlg.close();
+        meld(r.fouten && r.fouten.length ? "let" : "goed", r.melding + (r.fouten && r.fouten.length ? " " + r.fouten.join("; ") : ""));
+        await vernieuw();
+      } catch (e) { toonFout(e.message); proefKnop.disabled = false; }
+    };
+    vul(dlg, el("h3", {}, "Gegevens aanpassen"),
+      el("p", { class: "uitleg" }, `${pads.length} geselecteerd. Er gaat eerst een kopie naar de quarantaine; Ctrl+Z zet terug.`),
+      el("label", { class: "veldlabel" }, "Datum", datum),
+      el("label", { class: "veldlabel" }, "Tijd (leeg = eigen tijd houden)", tijd),
+      el("label", { class: "veldlabel" }, "Plek overnemen van", plek),
+      el("label", { class: "veldlabel" }, "Plaats", plaats),
+      el("label", { class: "veldlabel" }, "Land", land),
+      fout, uitkomst, el("div", { class: "knoppen" }, proefKnop, ok, ann));
+    main.appendChild(dlg);
+    dlg.showModal();
+    datum.focus();
   };
   const verplaatsen = async () => {
     if (!gekozen.size) return meld("fout", "Kies eerst foto's (klik, Ctrl+klik, Shift+klik of slepen).");

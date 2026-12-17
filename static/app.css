@@ -76,6 +76,9 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
 .mapdialoog .veldlabel { display: block; margin: .8rem 0 .4rem; font-size: .9rem; color: var(--zacht); }
 .mapdialoog .veldlabel input, .mapdialoog .veldlabel select { display: block; width: 100%; margin-top: .35rem; }
 .mapdialoog .knoppen { margin-bottom: 0; }
+.metapaneel { max-width: min(560px, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; }
+.metatabel { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: .8rem; }
+.metatabel th, .metatabel td { text-align: left; padding: .2rem .4rem; border-bottom: 1px solid var(--lijn); }
 .bibbalk { position: static; flex: none; border-bottom: 1px solid var(--lijn); padding: 0; margin: 0; }
 .bibbalk .knop { padding: .48em .85em; }
 .bibbalk select { flex: 1 1 5rem; min-width: 4.5rem; max-width: 260px; padding: .42em .5em; }

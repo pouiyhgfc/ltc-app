@@ -127,6 +127,23 @@ def test_bibliotheek_routes(server):
     assert r.headers["Content-Type"] == "image/jpeg"
 
 
+def test_bib_metadata_proef_uitvoeren_ongedaan(server):
+    base, a = server
+    boom = get(base, "/api/bib/boom")
+    davao = [x for x in boom if x["rel"].endswith("Filipijnen (Davao)")][0]["rel"]
+    m = get(base, "/api/bib/map?rel=" + urllib.request.quote(davao))
+    pad = m["dagen"][0]["items"][0]["pad"]
+    assert post(base, "/api/bib/metadata/uitvoeren")["_code"] == 400            # zonder proef
+    r = post(base, "/api/bib/metadata/proef", {"paden": [pad]})
+    assert r["_code"] == 400 and r["fout"]                                      # zonder datum of plek
+    plan = post(base, "/api/bib/metadata/proef", {"paden": [pad], "datum": "2024-05-06", "tijd": "10:30"})
+    assert len(plan["items"]) == 1 and plan["items"][0]["nieuw"] == "2024-05-06 10:30" and plan["melding"]
+    r = post(base, "/api/bib/metadata/uitvoeren")
+    assert r["gedaan"] == 1 and not r["fouten"]
+    assert post(base, "/api/bib/metadata/uitvoeren")["_code"] == 400            # plan is verbruikt
+    assert post(base, "/api/bib/ongedaan")["teruggezet"] == 1
+
+
 def test_bibliotheek_wacht_op_lopende_actie(server, monkeypatch):
     base, a = server
     monkeypatch.setattr(a.taken, "status", lambda: {"fase": "uitvoeren", "titel": "Sorteren"})
