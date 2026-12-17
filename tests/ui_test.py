@@ -35,6 +35,13 @@ def doorloop(page, wacht=90000):
     werk = page.locator("#werk")
     werk.get_by_role("button", name="Proefdraaien").click()
     uit = werk.get_by_role("button", name="Uitvoeren")
+    vink = werk.locator(".bevestig")
+    # 17 dec: bij een bevestig-waarschuwing blijft Uitvoeren uit tot "Toch doorgaan" is aangevinkt
+    expect(uit.or_(vink)).to_be_visible(timeout=wacht)
+    expect(werk.get_by_role("button", name="Opnieuw proefdraaien")).to_be_visible(timeout=wacht)
+    if vink.count() and vink.first.is_visible():
+        expect(uit).to_be_disabled()
+        vink.first.check()
     expect(uit).to_be_enabled(timeout=wacht)
     yield "proef"
     uit.click()
@@ -67,15 +74,18 @@ def route(pw, poort):
     expect(kop).to_contain_text("geval 1 van", timeout=15000)
     page.keyboard.press("2")                                   # 2 = Zelfde foto (15 dec: één geval tegelijk)
     expect(kop).to_contain_text("geval 2 van", timeout=5000)
-    # Exporteren: vangnet stuurt eerst naar vernieuwen
+    # Exporteren: de laptop is de baas; een waarschuwing vraagt eerst "Toch doorgaan" (17 dec: geen verplicht vernieuwen meer)
     scherm(page, "exporteren"); stap(page, "bijwerken")
+    expect(page.locator(".synclog")).to_be_visible()
     page.locator("#werk").get_by_role("button", name="Proefdraaien").click()
-    expect(page.locator("#werk .melding.let").first).to_contain_text("Vernieuw eerst", timeout=20000)
+    expect(page.locator("#werk").get_by_role("button", name="Opnieuw proefdraaien")).to_be_visible(timeout=20000)
     page.screenshot(path=f"{UIT}/3-vangnet.png", full_page=True)
-    page.locator("#werk").get_by_role("button", name="Naar vernieuwen").click()
+    # Vernieuwen (telefoon -> laptop) blijft kunnen, nu op eigen initiatief
+    scherm(page, "importeren"); page.get_by_role("button", name="Vernieuwen").click()
     expect(page.locator("#werk h2")).to_have_text("Vernieuwen van telefoon")
     s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
     scherm(page, "exporteren"); stap(page, "bijwerken")
+    expect(page.locator(".synclog")).to_contain_text("Laatst naar telefoon", timeout=10000)
     s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
     # Bibliotheek: map openen, twee selecteren, verplaatsen, ongedaan maken
     scherm(page, "bibliotheek")

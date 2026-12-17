@@ -151,3 +151,8 @@ table.quarantaine td.datum { white-space: nowrap; color: var(--zacht); font-vari
 table.quarantaine td.actie { text-align: right; }
 table.quarantaine td.actie .knop { padding: .35em .75em; white-space: nowrap; }
 @media (max-width: 760px) { table.quarantaine td.getal, table.quarantaine td.actie { text-align: left; } }
+
+/* 17 dec: sync-ritme */
+.synclog { margin: .2rem 0 .6rem; font-size: .85rem; opacity: .75; min-height: 1.3em; }
+.bevestig-rij { display: block; margin-top: .6rem; font-weight: 600; }
+.bevestig-rij input { margin-right: .4rem; }

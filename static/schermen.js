@@ -21,7 +21,18 @@ const TITELS = { importeren: ["Nieuwe foto's", "Ophalen, sorteren, nakijken en k
 
 let huidig = null, openStapId = null, stopStappen = null, herteken = () => {};
 
+// 17 dec: "Laatst opgehaald: ... · Laatst naar telefoon: ..." uit /api/synclog (één keer per scherm)
+const kortDatum = (iso) => new Date(iso).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" });
+async function syncRegel(p, actief) {
+  let d = {};
+  try { d = await API.get("/api/synclog"); } catch (e) { /* regel blijft dan leeg */ }
+  if (!actief()) return;
+  const o = d.ophalen, n = d.naar_telefoon;
+  p.textContent = `Laatst opgehaald: ${o ? `${kortDatum(o.wanneer)}, ${o.aantal} bestanden` : "nog nooit"} · Laatst naar telefoon: ${n ? kortDatum(n.wanneer) : "nog nooit"}`;
+}
+
 function StappenScherm(naam, kies) {
+  const actief = claim(main);
   const lijst = el("ol", { class: "stappenbalk", style: `--n:${STAPLIJST[naam].length}` });
   const werk = el("section", { id: "werk" });
   const [titel, uitleg] = TITELS[naam];
@@ -30,7 +41,9 @@ function StappenScherm(naam, kies) {
     onclick: () => window.openStap("vernieuwen") }, "Vernieuwen") : null;
   const kop = Kop(titel, uitleg, lijst);
   if (knopVernieuwen) kop.prepend(el("div", { class: "kop-rij" }, kop.firstChild, knopVernieuwen));
-  vul(main, kop, werk);
+  const synclog = el("p", { class: "synclog" });
+  vul(main, kop, synclog, werk);
+  syncRegel(synclog, actief);
   let vorige = "";
   const teken = () => {
     const telOk = telefoonWerkt();

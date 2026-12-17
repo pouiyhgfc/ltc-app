@@ -84,7 +84,7 @@ function ActieFlow(c, naam, opties = {}) {
   const ver = el("ul", { class: "vereisten" });
   const stappen = el("ol", { class: "stappen" }, STAPPEN.map((s) => el("li", { title: s }, s)));
   const knopProef = el("button", { class: "knop proef", onclick: async () => { melding.zet(); try { await API.post("/api/proef/" + naam); } catch (e) { toon("fout", e.message); } } }, "Proefdraaien");
-  const knopUit = el("button", { class: "knop hoofd", disabled: true, onclick: async () => { try { await API.post("/api/uitvoeren", { plan_id: FB.status.taak.plan_id }); } catch (e) { toon("fout", e.message); } } }, "Uitvoeren");
+  const knopUit = el("button", { class: "knop hoofd", disabled: true, onclick: async () => { const t = FB.status.taak; try { await API.post("/api/uitvoeren", { plan_id: t.plan_id, ...(vraagBevestig(t) ? { bevestigd: true } : {}) }); } catch (e) { toon("fout", e.message); } } }, "Uitvoeren");
   const knopStop = el("button", { class: "knop stil onzichtbaar", disabled: true, onclick: () => API.post("/api/stop") }, "Stoppen");
   const balk = el("div", { class: "balk" }, el("span"));
   const vgTekst = el("p", { class: "vg-tekst" });
@@ -95,6 +95,9 @@ function ActieFlow(c, naam, opties = {}) {
   const let_op = el("div", { class: "melding let", hidden: true });
   const extra = el("div", { class: "extra" });
   // knop = {actie, tekst}: verwijst naar een andere stap (bijv. eerst vernieuwen). openStap staat in schermen.js.
+  // 17 dec: waarschuwing met bevestig:true = eerst "Toch doorgaan" aanvinken; de stand blijft per plan_id bewaard
+  const aangevinkt = {};
+  const vraagBevestig = (t) => !!(t.waarschuwing && t.waarschuwing.bevestig);
   const knopNaar = (k) => el("button", { class: "knop", onclick: () => (window.openStap ? window.openStap(k.actie) : openPaneel(c, k.actie)) }, k.tekst);
   const toon = (soort, tekst, knop) => melding.zet(soort, tekst, knop ? knopNaar(knop) : null);
 
@@ -120,7 +123,7 @@ function ActieFlow(c, naam, opties = {}) {
     const bezig = ["controleren", "proef", "uitvoeren", "nacontrole"].includes(t.fase);
     knopProef.disabled = bezig;
     knopProef.textContent = mijn && t.fase === "wacht" ? "Opnieuw proefdraaien" : "Proefdraaien";
-    knopUit.disabled = !(mijn && t.fase === "wacht");
+    knopUit.disabled = !(mijn && t.fase === "wacht") || (vraagBevestig(t) && !aangevinkt[t.plan_id]);
     const magStop = mijn && t.fase === "uitvoeren";
     knopStop.classList.toggle("onzichtbaar", !magStop);
     knopStop.disabled = !magStop;
@@ -155,7 +158,11 @@ function ActieFlow(c, naam, opties = {}) {
         uitvoeren: "Bezig. Je kunt intussen andere schermen bekijken; de actie loopt door.", nacontrole: "Controleren of alles goed staat…" };
       if (teksten[t.fase]) toon("info", teksten[t.fase]);
       let_op.hidden = !(t.fase === "wacht" && t.waarschuwing);
-      if (!let_op.hidden) vul(let_op, t.waarschuwing.tekst, t.waarschuwing.knop ? knopNaar(t.waarschuwing.knop) : null);
+      if (!let_op.hidden) {
+        const vink = vraagBevestig(t) ? el("label", { class: "bevestig-rij" }, el("input", { type: "checkbox", class: "bevestig", checked: !!aangevinkt[t.plan_id],
+          onchange: (e) => { aangevinkt[t.plan_id] = e.target.checked; knopUit.disabled = !e.target.checked; } }), " Toch doorgaan") : null;
+        vul(let_op, t.waarschuwing.tekst, t.waarschuwing.knop ? knopNaar(t.waarschuwing.knop) : null, vink);
+      }
       if (t.fase === "klaar") { toon("goed", "Gelukt. " + (t.melding || "")); laadVereisten(true); }
       if (fout) toon(t.fase === "geweigerd" ? "let" : "fout", t.melding || "Er ging iets mis.", t.knop);   // geweigerd = uitleg, geen fout
       if (opties.naKlaar && (t.fase === "klaar" || t.fase === "wacht")) opties.naKlaar(extra, t);
