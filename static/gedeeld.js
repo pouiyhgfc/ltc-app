@@ -32,6 +32,28 @@ const kort = (p) => {
   return i >= 0 ? s.slice(i + "/Fotobibliotheek/".length) : s.split("/").slice(-2).join("/");
 };
 
+// ---------- vaste zones (17 dec, zie static/UI-LEESMIJ.md) ----------
+/** Schermkop: titel + uitleg (max. 2 regels). Direct in <main> blijft hij bovenaan staan bij scrollen.
+ *  `onder` (bijv. een stappenbalk) hoort bij de kop en blijft dus ook staan. */
+const Kop = (titel, uitleg, ...onder) =>
+  el("header", { class: "schermkop" }, el("h2", {}, titel), uitleg ? el("p", { class: "uitleg", title: uitleg }, uitleg) : null, ...onder);
+
+/** Meldingsregel met vaste hoogte: staat er altijd, ook leeg, zodat er niets verschuift.
+ *  r.zet(soort, tekst, knop?) met soort info | goed | fout | let; r.zet() maakt hem leeg.
+ *  `cls` = extra klassen, bijv. "een-regel" (lager, voor in een werkbalk-scherm). */
+function Statusregel(cls = "") {
+  const r = el("div", { class: `melding zone-status ${cls}`, role: "status", "aria-live": "polite" });
+  r.zet = (soort, tekst, knop) => {
+    r.className = `melding zone-status ${cls} ${soort || ""}`;
+    r.title = tekst || "";
+    vul(r, tekst ? el("span", {}, tekst) : null, knop);
+  };
+  return r;
+}
+
+/** Knoptekst die in een smalle werkbalk (.zone-werkbalk) inkort tot één teken. Geef de knop zelf aria-label = tekst. */
+const kortbaar = (tekst, teken) => [el("span", { class: "lang" }, tekst), el("span", { class: "kort", "aria-hidden": "true" }, teken)];
+
 async function startPolling() {
   FB.acties = await API.get("/api/acties");
   FB.trips = await API.get("/api/trips");

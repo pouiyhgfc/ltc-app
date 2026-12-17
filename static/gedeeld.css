@@ -5,6 +5,10 @@
   --kop: "Bahnschrift", "DIN Alternate", "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif;
   --romp: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --r: 6px;
+  /* 17 dec: vaste maten van de zones (zie UI-LEESMIJ.md). Wie iets toevoegt, gebruikt deze in plaats van eigen getallen. */
+  --werkbalk-h: 3.2rem;   /* werkbalk bovenaan een scherm (Bibliotheek, stappenbalk) */
+  --status-h: 3.6rem;     /* statusregel: twee regels tekst of één knop */
+  --status-h-kort: 2.4rem;/* statusregel met één regel (.een-regel) */
 }
 * { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.5 var(--romp); color: var(--tekst); }
@@ -50,6 +54,19 @@ select, input { padding: .5em .6em; border: 1px solid var(--lijn); border-radius
 .melding.info, .melding.goed, .melding.fout { padding: .8em 1em; border-radius: var(--r); border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--vlak)); }
 .melding.goed { border-color: var(--groen); background: color-mix(in srgb, var(--groen) 10%, var(--vlak)); }
 .melding.fout { border-color: var(--rood); background: color-mix(in srgb, var(--rood) 10%, var(--vlak)); }
+/* 17 dec: vaste zones. Een zone is er altijd, ook leeg; alleen de inhoud wisselt. */
+.melding.zone-status { display: flex; align-items: center; gap: .8rem; height: var(--status-h); margin: .6rem 0; padding: 0 1em;
+  border-left: 4px solid transparent; border-radius: var(--r); overflow: hidden; }
+.melding.zone-status > span { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.melding.zone-status.een-regel { height: var(--status-h-kort); }
+.melding.zone-status.een-regel > span { -webkit-line-clamp: 1; }
+.melding.zone-status .knop { flex: none; margin: 0; padding: .35em .9em; }
+.zone-werkbalk { display: flex; flex-wrap: nowrap; gap: .5rem; align-items: center; height: var(--werkbalk-h); container-type: inline-size; }
+.zone-werkbalk > * { flex: none; }
+.zone-werkbalk .kort { display: none; }
+@container (max-width: 520px) { .zone-werkbalk .lang { display: none; } .zone-werkbalk .kort { display: inline; } .zone-werkbalk .knop { padding-left: .8em; padding-right: .8em; } }
+.teller { font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 16ch; }
+.schermkop .uitleg { color: var(--zacht); max-width: 72ch; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 details.items { margin: 1rem 0; } details.items summary { cursor: pointer; color: var(--zacht); }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; margin-top: .6rem; }
 th, td { text-align: left; padding: .4em .6em; border-bottom: 1px solid var(--lijn); vertical-align: top; }
