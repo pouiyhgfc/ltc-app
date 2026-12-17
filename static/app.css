@@ -23,13 +23,14 @@ main { padding: 0 2.2rem 3rem; max-width: 1150px; min-width: 0; }
 main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background: var(--vlak); padding: 1.3rem 0 .8rem; margin: 0 0 1rem; border-bottom: 1px solid var(--lijn); max-width: none; }
 
 /* Start */
-.telkaart { display: flex; gap: 1rem; align-items: center; padding: 1.1rem 1.3rem; border-radius: 10px; max-width: 640px; min-height: 5.2rem; }
+.telkaart { display: flex; gap: 1rem; align-items: center; padding: 1.1rem 1.3rem; border-radius: 10px; max-width: 760px; min-height: 5.2rem; }
 .telkaart .ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 600 1.3rem var(--kop); flex: none; }
 .telkaart b { display: block; font: 600 1.15rem var(--kop); }
 .telkaart.geen { background: #eef1f5; } .telkaart.geen .ico { background: #d9dee7; color: var(--zacht); }
 .telkaart.toestaan { background: #fbf2dc; } .telkaart.toestaan .ico { background: #f2d58f; color: #6b4b00; }
 .telkaart.verbonden { background: #e2f3e9; } .telkaart.verbonden .ico { background: var(--groen); color: #fff; }
 .telkaart.fout { background: #f9e3e1; } .telkaart.fout .ico { background: var(--rood); color: #fff; }
+.telkaart + .zone-status { max-width: 760px; }
 .kaarten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: .4rem; max-width: 760px; }
 .kaart { border: 1px solid var(--lijn); border-radius: 10px; padding: 1rem 1.2rem; min-height: 8.8rem; display: flex; flex-direction: column; justify-content: space-between; }
 .kaart span { color: var(--zacht); font-size: .9rem; }
@@ -38,7 +39,7 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
 .kaart.plek { opacity: .55; }
 
 /* Stappen (horizontale stappenbalk in kop) */
-.kop-rij { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.kop-rij { display: flex; justify-content: space-between; align-items: center; gap: .6rem; max-width: 1150px; }
 .kop-rij h2 { margin-bottom: .25rem; min-width: 0; }
 .stappenbalk { list-style: none; padding: 0; margin: .7rem 0 0; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: .5rem; max-width: 1150px; }
 .stappenbalk .stap { border: 2px solid var(--lijn); border-radius: 10px; background: var(--vlak); min-width: 0; }
@@ -66,6 +67,7 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
 .bib-rechts { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
 .bibnaam { margin: 0 0 .2rem; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .bibbalk { position: static; flex: none; border-bottom: 1px solid var(--lijn); padding: 0; margin: 0; }
+.bibbalk .knop { padding: .48em .85em; }
 .bibbalk select { flex: 1 1 5rem; min-width: 4.5rem; max-width: 260px; padding: .42em .5em; }
 .bibhulp { flex: none; margin: .35rem 0 0; font-size: .8rem; color: var(--zacht); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bib .melding.zone-status { flex: none; margin: .35rem 0 .45rem; max-width: none; }

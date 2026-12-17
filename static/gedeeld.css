@@ -70,9 +70,10 @@ select, input { padding: .5em .6em; border: 1px solid var(--lijn); border-radius
 .zone-werkbalk > * { flex: none; }
 .zone-werkbalk .kort { display: none; }
 @container (max-width: 620px) { .zone-werkbalk .lang { display: none; } .zone-werkbalk .kort { display: inline; } .zone-werkbalk .knop { padding-left: .8em; padding-right: .8em; } }
-.teller { font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 15ch; flex: none; font-size: .92rem; }
+.teller { font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 13.5ch; flex: none; font-size: .92rem; }
 .schermkop { margin: 0 0 .8rem; } .schermkop h2 { margin-bottom: .25rem; }
-.schermkop .uitleg { color: var(--zacht); max-width: 72ch; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.schermkop .uitleg { color: var(--zacht); max-width: 72ch; margin: 0; }
+main > .schermkop .uitleg { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 details.items { margin: 1rem 0; } details.items summary { cursor: pointer; color: var(--zacht); }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; margin-top: .6rem; }
 th, td { text-align: left; padding: .4em .6em; border-bottom: 1px solid var(--lijn); vertical-align: top; }
