@@ -96,11 +96,17 @@ def route(pw, poort):
     page.mouse.move(a["x"] + 5, a["y"] + 5); page.mouse.down()
     page.mouse.move(b["x"] + b["width"] - 5, b["y"] + b["height"] - 5, steps=8); page.mouse.up()
     expect(page.locator(".bibbalk")).to_contain_text("2 geselecteerd")
+    page.evaluate("""() => { window.__vak = document.querySelector('.fotovak'); window.__laden = 0;
+      new MutationObserver(() => { if (document.querySelector('.bib').textContent.includes('Laden…')) window.__laden++; })
+        .observe(document.querySelector('.bib'), { childList: true, subtree: true }); }""")
     page.keyboard.press("Delete")                                          # Delete = naar quarantaine
     expect(page.locator(".raster .foto")).to_have_count(voor - 2, timeout=15000)
+    assert page.evaluate("document.querySelector('.fotovak') === window.__vak"), "17 dec: na Delete niet hele map opnieuw tekenen"
     expect(page.locator(".bib .melding")).to_contain_text("Ctrl+Z")
     page.keyboard.press("Control+z")
     expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
+    page.wait_for_function("[...document.querySelectorAll('.fotovak img')].every((i) => i.complete)")   # rijen liggen stil
+    assert page.evaluate("window.__laden") == 0, "17 dec: geen 'Laden…' na Delete of Ctrl+Z"
     fotos.nth(0).click(); fotos.nth(1).click(modifiers=["Shift"])
     expect(page.locator(".bibbalk")).to_contain_text("2 geselecteerd")
     page.screenshot(path=f"{UIT}/4-bibliotheek.png")
@@ -152,5 +158,6 @@ if __name__ == "__main__":
             print(f"route geslaagd; paginafouten: {f or 'geen'}")
             sys.exit(1 if f else 0)
         except Exception as e:
-            print(f"MISLUKT: {type(e).__name__}: {str(e)[:600]}")
+            import traceback; regel = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("ui_test.py")][-1]
+            print(f"MISLUKT (regel {regel}): {type(e).__name__}: {str(e)[:600]}")
             sys.exit(1)

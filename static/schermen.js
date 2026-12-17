@@ -124,6 +124,14 @@ async function BibliotheekScherm() {
   zoek.addEventListener("input", tekenBoom);
   const melding = el("div", { class: "melding", hidden: true });
   const meld = (soort, tekst) => { melding.hidden = false; melding.className = "melding " + soort; melding.textContent = tekst; };
+  const vernieuw = async () => {                    // 17 dec: na Ctrl+Z stil, zonder 'Laden…' en op dezelfde plek
+    const y = main.scrollTop, rel = open;
+    const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
+    if (!actief() || open !== rel) return;
+    gekozen = new Set(); laatst = null; items = m.dagen.flatMap((d) => d.items);
+    tekenMap(m); main.scrollTop = y;
+  };
+  let haalWeg = () => {};
   const openMap = async (rel) => {
     open = rel; gekozen = new Set(); laatst = null; tekenBoom();
     vul(rechts, el("p", { class: "leeg" }, "Laden…"));
@@ -140,7 +148,7 @@ async function BibliotheekScherm() {
     const knopVerplaats = el("button", { class: "knop hoofd", onclick: async () => {
       if (!gekozen.size) return meld("fout", "Kies eerst foto's (klik, Ctrl+klik, Shift+klik of slepen).");
       if (!doel.value) return meld("fout", "Kies een map om naartoe te verplaatsen.");
-      try { const r = await API.post("/api/bib/verplaats", { paden: [...gekozen], doel: doel.value }); await laadBoom(); await openMap(open); meld("goed", `${r.gedaan} verplaatst naar ${doel.value}. Ctrl+Z zet ze terug.`); }
+      try { const pads = [...gekozen]; const r = await API.post("/api/bib/verplaats", { paden: pads, doel: doel.value }); haalWeg(pads); laadBoom(); meld("goed", `${r.gedaan} verplaatst naar ${doel.value}. Ctrl+Z zet ze terug.`); }
       catch (e) { meld("fout", e.message); } } }, "Verplaats");
     const knopWeg = el("button", { class: "knop", title: "Delete", onclick: () => weggooien() }, "Weggooien");
     const knopTerug = el("button", { class: "knop stil", title: "Ctrl+Z", onclick: () => terug() }, "Ongedaan maken");
@@ -149,7 +157,7 @@ async function BibliotheekScherm() {
     const zetTelling = () => { telling.textContent = gekozen.size ? `${gekozen.size} geselecteerd` : `${items.length} foto's`; };
     const teken = () => { rechts.querySelectorAll(".foto").forEach((f) => f.classList.toggle("gekozen", gekozen.has(f.dataset.pad))); zetTelling(); };
     const kies = (it, e) => {
-      if (Date.now() - netGesleept < 300) return;               // einde van een sleep is geen klik
+      if (naSleep) { naSleep = false; return; }                  // de klik die uit het loslaten van een sleep komt
       const i = items.indexOf(it), ctrl = e.ctrlKey || e.metaKey;
       if (e.shiftKey && laatst != null) {
         const reeks = items.slice(Math.min(laatst, i), Math.max(laatst, i) + 1).map((x) => x.pad);
@@ -183,22 +191,33 @@ async function BibliotheekScherm() {
         });
       };
       const los = () => { document.removeEventListener("mousemove", beweeg); document.removeEventListener("mouseup", los);
-        if (rh) { rh.remove(); netGesleept = Date.now(); laatst = null; } };
+        if (rh) { rh.remove(); laatst = null; naSleep = true; setTimeout(() => { naSleep = false; }, 0); } };   // alleen deze ene klik
       document.addEventListener("mousemove", beweeg); document.addEventListener("mouseup", los);
     });
+    haalWeg = (pads) => {                          // 17 dec: weggegooid/verplaatst -> uit het raster, niets herladen
+      const weg = new Set(pads);
+      vak.querySelectorAll(".foto").forEach((f) => weg.has(f.dataset.pad) && f.remove());
+      vak.querySelectorAll(".raster").forEach((r) => {
+        const kop = r.previousElementSibling, n = r.querySelectorAll(".foto").length;
+        if (!n) { kop.remove(); r.remove(); } else kop.textContent = kop.textContent.replace(/· \d+$/, `· ${n}`);
+      });
+      items = items.filter((x) => !weg.has(x.pad)); gekozen = new Set(); laatst = null;
+      if (!items.length) vak.replaceChildren(el("p", { class: "leeg" }, "Deze map is leeg."));
+      teken();
+    };
     vul(rechts, el("h3", { style: "margin-top:0" }, m.rel), balk, hulp, melding, vak);
     melding.hidden = true;
     zetTelling();
   };
-  let netGesleept = 0;
+  let naSleep = false;
   const weggooien = async () => {
     if (!gekozen.size) return meld("fout", "Kies eerst foto's om weg te gooien.");
-    try { const r = await API.post("/api/bib/weggooien", { paden: [...gekozen] }); await laadBoom(); await openMap(open);
+    try { const pads = [...gekozen]; const r = await API.post("/api/bib/weggooien", { paden: pads }); haalWeg(pads); laadBoom();
       meld("goed", `${r.gedaan} weggegooid (naar de quarantaine). Ctrl+Z zet ze terug.`); }
     catch (e) { meld("fout", e.message); }
   };
   const terug = async () => {
-    try { const r = await API.post("/api/bib/ongedaan"); await laadBoom(); if (open) await openMap(open); meld("goed", r.teruggezet ? `${r.teruggezet} teruggezet.` : "Niets om ongedaan te maken."); }
+    try { const r = await API.post("/api/bib/ongedaan"); laadBoom(); if (open && r.teruggezet) await vernieuw(); meld("goed", r.teruggezet ? `${r.teruggezet} teruggezet.` : "Niets om ongedaan te maken."); }
     catch (e) { meld("fout", e.message); }
   };
   const toetsen = (e) => {
