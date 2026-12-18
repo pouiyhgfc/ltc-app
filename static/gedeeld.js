@@ -25,7 +25,10 @@ function el(tag, attrs, ...kids) {
 const claim = (c) => { const t = (c.dataset.token = Math.random().toString(36)); return () => c.dataset.token === t; };
 // replaceChildren zou null als tekst "null" tonen; vul() laat lege onderdelen weg.
 const vul = (c, ...kids) => c.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
-const thumb = (pad, alt) => el("img", { class: "duim", src: "/api/thumb?pad=" + encodeURIComponent(pad), alt: alt || "", loading: "lazy", decoding: "async" });
+// 18 dec: mislukt laden (server druk) -> tot 3x opnieuw proberen in plaats van een grijs vak te laten staan
+const thumbOpnieuw = (img) => { const n = +(img.dataset.poging || 0); if (n >= 3) return; img.dataset.poging = n + 1;
+  setTimeout(() => { img.src = img.src.replace(/&r=\d+$/, "") + "&r=" + (n + 1); }, 1500 * (n + 1)); };
+const thumb = (pad, alt) => el("img", { class: "duim", src: "/api/thumb?pad=" + encodeURIComponent(pad), alt: alt || "", loading: "lazy", onerror: (e) => thumbOpnieuw(e.target), onload: (e) => e.target.classList.add("geladen"), decoding: "async" });
 // Pad zoals jij het kent: vanaf de bibliotheek (2026/2026-09 Davao/...), altijd met /.
 const kort = (p) => {
   const s = (p || "").replace(/\\/g, "/"), i = s.lastIndexOf("/Fotobibliotheek/");

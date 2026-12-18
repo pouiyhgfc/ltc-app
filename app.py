@@ -1,6 +1,6 @@
 """Fotobeheer (prototype). Start: python app.py [--config config.json] [--demo] [--geen-browser]
 Alleen bereikbaar vanaf deze laptop (127.0.0.1)."""
-import argparse, hashlib, json, mimetypes, os, sys, threading, webbrowser
+import argparse, hashlib, json, mimetypes, os, sys, threading, time, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -71,7 +71,10 @@ def _mappen(ctx):
     return uit
 
 
-_THUMB_SEM = threading.BoundedSemaphore(3)             # miniaturen maken: hooguit 3 tegelijk (grote foto's/video's zijn zwaar)
+_THUMB_SEM = threading.BoundedSemaphore(2)             # miniaturen maken: hooguit 2 tegelijk (18 dec: 3 = laptop te heet)
+_LAATST_GEVRAAGD = [0.0]                                  # wanneer het scherm voor het laatst een miniatuur vroeg
+RUST_NA_VRAAG = 15                                        # opwarmen wacht zolang je de laatste 15 s aan het kijken/scrollen was
+MIN_PAUZE = 0.3                                           # opwarmen: pauze na elk beeld, minstens zo lang als het maken duurde
 
 
 def _thumb_pad(cfg, pad, groot=False):
@@ -81,11 +84,11 @@ def _thumb_pad(cfg, pad, groot=False):
     return d, maat, os.path.join(d, hashlib.sha1(f"{pad}|{st.st_size}|{st.st_mtime}|{maat}".encode()).hexdigest() + ".jpg")
 
 
-def _bouw_thumb(pad, d, maat, t):
+def _bouw_thumb(pad, d, maat, t, threads=2):
     from PIL import Image, ImageDraw, ImageOps
     Image.MAX_IMAGE_PIXELS = 400_000_000                     # 108-200 MP telefoonfoto's zijn echt, geen aanval
     video = os.path.splitext(pad)[1].lower() in media.VIDEO
-    im = videobeeld(pad) if video else None
+    im = videobeeld(pad, maat=maat, threads=threads) if video else None
     try:
         if im is None and not video:
             with Image.open(pad) as bron:
@@ -109,14 +112,26 @@ def _bouw_thumb(pad, d, maat, t):
     return t
 
 
-def _maak_thumb(cfg, pad, groot=False):
+def _maak_thumb(cfg, pad, groot=False, achtergrond=False):
     d, maat, t = _thumb_pad(cfg, pad, groot)
     os.makedirs(d, exist_ok=True)
+    if not achtergrond:
+        _LAATST_GEVRAAGD[0] = time.time()
     if not os.path.exists(t):
         with _THUMB_SEM:                                         # alleen het maken wacht; lezen uit de cache nooit
             if not os.path.exists(t):
-                t = _bouw_thumb(pad, d, maat, t)
+                t = _bouw_thumb(pad, d, maat, t, threads=1 if achtergrond else 2)
     return t
+
+
+def _zachte_thread():
+    """Windows: opwarmthread op laagste prioriteit, zodat alles wat jij doet voorgaat (elders: niets)."""
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.SetThreadPriority(k.GetCurrentThread(), -15)          # THREAD_PRIORITY_IDLE
+    except Exception:
+        pass
 
 
 def thumbs_opwarmen(cfg, stop, wacht_als=lambda: False):
@@ -133,17 +148,19 @@ def thumbs_opwarmen(cfg, stop, wacht_als=lambda: False):
     paden.sort(key=lambda p: os.path.relpath(p, bib), reverse=True)
     n = 0
     for p in paden:
-        while wacht_als():
+        while wacht_als() or time.time() - _LAATST_GEVRAAGD[0] < RUST_NA_VRAAG:   # jij gaat voor
             if stop.is_set():
                 return n
-            time.sleep(1)
+            time.sleep(min(1, RUST_NA_VRAAG / 4))
         if stop.is_set():
             return n
         try:
             if os.path.exists(_thumb_pad(cfg, p)[2]):
                 continue
-            _maak_thumb(cfg, p)
+            t0 = time.time()
+            _maak_thumb(cfg, p, achtergrond=True)
             n += 1
+            time.sleep(max(MIN_PAUZE, time.time() - t0))         # hooguit ~half een kern: laptop blijft koel
         except Exception:
             pass                                                 # één kapot bestand mag het opwarmen niet stoppen
     return n
@@ -158,6 +175,7 @@ def _opwarmen(app, stop):
     def bezig():
         return (app.taken.status() or {}).get("fase") in BEZIG
     t0 = time.time()
+    _zachte_thread()
     try:
         print("Opwarmen: start (metadata en miniaturen)")
         a = metacache.opwarmen(cfg, stop, bezig)
@@ -326,14 +344,17 @@ def maak_handler(app):
     return H
 
 
-def videobeeld(pad):
-    """Eén beeld uit een video (na 1 s, of het eerste als hij korter is) via de ffmpeg van imageio-ffmpeg. None als het niet lukt."""
+def videobeeld(pad, maat=1600, threads=2):
+    """Eén beeld uit een video (na 1 s, of het eerste als hij korter is) via de ffmpeg van imageio-ffmpeg. None als het niet lukt.
+    18 dec: ffmpeg schaalt zelf naar `maat` en gebruikt maar `threads` kernen (vroeger: 4K-beeld op alle kernen = hete laptop)."""
     try:
         import io, subprocess, imageio_ffmpeg
         from PIL import Image
         exe = imageio_ffmpeg.get_ffmpeg_exe()
         for ss in ("1", "0"):
-            r = subprocess.run([exe, "-v", "error", "-ss", ss, "-i", pad, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
+            r = subprocess.run([exe, "-v", "error", "-threads", str(threads), "-ss", ss, "-i", pad, "-an", "-sn", "-frames:v", "1",
+                                "-vf", f"scale='min({maat},iw)':-2", "-threads", str(threads),
+                                "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "4", "-"],
                                capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             if r.stdout:
                 return Image.open(io.BytesIO(r.stdout)).convert("RGB")

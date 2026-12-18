@@ -6,6 +6,7 @@ from kern import media
 
 NAAM = "metacache.sqlite"
 STUK = 500
+PAUZE_MIN = 1.0                                        # opwarmen: pauze tussen stukken
 _DBS = set()        # db-bestanden die dit proces gebruikte (om na een schrijfactie te kunnen vergeten)
 
 
@@ -140,7 +141,7 @@ def opwarmen(cfg, stop, wacht_als=lambda: False):
         if pp:
             mappen.append(pp)
     mappen.sort(key=lambda pp: os.path.relpath(pp[0], bib), reverse=True)
-    n = 0
+    n, rust = 0, 0.0
     with media.sessie(cfg["exiftool"]):
         buf = []
         for pp in mappen:
@@ -153,9 +154,12 @@ def opwarmen(cfg, stop, wacht_als=lambda: False):
                     time.sleep(1)
                 if stop.is_set():
                     return n
+                time.sleep(rust)                         # 18 dec: rustig aan; laptop koel (hooguit ~half een kern)
+                t0 = time.time()
                 try:
                     lees(cfg, deel)
                 except Exception:
                     pass
+                rust = max(PAUZE_MIN, time.time() - t0)
                 n += len(deel)
     return n

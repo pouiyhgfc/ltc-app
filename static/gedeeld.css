@@ -88,6 +88,8 @@ tr.u-twijfel td:nth-child(2), tr.u-voorstel td:nth-child(2) { color: var(--oranj
 .fotokaart input { position: absolute; top: .7rem; left: .7rem; width: 1.2rem; height: 1.2rem; }
 .fotokaart:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
 .duim { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: calc(var(--r) - 2px); background: var(--lijn); display: block; }
+.duim:not(.geladen) { animation: duimladen 1.4s ease-in-out infinite; }   /* 18 dec: zichtbaar dat hij nog laadt */
+@keyframes duimladen { 50% { opacity: .55; } }
 .fk-naam { font-weight: 600; overflow-wrap: anywhere; } .fk-reden { color: var(--zacht); }
 .blok { margin-top: 1.6rem; }
 table.trips input { width: 100%; min-width: 0; padding-left: .35em; padding-right: .2em; }
