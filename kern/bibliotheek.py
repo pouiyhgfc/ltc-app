@@ -1,6 +1,6 @@
 """Bibliotheek-scherm: mappen bekijken (per dag gegroepeerd), foto's verplaatsen, weggooien naar quarantaine en ongedaan maken."""
 import os, re
-from kern import media
+from kern import media, metacache
 from kern.bestanden import binnen_bibliotheek, lees_json, schrijf_json_atomair, veilig_verplaatsen
 
 BATCHES = "bibliotheek_batches.json"
@@ -21,13 +21,13 @@ def boom(bib):
 
 
 def inhoud(cfg, rel, trips):
-    """Foto's in één map, per dag (één ExifTool-aanroep voor de hele map)."""
+    """Foto's in één map, per dag (metadata uit de cache; alleen nieuwe of veranderde bestanden via ExifTool)."""
     d = binnen_bibliotheek(cfg, rel)
     if not os.path.isdir(d):
         return {"rel": rel, "dagen": []}
     paden = sorted(os.path.join(d, f) for f in os.listdir(d)
                    if media.is_media(f) and not f.endswith(".part") and os.path.isfile(os.path.join(d, f)))
-    metas = media.exif(cfg["exiftool"], paden) if paden else {}
+    metas = metacache.lees(cfg, paden) if paden else {}
     per_dag = {}
     for p in paden:
         dt, _ = media.datum(p, media.meta_van(metas, p), trips)

@@ -253,6 +253,9 @@ def vervang(bron, doel, pogingen=8):
     return False
 
 
+NA_SCHRIJVEN = []        # haakjes(pad): na elke geslaagde schrijfactie (metacache vergeet dan dat bestand)
+
+
 def schrijf_tags(exiftool, pad, tags, timeout=120):
     """Schrijft tags zonder ExifTool zelf het origineel te laten vervangen: eerst naar <naam>.exif.part
     (-o), dan vervangen met herhalen. Een restje '<naam>_exiftool_tmp' van een eerdere poging hindert
@@ -272,6 +275,11 @@ def schrijf_tags(exiftool, pad, tags, timeout=120):
     if not vervang(part, pad):
         return False, f"{os.path.basename(pad)} is in gebruik door een ander programma (virusscanner?); " \
                       f"nieuwe versie staat klaar als {os.path.basename(part)}"
+    for h in NA_SCHRIJVEN:
+        try:
+            h(pad)
+        except Exception:
+            pass
     return True, ""
 
 
