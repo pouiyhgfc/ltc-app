@@ -37,13 +37,13 @@ def foutvenster(tekst, titel="LTC-app"):
 TAAKBALK_ID = "Idries.LTCApp"
 
 
-def eigen_taakbalk_id():
+def eigen_taakbalk_id(app_id=TAAKBALK_ID):
     """Vóór het venster opent: eigen AppUserModelID, zodat Windows de app niet onder 'Python' groepeert."""
     if sys.platform != "win32":
         return False
     try:
         import ctypes
-        return ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ctypes.c_wchar_p(TAAKBALK_ID)) == 0
+        return ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ctypes.c_wchar_p(app_id)) == 0
     except Exception:
         return False
 

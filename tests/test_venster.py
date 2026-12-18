@@ -84,3 +84,17 @@ def test_icoon_heeft_alle_maten():
     import os
     ico = Image.open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "ltc.ico"))
     assert {(16, 16), (32, 32), (48, 48), (256, 256)} <= set(ico.info["sizes"])
+
+
+def test_kijken_start_zonder_venster(tmp_path):
+    """18 dec: kijkstand 'LTC Foto's' start met eigen startpagina."""
+    import importlib.machinery, importlib.util, urllib.request
+    pad = os.path.join(HIER, "kijken.pyw")
+    spec = importlib.util.spec_from_loader("kijken_ltc", importlib.machinery.SourceFileLoader("kijken_ltc", pad))
+    kijkstart = importlib.util.module_from_spec(spec); spec.loader.exec_module(kijkstart)
+    url, app, srv = kijkstart.main(["--demo", "--demo-map", str(tmp_path / "d"), "--geen-venster", "--poort", "18910"])
+    try:
+        assert app.kijken is True
+        assert "LTC Foto's" in urllib.request.urlopen(url).read().decode()
+    finally:
+        srv.shutdown(); srv.server_close()
