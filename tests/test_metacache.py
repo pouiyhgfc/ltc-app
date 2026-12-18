@@ -45,16 +45,31 @@ def test_veranderd_bestand_wordt_opnieuw_gelezen(bib, teller):
 
 
 def test_leeg_resultaat_wordt_onthouden(bib, monkeypatch):
+    """ExifTool gaf het bestand terug, maar zonder datum/GPS: onthouden, niet elke keer opnieuw lezen."""
     p = os.path.join(bib["bibliotheek"], "2025", "IMG_20250301_120000.jpg")
     n = {"n": 0}
 
     def leeg(exiftool, paden):
         n["n"] += 1
-        return {}
+        return {os.path.normcase(os.path.normpath(x)): {"SourceFile": x} for x in paden}
     monkeypatch.setattr(media, "exif", leeg)
-    assert metacache.lees(bib, [p]) == {}
-    assert metacache.lees(bib, [p]) == {}
+    assert list(metacache.lees(bib, [p]).values()) == [{"SourceFile": p}]
+    metacache.lees(bib, [p])
     assert n["n"] == 1
+
+
+def test_mislukte_exiftool_wordt_niet_onthouden(bib, monkeypatch):
+    """18 dec: time-out of fout = geen antwoord voor dat bestand -> niet als 'zonder datum' vastleggen."""
+    p = os.path.join(bib["bibliotheek"], "2025", "IMG_20250301_120000.jpg")
+    n = {"n": 0}
+
+    def mislukt(exiftool, paden):
+        n["n"] += 1
+        return {}
+    monkeypatch.setattr(media, "exif", mislukt)
+    assert metacache.lees(bib, [p]) == {}
+    metacache.lees(bib, [p])
+    assert n["n"] == 2                                  # volgende keer opnieuw proberen
 
 
 def test_kapotte_db_herstelt(bib, teller):

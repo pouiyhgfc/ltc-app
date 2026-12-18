@@ -81,6 +81,7 @@ def _lees_db(cfg, paden):
             rec = json.loads(b[2])
             if rec:
                 treffers[k] = rec
+            # leeg record (oude versie van de cache): telt als treffer zonder gegevens
         else:
             missers.append((p, g, m))
     return treffers, missers
@@ -91,7 +92,8 @@ def _bewaar(cfg, gelezen, missers):
     try:
         with c:
             c.executemany("INSERT OR REPLACE INTO meta(pad,g,m,j) VALUES(?,?,?,?)",
-                          [(_sleutel(p), g, m, json.dumps(gelezen.get(_sleutel(p), {}))) for p, g, m in missers if g is not None])
+                          [(_sleutel(p), g, m, json.dumps(gelezen[_sleutel(p)])) for p, g, m in missers
+                           if g is not None and _sleutel(p) in gelezen])   # geen antwoord (time-out/fout): niet onthouden
     finally:
         c.close()
 
