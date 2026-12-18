@@ -86,7 +86,7 @@ main > .schermkop { position: sticky; top: 0; z-index: 3; flex: none; background
 .bib .melding.zone-status { flex: none; margin: .35rem 0 .45rem; max-width: none; }
 .fotovak { flex: 1; min-height: 0; overflow-y: auto; padding-right: .4rem; user-select: none; }
 .dag { margin: 1rem 0 .3rem; font: 600 .95rem var(--kop); color: var(--zacht); border-bottom: 1px solid var(--lijn); padding-bottom: .2rem; }
-.raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.raster { content-visibility: auto; contain-intrinsic-size: auto 600px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
 .raster .foto { position: relative; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; border: 3px solid transparent; cursor: pointer; background: #eef1f5; padding: 0; }
 .raster .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .raster .foto.gekozen { border-color: var(--accent); }

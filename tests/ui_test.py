@@ -96,6 +96,8 @@ def route(pw, poort):
     page.locator(".boom button", has_text="Filipijnen (Davao)").first.click()
     expect(page.locator(".raster .foto").first).to_be_visible(timeout=15000)
     voor = page.locator(".raster .foto").count()
+    assert page.evaluate("[...document.querySelectorAll('.raster')].length > 0 && [...document.querySelectorAll('.raster')].every((r) => getComputedStyle(r).contentVisibility === 'auto')"), "dag-secties missen content-visibility: auto"
+    assert page.evaluate("[...document.querySelectorAll('.fotovak img')].every((i) => i.decoding === 'async' && i.loading === 'lazy')")
     fotos = page.locator(".raster .foto")
     fotos.nth(0).click(); fotos.nth(1).click(modifiers=["Control"]); fotos.nth(2).click(modifiers=["Control"])
     expect(page.locator(".bibbalk")).to_contain_text("3 geselecteerd")

@@ -325,7 +325,7 @@ async function BibliotheekScherm() {
     updateMapKnoppen();
     vak.replaceChildren(...(m.dagen.length ? m.dagen.flatMap((d) => [
       el("button", { class: "dag", title: "Hele dag selecteren", onclick: (e) => kiesDag(d, e) }, `${dagNaam(d.dag)} · ${d.items.length}`),
-      el("div", { class: "raster" }, d.items.map((it) => el("button", { class: "foto", "data-pad": it.pad, title: it.naam, draggable: "false",
+      el("div", { class: "raster", "data-dag": d.dag || "zonder-datum" }, d.items.map((it) => el("button", { class: "foto", "data-pad": it.pad, title: it.naam, draggable: "false",
         onclick: (e) => kies(it, e), ondblclick: () => toonGroot(items, items.indexOf(it)) }, thumb(it.pad, it.naam))))]) : [el("p", { class: "leeg" }, "Deze map is leeg.")]));
     zetTelling();
   };
@@ -341,7 +341,7 @@ async function BibliotheekScherm() {
     naamKop.textContent = rel; naamKop.title = rel;
     melding.zet();
     zetTelling();
-    vak.replaceChildren(el("p", { class: "leeg" }, "Laden…"));
+    vak.replaceChildren(el("p", { class: "leeg" }, "Laden… (eerste keer kan even duren)"));
     const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
     if (!actief() || open !== rel) return;
     items = m.dagen.flatMap((d) => d.items);

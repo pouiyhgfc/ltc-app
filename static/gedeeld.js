@@ -25,7 +25,7 @@ function el(tag, attrs, ...kids) {
 const claim = (c) => { const t = (c.dataset.token = Math.random().toString(36)); return () => c.dataset.token === t; };
 // replaceChildren zou null als tekst "null" tonen; vul() laat lege onderdelen weg.
 const vul = (c, ...kids) => c.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
-const thumb = (pad, alt) => el("img", { class: "duim", src: "/api/thumb?pad=" + encodeURIComponent(pad), alt: alt || "", loading: "lazy" });
+const thumb = (pad, alt) => el("img", { class: "duim", src: "/api/thumb?pad=" + encodeURIComponent(pad), alt: alt || "", loading: "lazy", decoding: "async" });
 // Pad zoals jij het kent: vanaf de bibliotheek (2026/2026-09 Davao/...), altijd met /.
 const kort = (p) => {
   const s = (p || "").replace(/\\/g, "/"), i = s.lastIndexOf("/Fotobibliotheek/");
