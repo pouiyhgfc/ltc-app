@@ -1,6 +1,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import json, os, sys, shutil
+os.environ.setdefault("LTC_GEEN_OPWARMEN", "1")   # tests starten de app als server: geen achtergrond-opwarmen
 import pytest
 
 HIER = os.path.dirname(os.path.abspath(__file__))

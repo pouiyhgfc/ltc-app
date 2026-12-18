@@ -53,6 +53,7 @@ class App:
         self.taken = Taakbeheer(self.ctx, self.acties)
         self.herstart = False                            # True: na het sluiten stopt het proces met herstart.CODE
         self.meta_plan = None                            # laatste proef van 'Gegevens aanpassen'
+        self.opwarm_stop = None                          # Event: stopt het opwarmen op de achtergrond
         self.sluit = None                                # stopt server of venster; gezet door wie de app start
 
 
@@ -70,36 +71,101 @@ def _mappen(ctx):
     return uit
 
 
-def _maak_thumb(cfg, pad, groot=False):
-    from PIL import Image, ImageDraw, ImageOps
+_THUMB_SEM = threading.BoundedSemaphore(3)             # miniaturen maken: hooguit 3 tegelijk (grote foto's/video's zijn zwaar)
+
+
+def _thumb_pad(cfg, pad, groot=False):
     d = os.path.join(cfg["werkmap"], "thumbs")
-    os.makedirs(d, exist_ok=True)
     st = os.stat(pad)
     maat = 1600 if groot else 320
-    t = os.path.join(d, hashlib.sha1(f"{pad}|{st.st_size}|{st.st_mtime}|{maat}".encode()).hexdigest() + ".jpg")
-    if not os.path.exists(t):
-        Image.MAX_IMAGE_PIXELS = 400_000_000                     # 108-200 MP telefoonfoto's zijn echt, geen aanval
-        video = os.path.splitext(pad)[1].lower() in media.VIDEO
-        im = videobeeld(pad) if video else None
-        try:
-            if im is None and not video:
-                with Image.open(pad) as bron:
-                    bron.draft("RGB", (maat, maat))                    # JPEG: direct verkleind inlezen (veel sneller)
-                    im = ImageOps.exif_transpose(bron).convert("RGB")  # staand blijft staand
-            if im is None:
-                raise ValueError("geen beeld")
-            im.thumbnail((maat, maat))
-        except Exception:
-            im = None
-        if im is None:                                               # geen beeld: donker vlak, NIET bewaren
-            im = Image.new("RGB", (320, 240), (40, 38, 36))          # (anders blijft het donker, ook als het later wel lukt,
-            t = os.path.join(d, "_mislukt.jpg")                     #  bv. na een codec-installatie; 15 dec)
-        if video:                                                    # speelknopje zodat je ziet dat het een video is
-            w, h = im.size; r = max(14, min(w, h) // 9); cx, cy = w // 2, h // 2
-            dr = ImageDraw.Draw(im, "RGBA"); dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 140))
-            dr.polygon([(cx - r * .35, cy - r * .5), (cx - r * .35, cy + r * .5), (cx + r * .55, cy)], fill=(255, 255, 255, 230))
-        im.save(t, quality=80)
+    return d, maat, os.path.join(d, hashlib.sha1(f"{pad}|{st.st_size}|{st.st_mtime}|{maat}".encode()).hexdigest() + ".jpg")
+
+
+def _bouw_thumb(pad, d, maat, t):
+    from PIL import Image, ImageDraw, ImageOps
+    Image.MAX_IMAGE_PIXELS = 400_000_000                     # 108-200 MP telefoonfoto's zijn echt, geen aanval
+    video = os.path.splitext(pad)[1].lower() in media.VIDEO
+    im = videobeeld(pad) if video else None
+    try:
+        if im is None and not video:
+            with Image.open(pad) as bron:
+                bron.draft("RGB", (maat, maat))                    # JPEG: direct verkleind inlezen (veel sneller)
+                im = ImageOps.exif_transpose(bron).convert("RGB")  # staand blijft staand
+        if im is None:
+            raise ValueError("geen beeld")
+        im.thumbnail((maat, maat))
+    except Exception:
+        im = None
+    if im is None:                                               # geen beeld: donker vlak, NIET bewaren
+        im = Image.new("RGB", (320, 240), (40, 38, 36))          # (anders blijft het donker, ook als het later wel lukt,
+        t = os.path.join(d, "_mislukt.jpg")                     #  bv. na een codec-installatie; 15 dec)
+    if video:                                                    # speelknopje zodat je ziet dat het een video is
+        w, h = im.size; r = max(14, min(w, h) // 9); cx, cy = w // 2, h // 2
+        dr = ImageDraw.Draw(im, "RGBA"); dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 140))
+        dr.polygon([(cx - r * .35, cy - r * .5), (cx - r * .35, cy + r * .5), (cx + r * .55, cy)], fill=(255, 255, 255, 230))
+    tmp = f"{t}.{threading.get_ident()}.tmp"                     # atomair: een tweede lezer ziet nooit een half bestand
+    im.save(tmp, format="JPEG", quality=80)
+    os.replace(tmp, t)
     return t
+
+
+def _maak_thumb(cfg, pad, groot=False):
+    d, maat, t = _thumb_pad(cfg, pad, groot)
+    os.makedirs(d, exist_ok=True)
+    if not os.path.exists(t):
+        with _THUMB_SEM:                                         # alleen het maken wacht; lezen uit de cache nooit
+            if not os.path.exists(t):
+                t = _bouw_thumb(pad, d, maat, t)
+    return t
+
+
+def thumbs_opwarmen(cfg, stop, wacht_als=lambda: False):
+    """Kleine miniaturen (320) voor de hele bibliotheek, nieuwste jaar eerst, één tegelijk, bestaande overslaan.
+    Geeft het aantal nieuw gemaakte miniaturen terug."""
+    import time
+    bib = cfg["bibliotheek"]
+    if not os.path.isdir(bib):
+        return 0
+    paden = []
+    for dd, dirs, fs in os.walk(bib):
+        dirs[:] = sorted((x for x in dirs if not x.startswith(".")), reverse=True)
+        paden += [os.path.join(dd, f) for f in sorted(fs) if media.is_media(f) and not f.endswith(".part")]
+    paden.sort(key=lambda p: os.path.relpath(p, bib), reverse=True)
+    n = 0
+    for p in paden:
+        while wacht_als():
+            if stop.is_set():
+                return n
+            time.sleep(1)
+        if stop.is_set():
+            return n
+        try:
+            if os.path.exists(_thumb_pad(cfg, p)[2]):
+                continue
+            _maak_thumb(cfg, p)
+            n += 1
+        except Exception:
+            pass                                                 # één kapot bestand mag het opwarmen niet stoppen
+    return n
+
+
+def _opwarmen(app, stop):
+    """Achtergrondthread bij app-start: eerst metadata, dan miniaturen; pauzeert zolang er een actie loopt."""
+    import time
+    from kern import metacache
+    cfg = app.ctx.cfg
+
+    def bezig():
+        return (app.taken.status() or {}).get("fase") in BEZIG
+    t0 = time.time()
+    try:
+        print("Opwarmen: start (metadata en miniaturen)")
+        a = metacache.opwarmen(cfg, stop, bezig)
+        b = thumbs_opwarmen(cfg, stop, bezig)
+        print(f"Opwarmen: klaar, {a} bestanden gelezen, {b} nieuwe miniaturen, {time.time() - t0:.0f} s"
+              + (" (gestopt)" if stop.is_set() else ""))
+    except Exception as e:                                       # de cache is een versnelling: nooit een probleem
+        print(f"Opwarmen: gestopt door fout ({type(e).__name__}: {e})")
 
 
 def maak_handler(app):
@@ -285,6 +351,9 @@ def start(cfg, poort=None, browser=True):
             break
         except OSError:
             continue
+    app.opwarm_stop = threading.Event()
+    if not os.environ.get("LTC_GEEN_OPWARMEN"):             # tests zetten dit; ook in --demo wel opwarmen
+        threading.Thread(target=_opwarmen, args=(app, app.opwarm_stop), daemon=True, name="opwarmen").start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"Fotobeheer draait op {url}  (stoppen: Ctrl+C)")
     if browser:
