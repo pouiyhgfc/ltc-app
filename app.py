@@ -1,6 +1,6 @@
 """Fotobeheer (prototype). Start: python app.py [--config config.json] [--demo] [--geen-browser]
 Alleen bereikbaar vanaf deze laptop (127.0.0.1)."""
-import argparse, hashlib, json, mimetypes, os, sys, threading, time, webbrowser
+import argparse, hashlib, json, mimetypes, os, re, sys, threading, time, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -9,7 +9,7 @@ sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
-from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine
+from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
@@ -55,6 +55,7 @@ class App:
         self.meta_plan = None                            # laatste proef van 'Gegevens aanpassen'
         self.opwarm_stop = None                          # Event: stopt het opwarmen op de achtergrond
         self.sluit = None                                # stopt server of venster; gezet door wie de app start
+        self.kijken = False                              # 18 dec: kijkstand 'LTC Foto's' (alleen kijken)
 
 
 def _eis_rustig(app):
@@ -218,6 +219,60 @@ def maak_handler(app):
             self.end_headers()
             self.wfile.write(b)
 
+        def _stream(self, pad, ctype):
+            """18 dec (kijkstand): bestand in blokken sturen, met Range zodat je in video's kunt doorspoelen."""
+            n = os.path.getsize(pad)
+            van, tot, code = 0, n - 1, 200
+            m = re.match(r"bytes=(\d*)-(\d*)$", (self.headers.get("Range") or "").strip())
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    van = int(m.group(1)); tot = min(int(m.group(2)), n - 1) if m.group(2) else n - 1
+                else:
+                    van = max(0, n - int(m.group(2)))
+                if van >= n or van > tot:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{n}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                code = 206
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(tot - van + 1))
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {van}-{tot}/{n}")
+            self.end_headers()
+            with open(pad, "rb") as f:
+                f.seek(van)
+                over = tot - van + 1
+                while over > 0:
+                    b = f.read(min(1 << 20, over))
+                    if not b:
+                        break
+                    self.wfile.write(b)
+                    over -= len(b)
+
+        def _kijk_get(self, p, q):
+            pad = kijken.in_bib(ctx.cfg, q.get("pad", [""])[0])
+            if p == "/api/kijk/bestand":
+                return self._stream(*kijken.bron(ctx.cfg, pad))
+            if p == "/api/kijk/video":
+                return self._json({"codec": kijken.codec(pad), "omzet": kijken.omzet_status(ctx.cfg, pad)})
+            return self._json({"fout": "onbekend adres"}, 404)
+
+        def _kijk_post(self, p, body):
+            pad = kijken.in_bib(ctx.cfg, body.get("pad") or "")
+            if p == "/api/kijk/omzetten":
+                return self._json({"omzet": kijken.start_omzetten(ctx.cfg, pad)})
+            if p == "/api/kijk/verkenner":
+                if sys.platform != "win32":
+                    return self._json({"ok": False})
+                import subprocess
+                subprocess.Popen(["explorer", "/select,", pad])
+                return self._json({"ok": True})
+            return self._json({"fout": "onbekend adres"}, 404)
+
         def _host_ok(self):
             h = (self.headers.get("Host") or "").split(":")[0]
             return h in ("127.0.0.1", "localhost")
@@ -228,8 +283,13 @@ def maak_handler(app):
             u = urlparse(self.path)
             p, q = u.path, parse_qs(u.query)
             try:
+                if p.startswith("/api/kijk/"):
+                    try:
+                        return self._kijk_get(p, q)
+                    except ValueError:
+                        return self._json({"fout": "geen toegang"}, 403)
                 if p in ("/", "/index.html"):
-                    return self._bestand(os.path.join(STATIC, "index.html"))
+                    return self._bestand(os.path.join(STATIC, "kijken.html" if app.kijken else "index.html"))
                 if p.startswith("/static/"):
                     naam = os.path.basename(p)
                     return self._bestand(os.path.join(STATIC, naam))
@@ -282,6 +342,13 @@ def maak_handler(app):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+                if p.startswith("/api/kijk/"):
+                    try:
+                        return self._kijk_post(p, body)
+                    except ValueError:
+                        return self._json({"fout": "geen toegang"}, 403)
+                if app.kijken:
+                    return self._json({"fout": "alleen kijken"}, 403)
                 if p.startswith("/api/proef/"):
                     return self._json({"id": app.taken.start_proef(p.rsplit("/", 1)[1])})
                 if p == "/api/uitvoeren":
@@ -363,8 +430,9 @@ def videobeeld(pad, maat=1600, threads=2):
     return None
 
 
-def start(cfg, poort=None, browser=True):
+def start(cfg, poort=None, browser=True, kijken=False):
     app = App(cfg)
+    app.kijken = kijken
     poort = poort or cfg["poort"]
     for p in range(poort, poort + 20):
         try:
@@ -373,7 +441,7 @@ def start(cfg, poort=None, browser=True):
         except OSError:
             continue
     app.opwarm_stop = threading.Event()
-    if not os.environ.get("LTC_GEEN_OPWARMEN"):             # tests zetten dit; ook in --demo wel opwarmen
+    if not kijken and not os.environ.get("LTC_GEEN_OPWARMEN"):   # kijkstand: alleen miniaturen op verzoek             # tests zetten dit; ook in --demo wel opwarmen
         threading.Thread(target=_opwarmen, args=(app, app.opwarm_stop), daemon=True, name="opwarmen").start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"Fotobeheer draait op {url}  (stoppen: Ctrl+C)")
