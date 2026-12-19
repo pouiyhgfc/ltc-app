@@ -413,6 +413,8 @@ def maak_handler(app):
                     return self._json(metadata.uitvoeren(ctx.cfg, plan, ctx.log))
                 if p == "/api/bib/hernoem":
                     return self._json(bibliotheek.hernoem_map(ctx.cfg, body.get("map"), body.get("nieuw"), ctx.log, ctx.trips()))
+                if p == "/api/bib/map/weggooien":          # 19 dec: map naar quarantaine (Ctrl+Z = terug)
+                    return self._json(bibliotheek.map_weggooien(ctx.cfg, body.get("map"), ctx.log, ctx.trips()))
                 if p == "/api/bib/samenvoegen":
                     return self._json(bibliotheek.voeg_samen(ctx.cfg, body.get("bron"), body.get("doel"), ctx.log, ctx.trips()))
                 if p == "/api/quarantaine/open":
@@ -447,7 +449,7 @@ def videobeeld(pad, maat=1600, threads=2):
     return None
 
 
-KIJK_MAG = {"/api/bib/weggooien", "/api/bib/ongedaan"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
+KIJK_MAG = {"/api/bib/weggooien", "/api/bib/ongedaan", "/api/bib/map/weggooien"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
 
 
 def start(cfg, poort=None, browser=True, kijken=False):

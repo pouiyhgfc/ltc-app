@@ -21,6 +21,8 @@ def server(poort):
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-i", os.path.join(HIER, "sjabloon.mp4"), "-c:v", "libx265",
                     "-tag:v", "hvc1", "-an", os.path.join(map26, "hevc-test.mp4")], check=True)
     shutil.copy(os.path.join(HIER, "sjabloon.mp4"), os.path.join(map26, "h264-test.mp4"))
+    weg = os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub")                 # 19 dec: map weggooien
+    os.makedirs(weg); Image.new("RGB", (64, 48)).save(os.path.join(weg, "w.jpg"))
     a, srv = appmod.start(cfg, poort=poort, browser=False, kijken=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{srv.server_address[1]}", srv, cfg
@@ -131,6 +133,16 @@ def route(pw, poort):
     page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.videoWidth > 0; }", timeout=60000)
     page.keyboard.press("Escape")
     expect(page.locator("#groot")).to_be_hidden()
+    # 19 dec: map weggooien en met Ctrl+Z terug
+    page.locator('.kmap[title="2022/Weggooitest"]').click()
+    page.locator("#mapweg").click()
+    page.locator("#mapwegja").click()
+    expect(page.locator('.kmap[title="2022/Weggooitest"]')).to_have_count(0, timeout=15000)
+    assert os.path.exists(os.path.join(cfg["quarantaine"], "Weggegooid", "2022", "Weggooitest", "sub", "w.jpg"))
+    assert not os.path.exists(os.path.join(cfg["bibliotheek"], "2022", "Weggooitest"))
+    page.keyboard.press("Control+z")
+    expect(page.locator('.kmap[title="2022/Weggooitest"]')).to_have_count(1, timeout=15000)
+    assert os.path.exists(os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub", "w.jpg"))
     br.close(); srv.shutdown()
     return fouten
 

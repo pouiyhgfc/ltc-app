@@ -273,7 +273,9 @@ async function BibliotheekScherm() {
     onclick: () => openHernoem() }, kortbaar("Hernoem map", "✎"));
   const knopSamen = el("button", { class: "knop stil", "aria-label": "Samenvoegen", title: "Voeg deze map samen met een andere map", disabled: true,
     onclick: () => openSamen() }, kortbaar("Samenvoegen", "⇄"));
-  const kopRij = el("div", { class: "bibkop" }, naamKop, knopHernoem, knopSamen);
+  const knopMapWeg = el("button", { class: "knop stil", "aria-label": "Map weggooien", title: "Gooi deze map weg (naar de quarantaine)", disabled: true,
+    onclick: () => openMapWeg() }, kortbaar("Map weggooien", "🗑"));
+  const kopRij = el("div", { class: "bibkop" }, naamKop, knopHernoem, knopSamen, knopMapWeg);
   const telling = el("strong", { class: "teller" }, "—");
   const doel = el("select", { "aria-label": "Doelmap", disabled: true }, el("option", { value: "" }, "Verplaats naar…"));
   const knopVerplaats = el("button", { class: "knop hoofd", "aria-label": "Verplaats", title: "Verplaats naar gekozen map", disabled: true,
@@ -304,6 +306,7 @@ async function BibliotheekScherm() {
     knopHernoem.disabled = verboden;
     knopSamen.disabled = verboden || geenDoel;
     const reden = open && verboden ? "Albums en Screenshots & app-afbeeldingen kun je niet hernoemen of samenvoegen" : "";
+    knopMapWeg.disabled = !open || verboden;
     knopHernoem.title = reden || "Hernoem deze map";
     knopSamen.title = reden || (geenDoel ? "Geen andere map beschikbaar om mee samen te voegen" : "Voeg deze map samen met een andere map");
   };
@@ -480,6 +483,30 @@ async function BibliotheekScherm() {
     vul(dialoog, vorm);
     dialoog.showModal();
     kiesDoel.focus();
+  };
+  const openMapWeg = () => {                         // 19 dec: map weggooien, met bevestiging
+    if (!open || isBeschermd(open)) return;
+    const n = items.length, sub = boom.filter((b) => b.rel.startsWith(open + "/")).length;
+    const fout = el("div", { class: "melding fout", hidden: true });
+    const ok = el("button", { type: "submit", class: "knop hoofd" }, "Weggooien");
+    const ann = el("button", { type: "button", class: "knop stil", onclick: () => dialoog.close() }, "Annuleren");
+    const vorm = el("form", { onsubmit: async (e) => {
+      e.preventDefault(); fout.hidden = true; ok.disabled = true;
+      try {
+        const r = await API.post("/api/bib/map/weggooien", { map: open });
+        dialoog.close();
+        resetMap(); await laadBoom();
+        meld("goed", `Map ${r.map} weggegooid (${r.gedaan} bestanden naar de quarantaine). Ctrl+Z zet dit terug.`);
+      } catch (err) { fout.textContent = err.message; fout.hidden = false; ok.disabled = false; }
+    } },
+      el("h3", {}, "Map weggooien"),
+      el("p", { class: "uitleg" }, `${open}: ${n} bestanden${sub ? ` en ${sub} submap${sub > 1 ? "pen" : ""}` : ""} gaan naar de quarantaine. Ctrl+Z zet alles terug.`),
+      isTripmap(open) ? el("div", { class: "melding let" }, "Let op: dit is een tripmap. Haal de trip ook weg in het scherm Trips, anders maakt 'Trips bijwerken' hem later opnieuw.") : null,
+      fout,
+      el("div", { class: "knoppen" }, ok, ann));
+    vul(dialoog, vorm);
+    dialoog.showModal();
+    ok.focus();
   };
   const openMeta = () => {                           // 17 dec: datum/tijd/plek aanpassen: eerst Proef, dan Uitvoeren
     if (!gekozen.size) return meld("fout", "Kies eerst foto's om aan te passen.");

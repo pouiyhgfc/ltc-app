@@ -41,13 +41,42 @@ async function openMap(rel, naTonen) {
   if (naTonen) naTonen();
 }
 
+// 19 dec: map weggooien (naar quarantaine, Ctrl+Z = terug); Albums en Screenshots niet
+const beschermd = (rel) => ["albums", "screenshots & app-afbeeldingen"].includes((rel || "").split("/")[0].toLowerCase());
+function rasterKop() {
+  if (!open) return null;
+  return el("div", { class: "krasterkop" }, el("strong", {}, open),
+    beschermd(open) ? null : el("button", { class: "knop", type: "button", id: "mapweg", title: "Deze map weggooien (naar de quarantaine)",
+      onclick: () => vraagMapWeg() }, "🗑 Map weggooien"));
+}
+
+function vraagMapWeg() {
+  const rel = open, sub = boom.filter((b) => b.rel.startsWith(rel + "/")).length;
+  const dlg = el("dialog", { class: "kdialoog", onclose: () => dlg.remove() });
+  const ja = el("button", { class: "knop hoofd", type: "button", id: "mapwegja", onclick: async () => {
+    ja.disabled = true;
+    try {
+      const r = await API.post("/api/bib/map/weggooien", { map: rel });
+      dlg.close();
+      open = null; items = []; dagen = [];
+      try { boom = await API.get("/api/bib/boom"); } catch (e) { /* lijst later */ }
+      tekenMappen(); vul($("raster"), el("p", { class: "leeg" }, "Kies links een map."));
+      toast(`Map weggegooid (${r.gedaan} bestanden) · Ctrl+Z = terug`);
+    } catch (e) { dlg.close(); toast(e.message || "Weggooien lukte niet."); }
+  } }, "Weggooien");
+  dlg.append(el("h3", {}, "Map weggooien?"),
+    el("p", {}, `${rel}: ${items.length} bestanden${sub ? ` en ${sub} submap${sub > 1 ? "pen" : ""}` : ""} gaan naar de quarantaine. Ctrl+Z zet alles terug.`),
+    el("div", { class: "kdialoogknoppen" }, ja, el("button", { class: "knop", type: "button", onclick: () => dlg.close() }, "Annuleren")));
+  document.body.append(dlg); dlg.showModal(); ja.focus();
+}
+
 function tekenRaster() {
-  vul($("raster"), items.length ? dagen.flatMap((d) => [
+  vul($("raster"), rasterKop(), ...(items.length ? dagen.flatMap((d) => [
     el("div", { class: "kdag" }, `${dagTekst(d.dag)} · ${d.items.length}`),
     el("div", { class: "kgrid" }, d.items.map((it) => el("button", { class: "kfoto" + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, title: it.naam,
       onclick: (e) => klikFoto(e, it) },
       thumb(it.pad, it.naam), it.video ? el("span", { class: "kplay", "aria-hidden": "true" }, "▶") : null))),
-  ]) : [el("p", { class: "leeg" }, "Deze map is leeg.")]);
+  ]) : [el("p", { class: "leeg" }, "Deze map is leeg.")]));
 }
 
 function klikFoto(e, it) {
@@ -328,6 +357,7 @@ $("volscherm").addEventListener("click", schakelVolscherm);
 
 document.addEventListener("keydown", (e) => {
   if (e.target && (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
+  if (document.querySelector("dialog[open]")) return;            // 19 dec: niet weggooien achter een vraag langs
   const k = e.key;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "z" || k === "Z")) { e.preventDefault(); maakOngedaan(); return; }
   if (e.ctrlKey || e.altKey || e.metaKey) return;

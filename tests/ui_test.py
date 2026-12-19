@@ -138,6 +138,11 @@ def route(pw, poort):
     page.locator(".raster .foto").first.dblclick()
     page.wait_for_function("document.querySelector('.groot video') && document.querySelector('.groot video').videoWidth > 0", timeout=20000)
     page.keyboard.press("Escape"); expect(page.locator(".groot")).to_have_count(0)
+    page.locator("button[aria-label='Map weggooien']").click()                # 19 dec: map weggooien + Ctrl+Z
+    page.locator("dialog[open] button[type=submit]").click()
+    expect(page.locator(".boom button", has_text="Videotest")).to_have_count(0, timeout=15000)
+    page.keyboard.press("Control+z")
+    expect(page.locator(".boom button", has_text="Videotest")).to_have_count(1, timeout=15000)
     page.locator(".boom button", has_text="Filipijnen (Davao)").first.click()
     expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
     fotos.nth(0).click(); fotos.nth(1).click(modifiers=["Shift"])

@@ -24,7 +24,7 @@ def pad(cfg, rel):
 def test_boom_telt_mappen(bib):
     cfg, log = bib
     b = {x["rel"]: x["n"] for x in bb.boom(cfg["bibliotheek"])}
-    assert b[DAVAO] == len([f for f in os.listdir(pad(cfg, DAVAO)) if f.endswith(".jpg")]) >= 2 and b["2025"] >= 1 and "2026/2026-08 Taiwan exchange/2026-10-15 Taipei" not in b
+    assert b[DAVAO] == len([f for f in os.listdir(pad(cfg, DAVAO)) if f.endswith(".jpg")]) >= 2 and b["2025"] >= 1 and b["2026/2026-08 Taiwan exchange/2026-10-15 Taipei"] == 0   # 19 dec: lege map zichtbaar (om weg te gooien)
 
 
 def test_inhoud_per_dag(bib):
@@ -199,3 +199,30 @@ def test_hernoem_en_samenvoegen_geweigerd(tmp_path):
     assert os.path.exists(pad(cfg, "Albums/Vakantie/a.jpg"))
     assert os.path.exists(pad(cfg, "2026/Map1/Sub/d.jpg"))
 
+
+
+def test_map_weggooien_en_ongedaan(tmp_path):
+    """19 dec: map weggooien -> alles naar <quarantaine>/Weggegooid/<map>, map weg; Ctrl+Z zet alles terug."""
+    cfg, log = _cfg(tmp_path)
+    _schrijf(pad(cfg, "2026/Oud/a.jpg"), b"foto-a")
+    _schrijf(pad(cfg, "2026/Oud/sub/b.mp4"), b"video-b")
+    _schrijf(pad(cfg, "2026/Oud/desktop.ini"), b"x")
+    _schrijf(pad(cfg, "2026/Blijft/c.jpg"), b"foto-c")
+    r = bb.map_weggooien(cfg, "2026/Oud", log, trips=[{"map": "2026/Oud"}])
+    assert r == {"map": "2026/Oud", "gedaan": 3, "tripmap": True}
+    assert not os.path.exists(pad(cfg, "2026/Oud")) and os.path.exists(pad(cfg, "2026/Blijft/c.jpg"))
+    q = os.path.join(cfg["quarantaine"], bb.WEGGEGOOID, "2026", "Oud")
+    assert open(os.path.join(q, "sub", "b.mp4"), "rb").read() == b"video-b"
+    assert bb.ongedaan(cfg, log)["teruggezet"] == 3
+    assert open(pad(cfg, "2026/Oud/sub/b.mp4"), "rb").read() == b"video-b"
+
+
+def test_lege_map_weggooien_en_geweigerd(tmp_path):
+    cfg, log = _cfg(tmp_path)
+    os.makedirs(pad(cfg, "2026/Leeg/ook leeg"))
+    _schrijf(pad(cfg, "Albums/Vakantie/a.jpg"), b"1")
+    assert bb.map_weggooien(cfg, "2026/Leeg", log)["gedaan"] == 0
+    assert not os.path.exists(pad(cfg, "2026/Leeg")) and os.path.isdir(pad(cfg, "2026"))
+    for fout in ("", ".", "../buiten", "Albums/Vakantie", "2026/BestaatNiet"):
+        with pytest.raises(ValueError):
+            bb.map_weggooien(cfg, fout, log)

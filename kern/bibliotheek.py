@@ -10,12 +10,13 @@ _ONGELDIG_NAAM = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 def boom(bib):
-    """Alle mappen met minstens één foto of video er direct in: [{"rel", "n"}], gesorteerd."""
+    """Alle mappen [{"rel", "n"}], gesorteerd; n = foto's en video's er direct in.
+    19 dec: ook lege mappen en mappen met alleen submappen (n = 0), zodat je ze kunt zien en weggooien."""
     uit = []
     for d, dirs, fs in os.walk(bib):
         dirs[:] = sorted(x for x in dirs if not x.startswith("."))
         n = sum(1 for f in fs if media.is_media(f) and not f.endswith(".part"))
-        if n and d != bib:
+        if d != bib:
             uit.append({"rel": os.path.relpath(d, bib).replace("\\", "/"), "n": n})
     return sorted(uit, key=lambda x: x["rel"])
 
@@ -224,6 +225,27 @@ def voeg_samen(cfg, bron_rel, doel_rel, log, trips=None):
         raise ValueError("Je kunt een map niet samenvoegen met een submap van zichzelf.")
     gedaan = _verplaats_map_bestanden(cfg, bron_pad, doel_pad, log)
     return {"van": bron_norm, "naar": doel_norm, "gedaan": gedaan, "tripmap": _is_tripmap(trips, bron_norm)}
+
+
+def map_weggooien(cfg, rel, log, trips=None):
+    """19 dec: een map (met submappen) weggooien: elk bestand naar <quarantaine>/Weggegooid/<map>, daarna de lege
+    mappen weg. Nooit wissen; één batch, dus Ctrl+Z zet alles terug. Een lege map verdwijnt gewoon."""
+    bron_pad, bron_norm = _mag_map(cfg, rel)
+    if not os.path.isdir(bron_pad):
+        raise ValueError("Kies een bestaande map.")
+    doel = os.path.join(cfg["quarantaine"], WEGGEGOOID, *bron_norm.split("/"))
+    gedaan = _verplaats_map_bestanden(cfg, bron_pad, doel, log)
+    try:
+        os.rmdir(bron_pad)                               # alleen als hij nu leeg is
+    except OSError:
+        pass
+    if gedaan == 0:
+        _ruim_leeg_op(doel, cfg["quarantaine"])          # geen lege mappen achterlaten in de quarantaine
+        try:
+            os.rmdir(doel)
+        except OSError:
+            pass
+    return {"map": bron_norm, "gedaan": gedaan, "tripmap": _is_tripmap(trips, bron_norm)}
 
 
 def ongedaan(cfg, log):
