@@ -25,7 +25,8 @@ function tekenMappen() {
   vul($("mappen"), jaren.length ? jaren.flatMap((j) => [
     el("div", { class: "kjaar" }, j),
     ...perJaar.get(j).map((b) => el("button", { class: "kmap" + (b.rel === open ? " aan" : ""), type: "button", title: b.rel, onclick: () => openMap(b.rel) },
-      el("span", {}, b.rel.split("/").slice(1).join("/") || b.rel), el("span", { class: "n" }, b.n))),
+      el("span", { style: `padding-left:${Math.max(0, b.rel.split("/").length - 2) * 12}px` },
+        b.rel.includes("/") ? b.rel.split("/").pop() : "Losse foto's"), el("span", { class: "n" }, b.n))),
   ]) : [el("p", { class: "leeg" }, "Geen mappen gevonden.")]);
 }
 
