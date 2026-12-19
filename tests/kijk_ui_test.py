@@ -1,0 +1,90 @@
+"""Klikt door de kijkstand (map, raster, groot beeld, HEIC, HEVC omzetten). Gebruik: python tests/kijk_ui_test.py"""
+import os, subprocess, sys, tempfile, threading
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HIER)); sys.path.insert(0, HIER)
+from playwright.sync_api import sync_playwright, expect
+from PIL import Image
+import pillow_heif, imageio_ffmpeg
+import demo, app as appmod
+from kern.config import laad_config
+
+CHROME = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
+
+
+def server(poort):
+    root = tempfile.mkdtemp()
+    cfg = laad_config(demo.maak_demo(os.path.join(root, "d"), opnieuw=True))
+    map26 = os.path.join(cfg["bibliotheek"], "2026")
+    os.makedirs(map26, exist_ok=True)
+    pillow_heif.register_heif_opener()
+    Image.new("RGB", (800, 600), (200, 80, 40)).save(os.path.join(map26, "heic-test.heic"), format="HEIF")
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-i", os.path.join(HIER, "sjabloon.mp4"), "-c:v", "libx265",
+                    "-tag:v", "hvc1", "-an", os.path.join(map26, "hevc-test.mp4")], check=True)
+    a, srv = appmod.start(cfg, poort=poort, browser=False, kijken=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{srv.server_address[1]}", srv
+
+
+def route(pw, poort):
+    base, srv = server(poort)
+    br = pw.chromium.launch(executable_path=CHROME)
+    page = br.new_page(viewport={"width": 1280, "height": 820})
+    fouten = []
+    page.on("console", lambda m: m.type == "error" and "favicon" not in m.text and "404" not in m.text and "network" not in m.text.lower() and fouten.append(m.text))
+    page.on("pageerror", lambda e: fouten.append(str(e)))
+    page.goto(base + "/")
+    assert "LTC Foto's" in page.title()
+    expect(page.locator(".kmap").first).to_be_visible(timeout=15000)
+    # jaren: nieuwste boven
+    jaren = [t.strip() for t in page.locator(".kjaar").all_inner_texts()]
+    assert jaren == sorted(jaren, reverse=True), jaren
+    # map met de bestanden uit 2026 openen
+    kandidaat = page.locator('.kmap[title="2026"]')
+    expect(kandidaat).to_have_count(1)
+    kandidaat.click()
+    expect(page.locator(".kfoto").first).to_be_visible(timeout=20000)
+    assert page.locator(".kfoto .kplay").count() >= 1, "geen ▶ bij video's"
+    page.screenshot(path="/tmp/kijk_raster.png")
+    # foto klikken -> groot beeld, pijltje verandert teller, Esc terug
+    heic = page.locator('.kfoto[data-pad$="heic-test.heic"]')
+    expect(heic).to_have_count(1)
+    heic.click()
+    expect(page.locator("#groot")).to_be_visible()
+    img = page.locator("#podium img.kbeeld")
+    expect(img).to_be_visible()
+    page.wait_for_function("() => { const i = document.querySelector('#podium img.kbeeld'); return i && i.complete && i.naturalWidth > 0; }", timeout=20000)
+    assert img.evaluate("i => i.naturalWidth") > 0, "HEIC toont geen beeld"
+    t1 = page.locator("#teller").inner_text()
+    assert " van " in t1, t1
+    page.screenshot(path="/tmp/kijk_groot.png")
+    # zoom met scrollwiel, daarna bladeren zet terug op 1
+    page.mouse.move(640, 400); page.mouse.wheel(0, -300)
+    assert img.evaluate("i => i.style.transform").count("scale(1)") == 0, "zoom werkte niet"
+    page.keyboard.press("ArrowRight" if not t1.startswith(f"{page.locator('.kfoto').count()} ") else "ArrowLeft")
+    page.wait_for_function("t => document.querySelector('#teller').innerText !== t", arg=t1, timeout=10000)
+    assert page.locator("#strip button.aan").count() == 1
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+    expect(page.locator(".kfoto").first).to_be_visible()
+    # HEVC: headless Chrome speelt dit niet -> omzetten
+    page.locator('.kfoto[data-pad$="hevc-test.mp4"]').click()
+    expect(page.locator("#omzetten")).to_be_visible(timeout=20000)
+    expect(page.locator("#podium")).to_contain_text("Deze video kan dit venster niet direct afspelen.")
+    page.locator("#omzetten").click()
+    page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.videoWidth > 0; }", timeout=60000)
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+    br.close(); srv.shutdown()
+    return fouten
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        try:
+            f = route(pw, 18920)
+            print(f"kijkroute geslaagd; paginafouten: {f or 'geen'}")
+            sys.exit(1 if f else 0)
+        except Exception as e:
+            import traceback; regel = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("kijk_ui_test.py")][-1]
+            print(f"MISLUKT (regel {regel}): {type(e).__name__}: {str(e)[:600]}")
+            sys.exit(1)

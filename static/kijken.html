@@ -1,12 +1,30 @@
 <!doctype html>
-<html lang="nl">
-<head>
-<meta charset="utf-8">
+<html lang="nl" data-accent="oranje"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LTC Foto's</title>
 <link rel="icon" href="/static/favicon.png">
+<link rel="stylesheet" href="/static/gedeeld.css">
+<link rel="stylesheet" href="/static/thema.css">
+<link rel="stylesheet" href="/static/kijken.css">
 </head>
-<body>
-<h1>LTC Foto's</h1>
-<p>Het scherm van de kijkstand komt hier (Task 4).</p>
-</body>
-</html>
+<body class="kijk">
+<div class="kijkapp">
+  <nav class="kmappen" aria-label="Mappen">
+    <div class="kmerk">LTC Foto's</div>
+    <input id="zoek" type="search" placeholder="Zoek map…" aria-label="Zoek map" autocomplete="off">
+    <div id="mappen" class="klijst"></div>
+  </nav>
+  <main id="raster" class="kraster" aria-live="polite"><p class="leeg">Kies links een map.</p></main>
+</div>
+<div id="groot" class="kgroot" hidden>
+  <div class="kbovenin">
+    <button id="terug" class="knop stil" type="button" title="Terug naar raster (Esc)">← Terug</button>
+    <span id="mappad" class="kpad"></span>
+    <span id="teller" class="kteller"></span>
+    <button id="verkenner" class="knop" type="button">Toon in Verkenner</button>
+  </div>
+  <div id="podium" class="kpodium"></div>
+  <div id="strip" class="kstrip" aria-label="Filmstrip"></div>
+</div>
+<script src="/static/gedeeld.js"></script>
+<script src="/static/kijken.js"></script>
+</body></html>
