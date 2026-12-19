@@ -159,31 +159,52 @@ async function StartScherm() {
 }
 
 function sleepSelectie(vak, opties) {
-  // slepen = rechthoek (pas na 5 px, zodat een gewone klik een klik blijft)
+  // slepen = rechthoek (pas na 5 px, zodat een gewone klik een klik blijft).
+  // 19 dec: rekent in de inhoud van het raster (niet het scherm), scrollt mee aan de rand, zodat een hele maand kan.
   vak.addEventListener("mousedown", (e) => {
     if (e.button !== 0 || !opties.actief() || e.target.closest(".dag")) return;
     const box = vak.getBoundingClientRect();
     if (e.clientX >= box.left + vak.clientWidth || e.clientY >= box.top + vak.clientHeight) return;
     e.preventDefault();
-    const x0 = e.clientX, y0 = e.clientY, basis = (e.ctrlKey || e.metaKey) ? opties.basis() : new Set();
-    let rh = null, vlag = 0;
+    const a = document.activeElement;                  // 19 dec: toetsen (Delete, Ctrl+A) horen nu bij het raster
+    if (a && a.matches && a.matches("input, select, textarea")) a.blur();
+    const sy = () => vak.scrollTop;
+    const x0 = e.clientX, y0 = e.clientY + sy(), basis = (e.ctrlKey || e.metaKey) ? opties.basis() : new Set();
+    let rh = null, vlag = 0, mx = e.clientX, my = e.clientY, rol = 0;
     const fotos = [...vak.querySelectorAll(".foto")];
-    const beweeg = (ev) => {
-      const [l, t, r, b] = [Math.min(x0, ev.clientX), Math.min(y0, ev.clientY), Math.max(x0, ev.clientX), Math.max(y0, ev.clientY)];
-      if (!rh) { if (r - l < 5 && b - t < 5) return; rh = el("div", { class: "sleeprechthoek" }); document.body.append(rh); }
-      Object.assign(rh.style, { left: l + "px", top: t + "px", width: r - l + "px", height: b - t + "px" });
+    const tel = () => {
+      const top = Math.min(y0, my + sy()), bod = Math.max(y0, my + sy()), l = Math.min(x0, mx), r = Math.max(x0, mx);
+      const b = vak.getBoundingClientRect();
+      Object.assign(rh.style, { left: l + "px", width: r - l + "px",
+        top: Math.max(b.top, top - sy()) + "px", height: Math.max(0, Math.min(b.bottom, bod - sy()) - Math.max(b.top, top - sy())) + "px" });
       cancelAnimationFrame(vlag);
       vlag = requestAnimationFrame(() => {
         const nieuw = new Set(basis);
-        for (const f of fotos) { const q = f.getBoundingClientRect(); if (q.right > l && q.left < r && q.bottom > t && q.top < b) nieuw.add(f.dataset.pad); }
+        for (const f of fotos) { const q = f.getBoundingClientRect(); const qt = q.top + sy(), qb = q.bottom + sy();
+          if (q.right > l && q.left < r && qb > top && qt < bod) nieuw.add(f.dataset.pad); }
         opties.zet(nieuw);
       });
     };
+    const randRol = () => {                            // muis bij de boven- of onderrand: meescrollen
+      const b = vak.getBoundingClientRect();
+      const v = my > b.bottom - 40 ? Math.min(40, my - (b.bottom - 40)) : my < b.top + 40 ? -Math.min(40, b.top + 40 - my) : 0;
+      if (v) { vak.scrollTop += v; tel(); }
+      rol = v ? requestAnimationFrame(randRol) : 0;
+    };
+    const beweeg = (ev) => {
+      mx = ev.clientX; my = ev.clientY;
+      if (!rh) { if (Math.abs(mx - x0) < 5 && Math.abs(my + sy() - y0) < 5) return; rh = el("div", { class: "sleeprechthoek" }); document.body.append(rh); }
+      tel();
+      if (!rol) randRol();
+    };
+    const opScroll = () => { if (rh) tel(); };          // ook scrollen met het wieltje tijdens het slepen
     const los = () => {
       document.removeEventListener("mousemove", beweeg); document.removeEventListener("mouseup", los);
+      vak.removeEventListener("scroll", opScroll); cancelAnimationFrame(rol); rol = 0;
       if (rh) { rh.remove(); opties.na(); }
     };
     document.addEventListener("mousemove", beweeg); document.addEventListener("mouseup", los);
+    vak.addEventListener("scroll", opScroll);
   });
 }
 
@@ -218,7 +239,7 @@ async function BibliotheekScherm() {
   const knopTerug = el("button", { class: "knop stil", "aria-label": "Ongedaan maken", title: "Ongedaan maken (Ctrl+Z)",
     onclick: () => terug() }, kortbaar("Ongedaan maken", "↶"));
   const balk = el("div", { class: "bibbalk zone-werkbalk" }, telling, doel, knopVerplaats, knopMeta, knopWeg, knopTerug);
-  const hulpTekst = "Klik, Ctrl+klik, Shift+klik of sleep om te kiezen · klik op een dag = hele dag · Ctrl+A alles · Delete weggooien · Ctrl+Z terug";
+  const hulpTekst = "Klik, Ctrl+klik, Shift+klik of sleep om te kiezen · klik op een dag = hele dag, Shift+klik op een latere dag = alles daartussen · Ctrl+A alles · Delete weggooien · Ctrl+Z terug";
   const hulp = el("p", { class: "bibhulp", title: hulpTekst }, hulpTekst);
   const melding = Statusregel("een-regel");
   const vak = el("div", { class: "fotovak" }, el("p", { class: "leeg" }, "Kies links een map."));
@@ -290,8 +311,14 @@ async function BibliotheekScherm() {
   };
   const kiesDag = (d, e) => {
     const pads = d.items.map((x) => x.pad);
-    gekozen = (e.ctrlKey || e.metaKey) ? new Set([...gekozen, ...pads]) : new Set(pads);
-    laatst = items.indexOf(d.items[0]);
+    const eerste = items.indexOf(d.items[0]), laatste = items.indexOf(d.items[d.items.length - 1]);
+    if (e.shiftKey && laatst != null) {               // 19 dec: Shift+klik op een dag = alles t/m die dag (hele maand in 2 klikken)
+      const reeks = items.slice(Math.min(laatst, eerste), Math.max(laatst, laatste) + 1).map((x) => x.pad);
+      gekozen = (e.ctrlKey || e.metaKey) ? new Set([...gekozen, ...reeks]) : new Set(reeks);
+    } else {
+      gekozen = (e.ctrlKey || e.metaKey) ? new Set([...gekozen, ...pads]) : new Set(pads);
+      laatst = eerste;
+    }
     teken();
   };
   const dagNaam = (d) => d ? new Date(d + "T12:00").toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "long", year: "numeric" }) : "Zonder datum";
@@ -554,7 +581,7 @@ async function BibliotheekScherm() {
   };
   const toetsen = (e) => {
     if (!actief()) return document.removeEventListener("keydown", toetsen);
-    if (document.querySelector(".groot, dialog[open]") || e.target.closest("input, select, textarea")) return;
+    if (document.querySelector(".groot, dialog[open]") || e.target.closest("input, textarea")) return;   // 19 dec: een keuzemenu blokkeert Delete niet meer
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && e.key.toLowerCase() === "a" && open) { e.preventDefault(); gekozen = new Set(items.map((x) => x.pad)); teken(); }
     else if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); terug(); }

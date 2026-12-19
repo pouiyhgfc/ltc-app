@@ -123,6 +123,15 @@ def route(pw, poort):
     expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
     page.wait_for_function("[...document.querySelectorAll('.fotovak img')].every((i) => i.complete)")   # rijen liggen stil
     assert page.evaluate("window.__laden") == 0, "17 dec: geen 'Laden…' na Delete of Ctrl+Z"
+    page.locator(".bibbalk select").first.focus()                         # 19 dec: Delete werkt ook als een keuzemenu nog actief was
+    fotos.nth(0).click(); page.keyboard.press("Delete")
+    expect(page.locator(".raster .foto")).to_have_count(voor - 1, timeout=15000)
+    page.keyboard.press("Control+z"); expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
+    dagen = page.locator(".dag")                                           # 19 dec: Shift+klik op een latere dag = alles ertussen
+    if dagen.count() > 1:
+        dagen.first.click(); dagen.last.click(modifiers=["Shift"])
+        expect(page.locator(".foto.gekozen")).to_have_count(voor)
+    page.keyboard.press("Escape")
     fotos.nth(0).click(); fotos.nth(1).click(modifiers=["Shift"])
     expect(page.locator(".bibbalk")).to_contain_text("2 geselecteerd")
     page.screenshot(path=f"{UIT}/4-bibliotheek.png")
