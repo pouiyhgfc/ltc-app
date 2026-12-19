@@ -12,14 +12,14 @@ TAAKBALK_ID = "Idries.LTCFotos"
 class VensterApi:
     """19 dec: volledig scherm via het venster zelf (de browser-fullscreen werkt niet in pywebview)."""
     def __init__(self):
-        self.venster = None
-        self.vol = False
+        self._venster = None                     # met _: pywebview loopt anders het hele venster-object af (crash)
+        self._vol = False
 
     def volscherm(self, aan):
-        if self.venster is not None and bool(aan) != self.vol:
-            self.venster.toggle_fullscreen()
-            self.vol = bool(aan)
-        return self.vol
+        if self._venster is not None and bool(aan) != self._vol:
+            self._venster.toggle_fullscreen()
+            self._vol = bool(aan)
+        return self._vol
 
 
 def main(argv=None):
@@ -56,7 +56,7 @@ def main(argv=None):
     import webview                                       # pywebview: WebView2 (zit in Windows 11)
     venster.eigen_taakbalk_id(TAAKBALK_ID)               # eigen knop in de taakbalk, los van de LTC-app
     api = VensterApi()
-    api.venster = webview.create_window(TITEL, url, width=1280, height=820, min_size=(560, 480), js_api=api)
+    api._venster = webview.create_window(TITEL, url, width=1280, height=820, min_size=(560, 480), js_api=api)
     webview.start(icon=os.path.join(HIER, "static", "ltc.ico"))
     srv.shutdown()
     srv.server_close()

@@ -111,7 +111,8 @@ def test_kijken_volscherm_via_venster():
         n = 0
         def toggle_fullscreen(self):
             Nep.n += 1
-    api = k.VensterApi(); api.venster = Nep()
+    api = k.VensterApi(); api._venster = Nep()
+    assert all(n.startswith("_") or callable(getattr(api, n)) for n in vars(api))   # pywebview mag geen objecten aflopen
     assert api.volscherm(True) is True and Nep.n == 1
     assert api.volscherm(True) is True and Nep.n == 1          # al aan: niet nog eens schakelen
     assert api.volscherm(False) is False and Nep.n == 2
