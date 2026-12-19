@@ -62,3 +62,27 @@ def test_controleer_plaats_tegen_wereldlijst(tmp_path):
     assert any("Kaohsiung" in x for x in pl.controleer(cfg, "Kaohsuing", "Taiwan"))
     assert pl.controleer(cfg, "Kaohsiung", "Taiwan") == []
     assert pl.netjes(cfg, "kaohsiung", "plaats") == "Kaohsiung"
+
+
+def test_elke_schrijfwijze_wordt_standaard(tmp_path):
+    """19 dec: Munich/Muenchen/München -> München; Engelse landnamen -> Nederlands."""
+    cfg = _cfg(tmp_path)
+    for x in ("Munich", "muenchen", "München", "Munchen"):
+        assert pl.netjes(cfg, x, "plaats") == "München"
+    assert pl.netjes(cfg, "Antwerp", "plaats") == "Antwerpen"
+    assert pl.netjes(cfg, "Philippines", "land") == "Filipijnen"
+    assert pl.netjes(cfg, "usa", "land") == "Verenigde Staten"
+    assert pl.netjes(cfg, "Holland", "land") == "Nederland"
+    h = pl.herken(cfg, "Munich", "")
+    assert h["plaats"] == "München" and h["plaats_land"] == "Duitsland"
+
+
+def test_land_eerst_geeft_betere_herkenning(tmp_path):
+    cfg = _cfg(tmp_path)
+    assert all(x["land"] == "Taiwan" for x in pl.zoek(cfg, "ta", land="Taiwan"))
+    assert pl.zoek(cfg, "kao", land="Taiwan")[0]["naam"] == "Kaohsiung"
+    assert pl.herken(cfg, "Rotterdam", "Verenigde Staten")["plaats_land"] == "Verenigde Staten"
+    assert pl.herken(cfg, "Rotterdam", "")["plaats_land"] == "Nederland"
+    h = pl.herken(cfg, "Davao", "Taiwan")
+    assert h["ander_land"] and h["plaats_land"] == "Filipijnen"
+    assert any("ligt in Filipijnen" in x for x in pl.controleer(cfg, "Davao", "Taiwan"))

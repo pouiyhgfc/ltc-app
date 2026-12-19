@@ -21,7 +21,8 @@ def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", lan
     """Wat er per bestand zou veranderen; schrijft niets."""
     from kern.bibliotheek import _in_bib
     from kern import plaatsen
-    plaats, land = plaatsen.netjes(cfg, plaats, "plaats", tz_trips), plaatsen.netjes(cfg, land, "land", tz_trips)
+    land = plaatsen.netjes(cfg, land, "land", tz_trips)
+    plaats = plaatsen.netjes(cfg, plaats, "plaats", tz_trips, land=land)
     if not (datum or plek or plaats or land):
         raise ValueError("Vul een datum of plek in")
     if not paden:

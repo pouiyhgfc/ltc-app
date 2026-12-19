@@ -421,25 +421,32 @@ async function BibliotheekScherm() {
     const plaats = el("input", { type: "text", "aria-label": "Plaats", list: "dl-plaatsen", autocomplete: "off" });
     const land = el("input", { type: "text", "aria-label": "Land", list: "dl-landen", autocomplete: "off" });
     const hintPlaats = el("small", { class: "metahint", hidden: true }), hintLand = el("small", { class: "metahint", hidden: true });
-    const toonHint = (veld, h, tekst, s) => {               // "Bedoel je X?" met klikbare suggestie
-      if (!tekst && !s) { h.hidden = true; return; }
-      h.replaceChildren(s ? "Bedoel je " : tekst, ...(s ? [el("button", { type: "button", class: "linkknop",
-        onclick: () => { veld.value = s; veld.dispatchEvent(new Event("input")); } }, s), "?"] : []));
-      h.hidden = false; };
-    let wacht = null;
+    const knop = (tekst, doe) => el("button", { type: "button", class: "linkknop", onclick: doe }, tekst);
+    const zet = (veld, w) => { veld.value = w; veld.dispatchEvent(new Event("input")); };
+    const toonHint = (h, delen, info) => { h.classList.toggle("info", !!info); h.replaceChildren(...delen); h.hidden = !delen.length; };
+    let wacht = null, laatst = null;
     const controleer = () => { clearTimeout(wacht); wacht = setTimeout(async () => {
       const pv = plaats.value.trim(), lv = land.value.trim();
       try {
         const v = await API.get(`/api/bib/plaatsen/check?plaats=${encodeURIComponent(pv)}&land=${encodeURIComponent(lv)}`);
         if (pv !== plaats.value.trim() || lv !== land.value.trim()) return;      // intussen verder getypt
-        toonHint(land, hintLand, v.land_onbekend && !v.land ? "Dit land ken ik niet." : "", v.land);
-        toonHint(plaats, hintPlaats, "", v.plaats);
+        laatst = v;
+        if (v.land_onbekend) toonHint(hintLand, v.land_tip ? ["Bedoel je ", knop(v.land_tip, () => zet(land, v.land_tip)), "?"] : ["Dit land ken ik niet."]);
+        else toonHint(hintLand, v.land && v.land !== lv ? ["Wordt: " + v.land] : [], true);
+        if (v.plaats_tip) toonHint(hintPlaats, ["Bedoel je ", knop(v.plaats_tip, () => zet(plaats, v.plaats_tip)), "?"]);
+        else if (v.ander_land) toonHint(hintPlaats, [`${v.plaats} ligt in ${v.plaats_land}. `, knop("Land aanpassen", () => zet(land, v.plaats_land))]);
+        else toonHint(hintPlaats, v.plaats && (v.plaats !== pv || !lv) ? ["Wordt: " + v.plaats + (v.plaats_land ? ` (${v.plaats_land})` : "")] : [], true);
         if (pv.length >= 2) {
-          const r = await API.get("/api/bib/plaatsen/zoek?q=" + encodeURIComponent(pv));
+          const r = await API.get(`/api/bib/plaatsen/zoek?q=${encodeURIComponent(pv)}&land=${encodeURIComponent(v.land || "")}`);
           dlPlaats.replaceChildren(...r.map((x) => el("option", { value: x.naam, label: x.land || "eerder gebruikt" })));
         }
       } catch (e) { /* alleen hulp; niet erg als het mislukt */ }
     }, 200); };
+    // bij verlaten van het veld: standaardnaam overnemen, en het land van de plaats als het land nog leeg is
+    plaats.addEventListener("change", () => { const v = laatst; if (!v || v.ander_land || !v.plaats) return;
+      if (plaats.value.trim() !== v.plaats) zet(plaats, v.plaats);
+      if (!land.value.trim() && v.plaats_land) zet(land, v.plaats_land); });
+    land.addEventListener("change", () => { const v = laatst; if (v && v.land && land.value.trim() !== v.land) zet(land, v.land); });
     plaats.addEventListener("input", controleer);
     land.addEventListener("input", controleer);
     plek.addEventListener("change", async () => {           // plek gekozen: plaats en land uit de GPS invullen

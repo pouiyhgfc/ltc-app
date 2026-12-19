@@ -191,3 +191,10 @@ def test_proef_maakt_plaats_en_land_netjes_en_waarschuwt(tmp_path):
     assert "Davao" in pl.bekend(cfg)["plaatsen"]
     w = md.proef(cfg, TZ_TRIPS, [a], plaats="Davoa", land="Filipinen")["waarschuwingen"]
     assert any("Davao" in x for x in w) and any("Filipijnen" in x for x in w)
+
+
+def test_proef_standaardiseert_plaats_met_land(tmp_path):
+    cfg, _ = _cfg(tmp_path)
+    a = _foto(cfg, "2026/a.jpg", "2026:09:28 08:44:00")
+    it = md.proef(cfg, TZ_TRIPS, [a], plaats="Munich", land="Germany")["items"][0]
+    assert (it["plaats"], it["land"]) == ("München", "Duitsland")

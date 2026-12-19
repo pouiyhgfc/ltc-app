@@ -146,7 +146,13 @@ def route(pw, poort):
     page.locator(".metapaneel input[aria-label=Plaats]").fill("Kaohsuing")                     # wereldlijst steden
     page.locator(".metapaneel .metahint .linkknop").filter(has_text="Kaohsiung").click()
     expect(page.locator(".metapaneel input[aria-label=Plaats]")).to_have_value("Kaohsiung")
+    page.locator(".metapaneel input[aria-label=Plaats]").fill("Munich")                        # andere schrijfwijze
+    expect(page.locator(".metapaneel .metahint.info").first).to_contain_text("München (Duitsland)")
+    page.locator(".metapaneel input[aria-label=Plaats]").blur()
+    expect(page.locator(".metapaneel input[aria-label=Plaats]")).to_have_value("München")
+    expect(page.locator(".metapaneel input[aria-label=Land]")).to_have_value("Duitsland")
     page.locator(".metapaneel input[aria-label=Plaats]").fill("")
+    page.locator(".metapaneel input[aria-label=Land]").fill("")
     expect(page.locator(".metapaneel").get_by_role("button", name="Uitvoeren")).to_be_disabled()
     page.locator(".metapaneel input[type=date]").fill("2024-05-06")
     page.locator(".metapaneel").get_by_role("button", name="Proef").click()

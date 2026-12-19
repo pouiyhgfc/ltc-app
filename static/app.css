@@ -150,3 +150,4 @@ button.dag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 /* 19 dec: hint bij een mogelijke tikfout in plaats/land */
 .metahint { display: block; margin-top: .25em; font-size: .85em; color: var(--oranje); }
 .linkknop { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.metahint.info { color: inherit; opacity: .75; }
