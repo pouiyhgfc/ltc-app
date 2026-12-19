@@ -103,10 +103,17 @@ async function maakOngedaan() {
   finally { bezig = false; }
 }
 
-function schakelVolscherm() {
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+// 19 dec: in het app-venster (pywebview) werkt de browser-fullscreen niet; dan het venster zelf volledig scherm
+let volAan = false;
+const pyApi = () => window.pywebview && window.pywebview.api && window.pywebview.api.volscherm ? window.pywebview.api : null;
+function schakelVolscherm(aan) {
+  const nieuw = aan === undefined ? !(volAan || document.fullscreenElement) : aan;
+  const api = pyApi();
+  if (api) { api.volscherm(nieuw).then((v) => { volAan = !!v; }).catch(() => {}); return; }
+  if (!nieuw) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
   else document.documentElement.requestFullscreen().catch(() => {});
 }
+const isVol = () => volAan || !!document.fullscreenElement;
 
 // ---------- groot beeld ----------
 const groot = () => !$("groot").hidden;
@@ -307,7 +314,7 @@ function sluitGroot() {
   tikken++;
   vul($("podium"));
   $("groot").hidden = true;
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (isVol()) schakelVolscherm(false);
   const k = document.querySelector(`.kfoto[data-pad="${CSS.escape(items[index] ? items[index].pad : "")}"]`);
   if (k) k.focus({ preventScroll: false });
 }
@@ -336,7 +343,10 @@ document.addEventListener("keydown", (e) => {
   if (e.target && e.target.tagName === "INPUT" && (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown")) e.target.blur();
   if (k === "ArrowRight") { e.preventDefault(); toonGroot(index + 1); }
   else if (k === "ArrowLeft") { e.preventDefault(); toonGroot(index - 1); }
-  else if (k === "Escape") { e.preventDefault(); if (!document.fullscreenElement) sluitGroot(); }
+  else if (k === "Escape") { e.preventDefault(); if (isVol()) schakelVolscherm(false); else sluitGroot(); }
+  else if (k === "+" || k === "=") { e.preventDefault(); zoomOp(zoom.z * 1.25, zoom.x, zoom.y); }   // 19 dec: vergroten met toetsen
+  else if (k === "-") { e.preventDefault(); zoomOp(zoom.z * 0.8, zoom.x, zoom.y); }
+  else if (k === "0") { e.preventDefault(); zoomOp(1, 0, 0); }
   else if (k === "Delete") { e.preventDefault(); if (items[index]) weggooi([items[index].pad]); }
   else if (k === "f" || k === "F") { e.preventDefault(); schakelVolscherm(); }
   else videoToets(e);

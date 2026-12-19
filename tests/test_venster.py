@@ -98,3 +98,20 @@ def test_kijken_start_zonder_venster(tmp_path):
         assert "LTC Foto's" in urllib.request.urlopen(url).read().decode()
     finally:
         srv.shutdown(); srv.server_close()
+
+
+def test_kijken_volscherm_via_venster():
+    """19 dec: F/⛶ schakelt het pywebview-venster, niet de browser-fullscreen."""
+    import importlib.machinery, importlib.util
+    pad = os.path.join(HIER, "kijken.pyw")
+    spec = importlib.util.spec_from_loader("kijken_ltc2", importlib.machinery.SourceFileLoader("kijken_ltc2", pad))
+    k = importlib.util.module_from_spec(spec); spec.loader.exec_module(k)
+
+    class Nep:
+        n = 0
+        def toggle_fullscreen(self):
+            Nep.n += 1
+    api = k.VensterApi(); api.venster = Nep()
+    assert api.volscherm(True) is True and Nep.n == 1
+    assert api.volscherm(True) is True and Nep.n == 1          # al aan: niet nog eens schakelen
+    assert api.volscherm(False) is False and Nep.n == 2
