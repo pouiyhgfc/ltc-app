@@ -150,3 +150,30 @@ def test_inhoud_geeft_tijd_en_gps(tmp_path):
     _foto(cfg, "2026/a.jpg", "2026:09:15 08:05:00", gps=(7.07, 125.61))
     it = bb.inhoud(cfg, "2026", [])["dagen"][0]["items"][0]
     assert it["tijd"] == "08:05" and abs(it["gps"][0] - 7.07) < 1e-4
+
+
+def test_huidig_toont_gemeenschappelijke_waarden(tmp_path):
+    """19 dec: het paneel vult in wat er al in zit; verschilt het per foto, dan leeg + in 'verschilt'."""
+    cfg, _ = _cfg(tmp_path)
+    a = _foto(cfg, "2026/a.jpg", "2026:09:28 08:44:00", gps=(7.07, 125.61))
+    b = _foto(cfg, "2026/b.jpg", "2026:09:28 10:15:00", gps=(7.07, 125.61))
+    for p in (a, b):
+        testdata.exif(p, "-XMP:City=Davao", "-XMP:Country=Filipijnen")
+    h = md.huidig(cfg, TZ_TRIPS, [a, b])
+    assert h["datum"] == "2026-09-28" and h["tijd"] is None
+    assert h["plaats"] == "Davao" and h["land"] == "Filipijnen"
+    assert h["gps"] == [7.07, 125.61] and h["met_gps"] == 2 and h["aantal"] == 2
+    assert h["verschilt"] == ["tijd"]
+    een = md.huidig(cfg, TZ_TRIPS, [a])
+    assert een["tijd"] == "08:44" and een["verschilt"] == []
+
+
+def test_huidig_verschillende_datums_en_leeg(tmp_path):
+    cfg, _ = _cfg(tmp_path)
+    a = _foto(cfg, "2026/a.jpg", "2026:09:28 08:44:00")
+    b = _foto(cfg, "2026/b.jpg", "2026:10:01 09:00:00")
+    h = md.huidig(cfg, TZ_TRIPS, [a, b])
+    assert h["datum"] is None and h["plaats"] is None and h["land"] is None and h["gps"] is None
+    assert h["met_gps"] == 0 and set(h["verschilt"]) == {"datum", "tijd"}
+    with pytest.raises(ValueError):
+        md.huidig(cfg, TZ_TRIPS, [os.path.join(cfg["bibliotheek"], "..", "x.jpg")])

@@ -425,14 +425,36 @@ async function BibliotheekScherm() {
     const ann = el("button", { type: "button", class: "knop stil", onclick: () => dlg.close() }, "Annuleren");
     let plan = false;
     const verouderd = () => { plan = false; ok.disabled = true; };
-    [datum, tijd, plek, plaats, land].forEach((v) => v.addEventListener("input", verouderd));
+    // 19 dec: velden tonen wat er nu in zit; alleen wat je zelf verandert wordt meegestuurd
+    const nu = el("p", { class: "uitleg metanu" }, "Nu: gegevens laden…");
+    const veranderd = new Set(), was = {};
+    [["datum", datum], ["tijd", tijd], ["plek", plek], ["plaats", plaats], ["land", land]].forEach(([k, v]) =>
+      v.addEventListener("input", () => { veranderd.add(k); verouderd(); }));
+    const dmj = (d) => d.split("-").reverse().join("-");
+    API.post("/api/bib/metadata/huidig", { paden: pads }).then((h) => {
+      const vs = new Set(h.verschilt || []);
+      if (h.datum && !veranderd.has("datum")) datum.value = was.datum = h.datum;
+      if (h.tijd && !veranderd.has("tijd")) tijd.value = was.tijd = h.tijd;
+      if (h.plaats && !veranderd.has("plaats")) plaats.value = was.plaats = h.plaats;
+      if (h.land && !veranderd.has("land")) land.value = was.land = h.land;
+      if (vs.has("plaats")) plaats.placeholder = "verschilt per foto";
+      if (vs.has("land")) land.placeholder = "verschilt per foto";
+      const delen = [h.datum ? dmj(h.datum) + (h.tijd ? " " + h.tijd : "") : (vs.has("datum") ? "verschillende datums" : "geen datum"),
+        [h.plaats, h.land].filter(Boolean).join(", ") || (vs.has("plaats") || vs.has("land") ? "verschillende plaatsen" : "geen plaats"),
+        h.aantal === 1 ? (h.met_gps ? "met locatie" : "zonder locatie") : `${h.met_gps} van ${h.aantal} met locatie`];
+      nu.textContent = "Nu: " + delen.join(" · ");
+    }).catch(() => { nu.textContent = "Nu: kon de huidige gegevens niet lezen."; });
+    const mee = (k, v) => veranderd.has(k) && v.value !== (was[k] || "") ? v.value : "";
     const toonFout = (t) => { fout.textContent = t; fout.hidden = !t; };
     proefKnop.onclick = async () => {
       toonFout(""); uitkomst.replaceChildren(); verouderd(); proefKnop.disabled = true;
       try {
         const [la, lo] = plek.value ? plek.value.split(",").map(Number) : [];
-        const r = await API.post("/api/bib/metadata/proef", { paden: pads, datum: datum.value, tijd: tijd.value,
-          plek: plek.value ? { lat: la, lon: lo } : null, plaats: plaats.value, land: land.value });
+        const t = mee("tijd", tijd), d = mee("datum", datum) || (t ? datum.value : "");
+        const pl = mee("plaats", plaats), ld = mee("land", land);
+        if (!d && !plek.value && !pl && !ld) throw new Error("Je hebt nog niets veranderd.");
+        const r = await API.post("/api/bib/metadata/proef", { paden: pads, datum: d, tijd: t,
+          plek: plek.value ? { lat: la, lon: lo } : null, plaats: pl, land: ld });
         uitkomst.replaceChildren(el("table", { class: "metatabel" },
           el("thead", {}, el("tr", {}, el("th", {}, "Naam"), el("th", {}, "Nu"), el("th", {}, "Wordt"))),
           el("tbody", {}, r.items.map((x) => el("tr", {}, el("td", {}, x.naam), el("td", {}, x.oud || "—"), el("td", {}, x.nieuw || x.oud || "—"))))),
@@ -453,8 +475,9 @@ async function BibliotheekScherm() {
     };
     vul(dlg, el("h3", {}, "Gegevens aanpassen"),
       el("p", { class: "uitleg" }, `${pads.length} geselecteerd. Er gaat eerst een kopie naar de quarantaine; Ctrl+Z zet terug.`),
+      nu,
       el("label", { class: "veldlabel" }, "Datum", datum),
-      el("label", { class: "veldlabel" }, "Tijd (leeg = eigen tijd houden)", tijd),
+      el("label", { class: "veldlabel" }, "Tijd (niet veranderen = eigen tijd houden)", tijd),
       el("label", { class: "veldlabel" }, "Plek overnemen van", plek),
       el("label", { class: "veldlabel" }, "Plaats", plaats),
       el("label", { class: "veldlabel" }, "Land", land),

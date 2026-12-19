@@ -384,6 +384,8 @@ def maak_handler(app):
                     return self._json(bibliotheek.weggooien(ctx.cfg, body.get("paden", []), ctx.log))
                 if p == "/api/bib/ongedaan":
                     return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log))
+                if p == "/api/bib/metadata/huidig":         # 19 dec: wat er nu in zit, voor het paneel
+                    return self._json(metadata.huidig(ctx.cfg, ctx.tijdzone_trips(), body.get("paden", [])))
                 if p == "/api/bib/metadata/proef":          # 17 dec: gegevens aanpassen, eerst proef
                     app.meta_plan = None
                     app.meta_plan = metadata.proef(ctx.cfg, ctx.tijdzone_trips(), body.get("paden", []), body.get("datum") or None,

@@ -1,6 +1,6 @@
 """17 dec: datum/tijd/plek van een selectie aanpassen vanuit Bibliotheek (proef -> uitvoeren -> Ctrl+Z).
 Ontwerp: docs/superpowers/specs/2026-12-17-metadata-aanpassen-design.md"""
-import os, re
+import json, os, re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from kern import media
@@ -75,6 +75,49 @@ def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", lan
     wie = "1 bestand krijgt" if len(items) == 1 else f"{len(items)} bestanden krijgen"
     return {"items": items, "melding": f"{wie} een nieuwe {wat}. "
                                        f"Eerst gaat een kopie van elk origineel naar de quarantaine ({BACKUP})."}
+
+
+def huidig(cfg, tz_trips, paden):
+    """19 dec: wat er nu in de selectie zit, voor het invullen van het paneel. Schrijft niets.
+    Een veld is alleen ingevuld als het voor alle bestanden gelijk is; anders None (en bij datum/tijd in 'verschilt')."""
+    from kern.bibliotheek import _in_bib
+    if not paden:
+        raise ValueError("Selecteer eerst foto's")
+    if len(paden) > MAX:
+        raise ValueError(f"Maximaal {MAX} bestanden per keer")
+    bronnen = sorted({_in_bib(cfg, p) for p in paden})
+    metas = media.exif(cfg["exiftool"], bronnen)
+    plek = {}
+    try:
+        out = media._exiftool(cfg["exiftool"], ["-j", "-XMP:City", "-XMP:Country"], bronnen, 300).stdout
+        for r in json.loads(out.decode("utf-8", "replace") or "[]"):
+            plek[os.path.normcase(os.path.normpath(r["SourceFile"]))] = r
+    except (ValueError, OSError):
+        pass
+    dagen, tijden, plaatsen, landen, gpsen = set(), set(), set(), set(), set()
+    met_gps = 0
+    for p in bronnen:
+        m = media.meta_van(metas, p)
+        d, _ = media.datum(p, m, tz_trips)
+        dagen.add(d.strftime("%Y-%m-%d") if d else None)
+        tijden.add(d.strftime("%H:%M") if d else None)
+        x = plek.get(os.path.normcase(os.path.normpath(p)), {})
+        plaatsen.add(str(x.get("City") or "").strip() or None)
+        landen.add(str(x.get("Country") or "").strip() or None)
+        la, lo = media.gps(m)
+        if la is not None:
+            met_gps += 1
+            gpsen.add((round(la, 5), round(lo, 5)))
+        else:
+            gpsen.add(None)
+
+    def een(s):
+        return next(iter(s)) if len(s) == 1 else None
+    g = een(gpsen)
+    return {"aantal": len(bronnen), "datum": een(dagen), "tijd": een(tijden), "plaats": een(plaatsen),
+            "land": een(landen), "gps": list(g) if g else None, "met_gps": met_gps,
+            "verschilt": [k for k, s in (("datum", dagen), ("tijd", tijden), ("plaats", plaatsen), ("land", landen),
+                                          ("gps", gpsen)) if len(s) > 1]}
 
 
 def _tags(it):

@@ -137,6 +137,8 @@ def route(pw, poort):
     expect(page.locator("#bibmeta")).to_be_enabled()
     page.locator("#bibmeta").click()
     expect(page.locator(".metapaneel")).to_be_visible()
+    expect(page.locator(".metapaneel .metanu")).not_to_contain_text("laden", timeout=15000)   # 19 dec: huidige gegevens zichtbaar
+    expect(page.locator(".metapaneel .metanu")).to_contain_text("met locatie")
     expect(page.locator(".metapaneel").get_by_role("button", name="Uitvoeren")).to_be_disabled()
     page.locator(".metapaneel input[type=date]").fill("2024-05-06")
     page.locator(".metapaneel").get_by_role("button", name="Proef").click()
