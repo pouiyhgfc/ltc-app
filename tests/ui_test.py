@@ -1,5 +1,5 @@
 """Klikt de hele route door de LTC-app en maakt screenshots. Gebruik: python tests/ui_test.py [uitmap]"""
-import json, os, sys, threading, tempfile, time
+import shutil, json, os, sys, threading, tempfile, time
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HIER)); sys.path.insert(0, HIER)
 from playwright.sync_api import sync_playwright, expect
@@ -14,6 +14,8 @@ CHROME = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") el
 def server(poort):
     root = tempfile.mkdtemp()
     cfg = laad_config(demo.maak_demo(os.path.join(root, "d"), opnieuw=True))
+    os.makedirs(os.path.join(cfg["bibliotheek"], "2022", "Videotest"))      # 19 dec: video in de grote weergave
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sjabloon.mp4"), os.path.join(cfg["bibliotheek"], "2022", "Videotest", "clip.mp4"))
     a, srv = appmod.start(cfg, poort=poort, browser=False)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{srv.server_address[1]}", srv, os.environ["NEP_ADB_DIR"]
@@ -132,6 +134,12 @@ def route(pw, poort):
         dagen.first.click(); dagen.last.click(modifiers=["Shift"])
         expect(page.locator(".foto.gekozen")).to_have_count(voor)
     page.keyboard.press("Escape")
+    page.locator(".boom button", has_text="Videotest").first.click()         # 19 dec: video afspelen in Bibliotheek
+    page.locator(".raster .foto").first.dblclick()
+    page.wait_for_function("document.querySelector('.groot video') && document.querySelector('.groot video').videoWidth > 0", timeout=20000)
+    page.keyboard.press("Escape"); expect(page.locator(".groot")).to_have_count(0)
+    page.locator(".boom button", has_text="Filipijnen (Davao)").first.click()
+    expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
     fotos.nth(0).click(); fotos.nth(1).click(modifiers=["Shift"])
     expect(page.locator(".bibbalk")).to_contain_text("2 geselecteerd")
     page.screenshot(path=f"{UIT}/4-bibliotheek.png")

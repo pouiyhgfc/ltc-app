@@ -209,9 +209,55 @@ function sleepSelectie(vak, opties) {
 }
 
 function toonGroot(items, i) {
-  const sluit = () => { laag.remove(); document.removeEventListener("keydown", toets); };
-  const toon = () => { const it = items[i]; vul(laag, el("div", {}, el("img", { src: "/api/thumb?groot=1&pad=" + encodeURIComponent(it.pad), alt: it.naam }), el("p", {}, `${it.naam} · ${i + 1} van ${items.length} · ←/→ bladeren, Esc sluiten`))); };
-  const toets = (e) => { if (e.key === "Escape") sluit(); if (e.key === "ArrowRight" && i < items.length - 1) { i++; toon(); } if (e.key === "ArrowLeft" && i > 0) { i--; toon(); } };
+  // 19 dec: video's spelen af (zelfde adressen als de kijkstand); speelt het venster hem niet, dan eenmalig omzetten.
+  let token = 0;
+  const sluit = () => { token++; laag.remove(); document.removeEventListener("keydown", toets); };
+  const bron = (p, nieuw) => "/api/kijk/bestand?pad=" + encodeURIComponent(p) + (nieuw ? "&v=" + Date.now() : "");
+  const speler = (it) => {
+    const doos = el("div", { class: "grootvideo" }), mijn = ++token;
+    let kapot = false;
+    const video = (nieuw) => {
+      const v = el("video", { controls: true, autoplay: true, src: bron(it.pad, nieuw) });
+      v.addEventListener("error", mislukt);
+      v.addEventListener("loadedmetadata", () => { if (v.videoWidth === 0) mislukt(); });
+      return v;
+    };
+    function mislukt() {
+      if (kapot || mijn !== token) return; kapot = true;
+      const regel = el("p", {}, "Deze video kan dit venster niet direct afspelen.");
+      const knop = el("button", { class: "knop hoofd", type: "button" }, "Omzetten (eenmalig)");
+      knop.addEventListener("click", async () => {
+        knop.hidden = true; regel.textContent = "Omzetten…";
+        try { await API.post("/api/kijk/omzetten", { pad: it.pad }); } catch (e) { regel.textContent = "Omzetten lukte niet."; knop.hidden = false; return; }
+        const tik = async () => {
+          if (mijn !== token) return;                      // ander bestand of gesloten: stoppen met kijken
+          try {
+            const st = (await API.get("/api/kijk/video?pad=" + encodeURIComponent(it.pad))).omzet || {};
+            if (st.fase === "klaar") { kapot = false; doos.replaceChildren(video(true)); return; }
+            if (st.fase === "fout") { regel.textContent = "Omzetten lukte niet."; knop.hidden = false; return; }
+            regel.textContent = `Omzetten… ${st.procent || 0}%`;
+          } catch (e) { /* volgende seconde opnieuw */ }
+          setTimeout(tik, 1000);
+        };
+        setTimeout(tik, 1000);
+      });
+      doos.replaceChildren(el("div", { class: "grootfout" }, regel, knop));
+    }
+    doos.append(video(false));
+    return doos;
+  };
+  const toon = () => {
+    const it = items[i];
+    const hulp = it.video ? "spatie afspelen/pauze · ←/→ bladeren · Esc sluiten" : "←/→ bladeren · Esc sluiten";
+    vul(laag, el("div", {}, it.video ? speler(it) : el("img", { src: "/api/thumb?groot=1&pad=" + encodeURIComponent(it.pad), alt: it.naam }),
+      el("p", {}, `${it.naam} · ${i + 1} van ${items.length} · ${hulp}`)));
+  };
+  const toets = (e) => {
+    if (e.key === "Escape") sluit();
+    else if (e.key === "ArrowRight" && i < items.length - 1) { e.preventDefault(); i++; toon(); }
+    else if (e.key === "ArrowLeft" && i > 0) { e.preventDefault(); i--; toon(); }
+    else if (e.key === " ") { const v = laag.querySelector("video"); if (v) { e.preventDefault(); v.paused ? v.play() : v.pause(); } }
+  };
   const laag = el("div", { class: "groot", onclick: (e) => e.target === laag && sluit() });
   document.body.append(laag); document.addEventListener("keydown", toets); toon();
 }
