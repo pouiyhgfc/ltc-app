@@ -75,9 +75,11 @@ def test_mislukte_exiftool_wordt_niet_onthouden(bib, monkeypatch):
 def test_kapotte_db_herstelt(bib, teller):
     bb.inhoud(bib, DAVAO, [])
     open(os.path.join(bib["werkmap"], metacache.NAAM), "wb").write(b"dit is geen database" * 100)
+    bb._MAPCACHE.clear()                                         # 19 dec: anders komt de map uit het geheugen
     r = bb.inhoud(bib, DAVAO, [])
     assert r["dagen"] and os.path.exists(os.path.join(bib["werkmap"], metacache.NAAM + ".kapot"))
     teller["n"] = 0
+    bb._MAPCACHE.clear()
     bb.inhoud(bib, DAVAO, [])
     assert teller["n"] == 0                                      # opnieuw opgebouwd en weer bruikbaar
 
@@ -102,3 +104,34 @@ def test_opwarmen_wacht_zolang_actie_loopt(bib, teller):
             stop.set()
         return True
     assert metacache.opwarmen(bib, stop, bezig) == 0 and teller["n"] == 0
+
+
+def test_map_laden_zonder_stat_per_bestand(bib, monkeypatch):
+    """19 dec: op Windows kost elke losse stat/isfile tijd (virusscanner); scandir geeft het al."""
+    bb.inhoud(bib, DAVAO, [])
+    bb._MAPCACHE.clear()
+    echt_stat, echt_isfile = os.stat, os.path.isfile
+
+    def geen_media(echt, wat):
+        def f(p, *a, **k):
+            if media.is_media(str(p)):
+                raise AssertionError(f"losse {wat}: {p}")
+            return echt(p, *a, **k)
+        return f
+    monkeypatch.setattr(os, "stat", geen_media(echt_stat, "stat"))
+    monkeypatch.setattr(os.path, "isfile", geen_media(echt_isfile, "isfile"))
+    assert bb.inhoud(bib, DAVAO, [])["dagen"]
+
+
+def test_map_uit_geheugen_tot_er_iets_verandert(bib, monkeypatch):
+    eerste = bb.inhoud(bib, DAVAO, [])
+    tel = {"n": 0}
+    echt = metacache.lees
+    monkeypatch.setattr(metacache, "lees", lambda *a, **k: (tel.__setitem__("n", tel["n"] + 1), echt(*a, **k))[1])
+    assert bb.inhoud(bib, DAVAO, []) == eerste and tel["n"] == 0             # niets veranderd: direct uit het geheugen
+    assert bb.inhoud(bib, DAVAO, [{"naam": "x", "van": "2026-01-01", "tot": "2026-01-02", "tz": "Asia/Tokyo"}]) and tel["n"] == 1
+    d = os.path.join(bib["bibliotheek"], *DAVAO.split("/"))
+    p = os.path.join(d, sorted(f for f in os.listdir(d) if f.endswith(".jpg"))[0])
+    os.rename(p, p + ".weg")                                                  # bestand weg: opnieuw opbouwen
+    na = bb.inhoud(bib, DAVAO, [])
+    assert sum(len(x["items"]) for x in na["dagen"]) == sum(len(x["items"]) for x in eerste["dagen"]) - 1

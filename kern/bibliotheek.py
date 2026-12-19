@@ -20,25 +20,61 @@ def boom(bib):
     return sorted(uit, key=lambda x: x["rel"])
 
 
+_MAPCACHE = {}                                      # 19 dec: map -> (handtekening, uitkomst); max 20 mappen
+_MAPCACHE_MAX = 20
+
+
+def _vergeet_map(pad):
+    """Na een schrijfactie (ExifTool) kan grootte en tijd gelijk blijven: die map dan opnieuw opbouwen."""
+    _MAPCACHE.pop(os.path.normcase(os.path.realpath(os.path.dirname(pad))), None)
+
+
+media.NA_SCHRIJVEN.append(_vergeet_map)
+
+
 def inhoud(cfg, rel, trips):
-    """Foto's in één map, per dag (metadata uit de cache; alleen nieuwe of veranderde bestanden via ExifTool)."""
+    """Foto's in één map, per dag (metadata uit de cache; alleen nieuwe of veranderde bestanden via ExifTool).
+    19 dec: één os.scandir (op Windows geeft die grootte en tijd zonder losse stat per bestand, dat scheelt
+    seconden bij duizenden bestanden) en de uitkomst blijft in het geheugen tot er in de map iets verandert."""
+    import json as _json, time as _time
+    t0 = _time.perf_counter()
     d = binnen_bibliotheek(cfg, rel)
     if not os.path.isdir(d):
         return {"rel": rel, "dagen": []}
-    paden = sorted(os.path.join(d, f) for f in os.listdir(d)
-                   if media.is_media(f) and not f.endswith(".part") and os.path.isfile(os.path.join(d, f)))
-    metas = metacache.lees(cfg, paden) if paden else {}
+    with os.scandir(d) as it:
+        ents = [e for e in it if media.is_media(e.name) and not e.name.endswith(".part") and e.is_file()]
+    ents.sort(key=lambda e: e.path)
+    stats = {e.path: e.stat() for e in ents}
+    handtekening = (tuple((e.name, stats[e.path].st_size, stats[e.path].st_mtime_ns) for e in ents),
+                    _json.dumps(trips, sort_keys=True, default=str))
+    sleutel = os.path.normcase(os.path.realpath(d))
+    oud = _MAPCACHE.get(sleutel)
+    if oud and oud[0] == handtekening:
+        return oud[1]
+    t1 = _time.perf_counter()
+    paden = [e.path for e in ents]
+    metas = metacache.lees(cfg, paden, stats={p: (st.st_size, st.st_mtime) for p, st in stats.items()}) if paden else {}
+    t2 = _time.perf_counter()
     per_dag = {}
     for p in paden:
-        dt, _ = media.datum(p, media.meta_van(metas, p), trips)
+        m = media.meta_van(metas, p)
+        dt, _ = media.datum(p, m, trips, mtime=stats[p].st_mtime)
         dag = dt.strftime("%Y-%m-%d") if dt else None
-        la, lo = media.gps(media.meta_van(metas, p))
+        la, lo = media.gps(m)
         per_dag.setdefault(dag, []).append({"naam": os.path.basename(p), "pad": p,
                                             "video": os.path.splitext(p)[1].lower() in media.VIDEO,
                                             "tijd": dt.strftime("%H:%M") if dt else None,
                                             "gps": [la, lo] if la is not None else None})
     volgorde = sorted(k for k in per_dag if k) + ([None] if None in per_dag else [])
-    return {"rel": rel, "dagen": [{"dag": k, "items": per_dag[k]} for k in volgorde]}
+    uit = {"rel": rel, "dagen": [{"dag": k, "items": per_dag[k]} for k in volgorde]}
+    t3 = _time.perf_counter()
+    if t3 - t0 > 1:                                  # traag: in het log zien waar het zit
+        print(f"Traag: map {rel} ({len(paden)} bestanden) {t3 - t0:.1f} s "
+              f"(lijst {t1 - t0:.1f}, metadata {t2 - t1:.1f}, datums {t3 - t2:.1f})", flush=True)
+    if len(_MAPCACHE) >= _MAPCACHE_MAX:
+        _MAPCACHE.pop(next(iter(_MAPCACHE)))
+    _MAPCACHE[sleutel] = (handtekening, uit)
+    return uit
 
 
 def _in_bib(cfg, pad):

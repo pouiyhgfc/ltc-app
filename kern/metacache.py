@@ -55,10 +55,13 @@ def _gooi_weg(cfg):
             pass
 
 
-def _lees_db(cfg, paden):
-    """-> (treffers {sleutel: record}, missers [(pad, g, m)]) ; sqlite-fouten gaan naar de aanroeper."""
+def _lees_db(cfg, paden, bekende_stats=None):
+    """-> (treffers {sleutel: record}, missers [(pad, g, m)]) ; sqlite-fouten gaan naar de aanroeper.
+    19 dec: bekende_stats {pad: (grootte, mtime)} (uit os.scandir) scheelt een losse stat per bestand."""
     stats = []
     for p in paden:
+        if bekende_stats and p in bekende_stats:
+            stats.append((p,) + tuple(bekende_stats[p])); continue
         try:
             st = os.stat(p)
             stats.append((p, st.st_size, st.st_mtime))
@@ -99,7 +102,7 @@ def _bewaar(cfg, gelezen, missers):
         c.close()
 
 
-def lees(cfg, paden):
+def lees(cfg, paden, stats=None):
     """Zelfde uitkomst als media.exif(cfg["exiftool"], paden), maar bekende bestanden komen uit de cache."""
     paden = list(paden)
     if not paden:
@@ -107,7 +110,7 @@ def lees(cfg, paden):
     treffers = None
     for poging in range(2):
         try:
-            treffers, missers = _lees_db(cfg, paden)
+            treffers, missers = _lees_db(cfg, paden, stats)
             break
         except sqlite3.DatabaseError as e:
             if isinstance(e, sqlite3.OperationalError) and "locked" in str(e).lower():

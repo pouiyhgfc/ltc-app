@@ -159,7 +159,7 @@ def _lokaal(utc, lat, lon, trips):
     return utc.astimezone(ZoneInfo(tz)).replace(tzinfo=None)
 
 
-def datum(pad, m, trips):
+def datum(pad, m, trips, mtime=None):
     """(datetime lokaal of None, bron). Volgorde getest in Test 6."""
     naam = os.path.basename(pad)
     ext = os.path.splitext(pad)[1].lower()
@@ -189,7 +189,8 @@ def datum(pad, m, trips):
         if nd:
             return nd
     if naam.startswith("Snapchat-"):
-        return _lokaal(datetime.fromtimestamp(os.path.getmtime(pad), timezone.utc), lat, lon, trips), "bestandsdatum (Snapchat)"
+        mt = mtime if mtime is not None else os.path.getmtime(pad)        # 19 dec: mtime al bekend uit scandir
+        return _lokaal(datetime.fromtimestamp(mt, timezone.utc), lat, lon, trips), "bestandsdatum (Snapchat)"
     return None, "geen"
 
 
