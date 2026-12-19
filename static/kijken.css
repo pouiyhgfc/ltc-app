@@ -27,7 +27,25 @@ html, body.kijk { height: 100%; margin: 0; overflow: hidden; }
 .kpodium { flex: 1; min-height: 0; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .kpodium img.kbeeld { max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; cursor: zoom-in; transform-origin: center; }
 .kpodium img.kbeeld.zoom { cursor: grab; }
-.kpodium video { max-width: 100%; max-height: 100%; }
+.kpodium video { max-width: 100%; max-height: 100%; display: block; }
+.kvideo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.kvideo.verberg { cursor: none; }
+.vbalk { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 22px 14px 10px; background: linear-gradient(transparent, rgba(0,0,0,.78)); color: #fff; font-size: 13px; transition: opacity .2s; }
+.kvideo.verberg .vbalk { opacity: 0; pointer-events: none; }
+.vbalk button { background: transparent; border: 0; color: #fff; font: inherit; font-size: 17px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+.vbalk button:hover { background: rgba(255,255,255,.18); }
+.vbalk .vsnel { font-size: 13px; min-width: 38px; }
+#vtijd { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#vlijn { position: relative; flex: 1; height: 16px; cursor: pointer; touch-action: none; }
+#vlijn::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.28); }
+#vlijn i { position: absolute; left: 0; top: 6px; height: 4px; border-radius: 2px; width: 0; }
+#vlijn .vbuf { background: rgba(255,255,255,.4); }
+#vlijn .vspeel { background: var(--accent); }
+#vlijn:hover::before, #vlijn:hover i { top: 5px; height: 6px; }
+.vvol { width: 70px; accent-color: var(--accent); }
+.kfoto.sel { outline: 3px solid var(--accent); outline-offset: -3px; }
+.ktoast { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 30; background: rgba(30,28,26,.96); color: #fff; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--lijn); font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+.ktoast[hidden] { display: none; }
 .kfout { color: var(--tekst); text-align: center; padding: 24px; }
 .kfout p { margin: 0 0 12px; }
 .kbalk { width: 280px; max-width: 80vw; height: 10px; margin: 8px auto 0; background: var(--vlak2); border-radius: 5px; overflow: hidden; }

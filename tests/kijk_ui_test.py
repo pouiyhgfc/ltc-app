@@ -1,5 +1,5 @@
 """Klikt door de kijkstand (map, raster, groot beeld, HEIC, HEVC omzetten). Gebruik: python tests/kijk_ui_test.py"""
-import os, subprocess, sys, tempfile, threading
+import os, shutil, subprocess, sys, tempfile, threading
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HIER)); sys.path.insert(0, HIER)
 from playwright.sync_api import sync_playwright, expect
@@ -20,13 +20,14 @@ def server(poort):
     Image.new("RGB", (800, 600), (200, 80, 40)).save(os.path.join(map26, "heic-test.heic"), format="HEIF")
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-i", os.path.join(HIER, "sjabloon.mp4"), "-c:v", "libx265",
                     "-tag:v", "hvc1", "-an", os.path.join(map26, "hevc-test.mp4")], check=True)
+    shutil.copy(os.path.join(HIER, "sjabloon.mp4"), os.path.join(map26, "h264-test.mp4"))
     a, srv = appmod.start(cfg, poort=poort, browser=False, kijken=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return f"http://127.0.0.1:{srv.server_address[1]}", srv
+    return f"http://127.0.0.1:{srv.server_address[1]}", srv, cfg
 
 
 def route(pw, poort):
-    base, srv = server(poort)
+    base, srv, cfg = server(poort)
     br = pw.chromium.launch(executable_path=CHROME)
     page = br.new_page(viewport={"width": 1280, "height": 820})
     fouten = []
@@ -66,6 +67,62 @@ def route(pw, poort):
     page.keyboard.press("Escape")
     expect(page.locator("#groot")).to_be_hidden()
     expect(page.locator(".kfoto").first).to_be_visible()
+    # ---- weggooien (Delete) en Ctrl+Z in groot beeld ----
+    page.wait_for_function("() => document.querySelectorAll('.kfoto').length > 0")
+    jpg = page.locator('.kfoto[data-pad$=".jpg"], .kfoto[data-pad$=".jpeg"]').first
+    expect(jpg).to_be_visible()
+    pad_jpg = jpg.get_attribute("data-pad"); naam_jpg = os.path.basename(pad_jpg)
+    n0 = page.locator(".kfoto").count()
+    jpg.click()
+    expect(page.locator("#groot")).to_be_visible()
+    # (d) eerst de groot-miniatuur, na ~1 s het origineel
+    src0 = page.locator("#podium img.kbeeld").get_attribute("src")
+    assert "thumb" in src0, src0
+    page.wait_for_timeout(1200)
+    page.wait_for_function("() => document.querySelector('#podium img.kbeeld').src.includes('kijk/bestand')", timeout=10000)
+    assert page.locator("#teller").inner_text().endswith(f" van {n0}"), page.locator("#teller").inner_text()
+    expect(page.locator("#volscherm")).to_have_count(1)           # (c)
+    page.keyboard.press("Delete")
+    page.wait_for_function("n => document.querySelector('#teller').innerText.endsWith(' van ' + n)", arg=n0 - 1, timeout=10000)
+    expect(page.locator("#toast")).to_contain_text("Weggegooid")
+    weg_map = os.path.join(cfg["quarantaine"], "Weggegooid")
+    gevonden = [r for r, _, fs in os.walk(weg_map) if naam_jpg in fs]
+    assert gevonden and not os.path.exists(pad_jpg), "bestand niet in quarantaine/Weggegooid"
+    assert page.locator(f'.kfoto[data-pad="{pad_jpg}"]').count() == 0
+    page.keyboard.press("Control+z")
+    page.wait_for_function("n => document.querySelector('#teller').innerText.endsWith(' van ' + n)", arg=n0, timeout=15000)
+    expect(page.locator("#toast")).to_contain_text("teruggezet")
+    assert os.path.exists(pad_jpg), "Ctrl+Z zette het bestand niet terug"
+    assert page.locator(".kfoto").count() == n0
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+    # ---- raster: Ctrl+klik kiest meer, Delete gooit weg, Ctrl+Z terug ----
+    kn = page.locator(".kfoto")
+    kn.nth(0).click(); page.keyboard.press("Escape")
+    kn.nth(1).click(modifiers=["Control"])
+    assert page.locator(".kfoto.sel").count() == 2
+    page.keyboard.press("Delete")
+    page.wait_for_function("n => document.querySelectorAll('.kfoto').length === n", arg=n0 - 2, timeout=10000)
+    page.keyboard.press("Control+z")
+    page.wait_for_function("n => document.querySelectorAll('.kfoto').length === n", arg=n0, timeout=15000)
+    # ---- H.264-video met eigen balk ----
+    page.locator('.kfoto[data-pad$="h264-test.mp4"]').click()
+    expect(page.locator("#vbalk")).to_be_visible(timeout=15000)
+    page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.readyState >= 1 && v.duration > 0; }", timeout=20000)
+    assert page.locator("#podium video").evaluate("v => v.hasAttribute('controls')") is False
+    p0 = page.locator("#podium video").evaluate("v => v.paused")
+    page.locator("#vplay").click()
+    assert page.locator("#podium video").evaluate("v => v.paused") != p0, "#vplay wisselde paused niet"
+    page.locator("#vplay").click()
+    dur = page.locator("#podium video").evaluate("v => v.duration")
+    lb = page.locator("#vlijn").bounding_box()
+    page.mouse.click(lb["x"] + lb["width"] / 2, lb["y"] + lb["height"] / 2)
+    ct = page.locator("#podium video").evaluate("v => v.currentTime")
+    assert abs(ct - dur / 2) < max(0.6, dur * 0.1), (ct, dur)
+    assert "/" in page.locator("#vtijd").inner_text()
+    page.screenshot(path="/tmp/kijk_video.png")
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
     # HEVC: headless Chrome speelt dit niet -> omzetten
     page.locator('.kfoto[data-pad$="hevc-test.mp4"]').click()
     expect(page.locator("#omzetten")).to_be_visible(timeout=20000)

@@ -1,4 +1,4 @@
-// Kijkstand: mappen, raster, groot beeld. Alleen kijken; enige POSTs: omzetten en Toon in Verkenner.
+// Kijkstand: mappen, raster, groot beeld. POSTs: omzetten, Toon in Verkenner, weggooien (naar quarantaine) en Ctrl+Z.
 "use strict";
 const $ = (id) => document.getElementById(id);
 const bestandUrl = (pad) => "/api/kijk/bestand?pad=" + encodeURIComponent(pad);
@@ -8,7 +8,8 @@ const dagTekst = (d) => {
   return t.toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 };
 
-let boom = [], open = null, items = [], index = -1;
+let boom = [], open = null, items = [], dagen = [], index = -1, sel = new Set(), bezig = false;
+const thumbGroot = (pad) => "/api/thumb?groot=1&pad=" + encodeURIComponent(pad);
 let zoom = { z: 1, x: 0, y: 0 }, tikken = 0;
 
 // ---------- mappen ----------
@@ -30,17 +31,81 @@ function tekenMappen() {
   ]) : [el("p", { class: "leeg" }, "Geen mappen gevonden.")]);
 }
 
-async function openMap(rel) {
-  open = rel; tekenMappen();
+async function openMap(rel, naTonen) {
+  open = rel; sel = new Set(); tekenMappen();
   vul($("raster"), el("p", { class: "leeg" }, "Laden…"));
   const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
   if (open !== rel) return;
-  items = m.dagen.flatMap((d) => d.items);
-  vul($("raster"), items.length ? m.dagen.flatMap((d) => [
+  dagen = m.dagen; items = dagen.flatMap((d) => d.items);
+  tekenRaster();
+  if (naTonen) naTonen();
+}
+
+function tekenRaster() {
+  vul($("raster"), items.length ? dagen.flatMap((d) => [
     el("div", { class: "kdag" }, `${dagTekst(d.dag)} · ${d.items.length}`),
-    el("div", { class: "kgrid" }, d.items.map((it) => el("button", { class: "kfoto", type: "button", "data-pad": it.pad, title: it.naam, onclick: () => toonGroot(items.indexOf(it)) },
+    el("div", { class: "kgrid" }, d.items.map((it) => el("button", { class: "kfoto" + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, title: it.naam,
+      onclick: (e) => klikFoto(e, it) },
       thumb(it.pad, it.naam), it.video ? el("span", { class: "kplay", "aria-hidden": "true" }, "▶") : null))),
   ]) : [el("p", { class: "leeg" }, "Deze map is leeg.")]);
+}
+
+function klikFoto(e, it) {
+  if (e.ctrlKey || e.metaKey) {                        // Ctrl+klik = meer kiezen
+    if (sel.has(it.pad)) sel.delete(it.pad); else sel.add(it.pad);
+    e.currentTarget.classList.toggle("sel", sel.has(it.pad));
+    return;
+  }
+  sel = new Set([it.pad]);                             // klik = deze kiezen (en openen)
+  document.querySelectorAll(".kfoto.sel").forEach((k) => k.classList.remove("sel"));
+  e.currentTarget.classList.add("sel");
+  toonGroot(items.indexOf(it));
+}
+
+let toastTimer = 0;
+function toast(t) {
+  const d = $("toast"); d.textContent = t; d.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { d.hidden = true; }, 3000);
+}
+
+async function weggooi(paden) {
+  if (bezig || !paden.length) return;
+  bezig = true;
+  try {
+    const r = await API.post("/api/bib/weggooien", { paden });
+    if (!r.gedaan) { toast("Niets weggegooid."); return; }
+    const weg = new Set(paden), oud = index;
+    dagen = dagen.map((d) => ({ ...d, items: d.items.filter((it) => !weg.has(it.pad)) })).filter((d) => d.items.length);
+    items = dagen.flatMap((d) => d.items);
+    for (const p of paden) sel.delete(p);
+    const b = boom.find((x) => x.rel === open); if (b) b.n = Math.max(0, b.n - r.gedaan);
+    tekenMappen(); tekenRaster();
+    delete $("strip").dataset.map;
+    if (groot()) { if (items.length) toonGroot(Math.min(oud, items.length - 1)); else sluitGroot(); }
+    toast("Weggegooid · Ctrl+Z = terug");
+  } catch (e) { toast(e.message || "Weggooien lukte niet."); }
+  finally { bezig = false; }
+}
+
+async function maakOngedaan() {
+  if (bezig) return;
+  bezig = true;
+  try {
+    const r = await API.post("/api/bib/ongedaan", {});
+    toast(`${r.teruggezet || 0} teruggezet`);
+    if (!r.teruggezet) return;
+    const wasGroot = groot(), oud = index;
+    try { boom = await API.get("/api/bib/boom"); } catch (e) { /* oude aantallen laten staan */ }
+    delete $("strip").dataset.map;
+    if (open) await openMap(open, () => { if (wasGroot && items.length) toonGroot(Math.min(oud, items.length - 1)); else if (wasGroot) sluitGroot(); });
+    else tekenMappen();
+  } catch (e) { toast(e.message || "Terugzetten lukte niet."); }
+  finally { bezig = false; }
+}
+
+function schakelVolscherm() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => {});
 }
 
 // ---------- groot beeld ----------
@@ -64,6 +129,7 @@ function begrens() {
 
 function zoomOp(nieuw, px, py) {   // px, py: muis t.o.v. midden van het podium
   nieuw = Math.max(1, Math.min(8, nieuw));
+  if (nieuw > 1) { const b = $("podium").querySelector("img.kbeeld"); if (b && b.wissel) b.wissel(); }
   const f = nieuw / zoom.z;
   zoom.x = px - (px - zoom.x) * f; zoom.y = py - (py - zoom.y) * f; zoom.z = nieuw;
   if (nieuw === 1) { zoom.x = 0; zoom.y = 0; }
@@ -71,10 +137,19 @@ function zoomOp(nieuw, px, py) {   // px, py: muis t.o.v. midden van het podium
 }
 
 function maakFoto(it) {
-  const img = el("img", { class: "kbeeld", alt: it.naam, draggable: "false", src: bestandUrl(it.pad) });
+  const img = el("img", { class: "kbeeld", alt: it.naam, draggable: "false", src: thumbGroot(it.pad) });
+  const tok = tikken;                                  // eerst de snelle groot-miniatuur, origineel volgt op de achtergrond
+  let gevraagd = false;
+  img.wissel = () => {
+    if (gevraagd) return; gevraagd = true;
+    const n = new Image();
+    n.onload = () => { if (img.isConnected && tok === tikken) img.src = n.src; };
+    n.src = bestandUrl(it.pad);
+  };
+  setTimeout(() => { if (img.isConnected && tok === tikken) img.wissel(); }, 400);
   const rel = (e) => { const r = $("podium").getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
   img.addEventListener("wheel", (e) => { e.preventDefault(); const [px, py] = rel(e); zoomOp(zoom.z * (e.deltaY < 0 ? 1.25 : 0.8), px, py); }, { passive: false });
-  img.addEventListener("dblclick", (e) => { const [px, py] = rel(e); zoomOp(zoom.z > 1 ? 1 : 3, px, py); });
+  img.addEventListener("dblclick", (e) => { schakelVolscherm(); });
   img.addEventListener("pointerdown", (e) => {
     if (zoom.z <= 1) return;
     img.setPointerCapture(e.pointerId);
@@ -84,6 +159,84 @@ function maakFoto(it) {
     img.addEventListener("pointermove", beweeg); img.addEventListener("pointerup", klaar); img.addEventListener("pointercancel", klaar);
   });
   return img;
+}
+
+const tijdTekst = (t) => { t = isFinite(t) ? Math.max(0, Math.floor(t)) : 0; return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+const SNELHEDEN = [1, 1.5, 2];
+let volume = { v: 1, mute: false };
+
+function videobalk(v, doos) {
+  const play = el("button", { id: "vplay", type: "button", title: "Afspelen / pauzeren (spatie)" }, "⏸");
+  const tijd = el("span", { id: "vtijd" }, "0:00 / 0:00");
+  const buf = el("i", { class: "vbuf" }), speel = el("i", { class: "vspeel" });
+  const lijn = el("div", { id: "vlijn", title: "Spoelen" }, buf, speel);
+  const mute = el("button", { class: "vmute", type: "button", title: "Dempen (M)" }, "🔊");
+  const vol = el("input", { class: "vvol", type: "range", min: "0", max: "1", step: "0.05", value: String(volume.v), "aria-label": "Volume" });
+  const snel = el("button", { class: "vsnel", type: "button", title: "Snelheid" }, "1×");
+  const scherm = el("button", { class: "vscherm", type: "button", title: "Volledig scherm (F)" }, "⛶");
+  const balk = el("div", { id: "vbalk", class: "vbalk" }, play, tijd, lijn, mute, vol, snel, scherm);
+  v.volume = volume.v; v.muted = volume.mute;
+  const wissel = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  const teken = () => {
+    const d = v.duration, ok = isFinite(d) && d > 0;
+    tijd.textContent = `${tijdTekst(v.currentTime)} / ${tijdTekst(d)}`;
+    speel.style.width = ok ? (100 * v.currentTime / d) + "%" : "0";
+    let b = 0; try { for (let k = 0; k < v.buffered.length; k++) if (v.buffered.start(k) <= v.currentTime + 0.5) b = Math.max(b, v.buffered.end(k)); } catch (e) { /* nog niets */ }
+    buf.style.width = ok ? Math.min(100, 100 * b / d) + "%" : "0";
+  };
+  let verberg = 0, sleept = false;
+  const toon = () => {
+    doos.classList.remove("verberg"); clearTimeout(verberg);
+    if (!v.paused && !sleept) verberg = setTimeout(() => { if (!v.paused && !sleept && doos.isConnected) doos.classList.add("verberg"); }, 2000);
+  };
+  doos.addEventListener("mousemove", toon);
+  v.addEventListener("play", () => { play.textContent = "⏸"; toon(); });
+  v.addEventListener("pause", () => { play.textContent = "▶"; toon(); });
+  v.addEventListener("ended", () => { play.textContent = "▶"; toon(); });
+  for (const n of ["timeupdate", "durationchange", "progress", "loadedmetadata", "seeked"]) v.addEventListener(n, teken);
+  v.addEventListener("volumechange", () => {
+    volume = { v: v.volume, mute: v.muted };
+    mute.textContent = v.muted || v.volume === 0 ? "🔇" : "🔊"; vol.value = v.muted ? 0 : v.volume;
+  });
+  v.addEventListener("click", wissel);
+  v.addEventListener("dblclick", schakelVolscherm);
+  play.addEventListener("click", wissel);
+  mute.addEventListener("click", () => { v.muted = !v.muted; });
+  vol.addEventListener("input", () => { v.volume = +vol.value; v.muted = +vol.value === 0; });
+  snel.addEventListener("click", () => {
+    const n = SNELHEDEN[(SNELHEDEN.indexOf(v.playbackRate) + 1) % SNELHEDEN.length];
+    v.playbackRate = n; snel.textContent = String(n).replace(".", ",") + "×";
+  });
+  scherm.addEventListener("click", schakelVolscherm);
+  const spoel = (e) => {
+    const r = lijn.getBoundingClientRect();
+    if (isFinite(v.duration) && r.width) v.currentTime = v.duration * Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    teken();
+  };
+  lijn.addEventListener("pointerdown", (e) => { sleept = true; lijn.setPointerCapture(e.pointerId); spoel(e); });
+  lijn.addEventListener("pointermove", (e) => { if (sleept) spoel(e); });
+  const los = () => { sleept = false; toon(); };
+  lijn.addEventListener("pointerup", los); lijn.addEventListener("pointercancel", los);
+  v.addEventListener("loadedmetadata", () => { v.playbackRate = 1; teken(); });
+  balk.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("button"); if (b) b.blur(); });
+  toon();
+  return balk;
+}
+
+function videoToets(e) {      // true als de toets voor de video was
+  const v = $("podium").querySelector("video");
+  if (!v) return false;
+  const k = e.key.toLowerCase();
+  if (k === " ") { if (v.paused) v.play().catch(() => {}); else v.pause(); }
+  else if (k === "j") v.currentTime = Math.max(0, v.currentTime - 10);
+  else if (k === "l") v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10);
+  else if (e.key === "ArrowUp") { v.muted = false; v.volume = Math.min(1, v.volume + 0.1); }
+  else if (e.key === "ArrowDown") v.volume = Math.max(0, v.volume - 0.1);
+  else if (k === "m") v.muted = !v.muted;
+  else return false;
+  e.preventDefault();
+  const d = v.parentElement; if (d) d.dispatchEvent(new MouseEvent("mousemove"));
+  return true;
 }
 
 function maakVideo(it) {
@@ -104,7 +257,7 @@ function maakVideo(it) {
         try {
           const s = (await API.get("/api/kijk/video?pad=" + encodeURIComponent(pad))).omzet || {};
           if (token !== tikken) return;
-          if (s.fase === "klaar") { kapot = false; doos.replaceChildren(maakVideoElement(pad, true)); return; }
+          if (s.fase === "klaar") { kapot = false; doos.classList.remove("verberg"); doos.replaceChildren(...maakVideoElement(pad, true)); return; }
           if (s.fase === "fout") return fout("Omzetten lukte niet.");
           balk.style.width = (s.procent || 0) + "%"; regel.textContent = `Omzetten… ${s.procent || 0}%`;
         } catch (e) { /* volgende seconde opnieuw */ }
@@ -115,12 +268,12 @@ function maakVideo(it) {
     doos.replaceChildren(el("div", { class: "kfout" }, regel, knop, meter));
   };
   function maakVideoElement(p, nieuw) {
-    const v = el("video", { controls: true, autoplay: true, src: bestandUrl(p) + (nieuw ? "&v=" + Date.now() : "") });
+    const v = el("video", { autoplay: true, preload: "metadata", src: bestandUrl(p) + (nieuw ? "&v=" + Date.now() : "") });
     v.addEventListener("error", mislukt);
     v.addEventListener("loadedmetadata", () => { if (v.videoWidth === 0) mislukt(); });
-    return v;
+    return [v, videobalk(v, doos)];
   }
-  doos.append(maakVideoElement(pad, false));
+  doos.append(...maakVideoElement(pad, false));
   return doos;
 }
 
@@ -135,7 +288,7 @@ function toonGroot(i) {
   $("mappad").textContent = open || "";
   $("mappad").title = it.naam;
   tekenStrip();
-  for (const j of [i - 1, i + 1]) if (items[j] && !items[j].video) new Image().src = bestandUrl(items[j].pad);   // alleen ±1 vooraf laden
+  for (const j of [i - 1, i + 1]) if (items[j] && !items[j].video) new Image().src = thumbGroot(items[j].pad);   // alleen ±1, de snelle groot-miniatuur
 }
 
 function tekenStrip() {
@@ -163,21 +316,30 @@ $("terug").addEventListener("click", sluitGroot);
 $("verkenner").addEventListener("click", () => { if (items[index]) API.post("/api/kijk/verkenner", { pad: items[index].pad }).catch(() => {}); });
 $("zoek").addEventListener("input", tekenMappen);
 
+$("weg").addEventListener("click", () => { if (items[index]) weggooi([items[index].pad]); });
+$("volscherm").addEventListener("click", schakelVolscherm);
+
 document.addEventListener("keydown", (e) => {
-  if (!groot() || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target && (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
   const k = e.key;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "z" || k === "Z")) { e.preventDefault(); maakOngedaan(); return; }
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!groot()) {
+    if (k === "Delete") {                              // raster: gekozen foto's, anders de foto met focus
+      let paden = [...sel];
+      const f = document.activeElement;
+      if (!paden.length && f && f.classList && f.classList.contains("kfoto")) paden = [f.dataset.pad];
+      if (paden.length) { e.preventDefault(); weggooi(paden); }
+    }
+    return;
+  }
+  if (e.target && e.target.tagName === "INPUT" && (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown")) e.target.blur();
   if (k === "ArrowRight") { e.preventDefault(); toonGroot(index + 1); }
   else if (k === "ArrowLeft") { e.preventDefault(); toonGroot(index - 1); }
-  else if (k === "Escape") { e.preventDefault(); sluitGroot(); }
-  else if (k === "f" || k === "F") {
-    e.preventDefault();
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else $("groot").requestFullscreen().catch(() => {});
-  } else if (k === " ") {
-    e.preventDefault();
-    const v = $("podium").querySelector("video");
-    if (v) { if (v.paused) v.play().catch(() => {}); else v.pause(); }
-  }
+  else if (k === "Escape") { e.preventDefault(); if (!document.fullscreenElement) sluitGroot(); }
+  else if (k === "Delete") { e.preventDefault(); if (items[index]) weggooi([items[index].pad]); }
+  else if (k === "f" || k === "F") { e.preventDefault(); schakelVolscherm(); }
+  else videoToets(e);
 });
 
 (async () => {
