@@ -416,8 +416,32 @@ async function BibliotheekScherm() {
     const tijd = el("input", { type: "time", "aria-label": "Tijd" });
     const plek = el("select", { "aria-label": "Plek overnemen van" }, el("option", { value: "" }, "— niet veranderen —"),
       ...items.filter((it) => it.gps).map((it) => el("option", { value: it.gps.join(",") }, it.tijd ? `${it.naam} · ${it.tijd}` : it.naam)));
-    const plaats = el("input", { type: "text", "aria-label": "Plaats" });
-    const land = el("input", { type: "text", "aria-label": "Land" });
+    // 19 dec: plaats/land met suggesties en een hint bij een mogelijke tikfout
+    const dlPlaats = el("datalist", { id: "dl-plaatsen" }), dlLand = el("datalist", { id: "dl-landen" });
+    const plaats = el("input", { type: "text", "aria-label": "Plaats", list: "dl-plaatsen", autocomplete: "off" });
+    const land = el("input", { type: "text", "aria-label": "Land", list: "dl-landen", autocomplete: "off" });
+    const hintPlaats = el("small", { class: "metahint", hidden: true }), hintLand = el("small", { class: "metahint", hidden: true });
+    const bekend = { plaatsen: [], landen: [] };
+    const afstand = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= a.length; i++) { let vorig = d[0]; d[0] = i;
+        for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, vorig + (a[i - 1] === b[j - 1] ? 0 : 1)); vorig = t; } }
+      return d[b.length]; };
+    const lijkt = (v, lijst) => { let best = null, score = 0; const w = v.toLowerCase();
+      for (const x of lijst) { const r = 1 - afstand(w, x.toLowerCase()) / Math.max(w.length, x.length); if (r > score) { score = r; best = x; } }
+      return score >= 0.75 ? best : null; };
+    const hint = (veld, h, lijst, isLand) => {
+      const v = veld.value.trim();
+      if (!v || lijst.some((x) => x.toLowerCase() === v.toLowerCase())) { h.hidden = true; return; }
+      const s = lijkt(v, lijst);
+      if (!s && !isLand) { h.hidden = true; return; }
+      h.replaceChildren(isLand && !s ? "Dit land ken ik niet." : "Bedoel je ",
+        ...(s ? [el("button", { type: "button", class: "linkknop", onclick: () => { veld.value = s; veld.dispatchEvent(new Event("input")); } }, s), "?"] : []));
+      h.hidden = false; };
+    plaats.addEventListener("input", () => hint(plaats, hintPlaats, bekend.plaatsen, false));
+    land.addEventListener("input", () => hint(land, hintLand, bekend.landen, true));
+    API.get("/api/bib/plaatsen").then((b) => { Object.assign(bekend, b);
+      dlPlaats.replaceChildren(...b.plaatsen.map((x) => el("option", { value: x })));
+      dlLand.replaceChildren(...b.landen.map((x) => el("option", { value: x }))); }).catch(() => {});
     const fout = el("div", { class: "melding fout", hidden: true });
     const uitkomst = el("div", { class: "metauitkomst" });
     const proefKnop = el("button", { type: "button", class: "knop" }, "Proef");
@@ -458,7 +482,7 @@ async function BibliotheekScherm() {
         uitkomst.replaceChildren(el("table", { class: "metatabel" },
           el("thead", {}, el("tr", {}, el("th", {}, "Naam"), el("th", {}, "Nu"), el("th", {}, "Wordt"))),
           el("tbody", {}, r.items.map((x) => el("tr", {}, el("td", {}, x.naam), el("td", {}, x.oud || "—"), el("td", {}, x.nieuw || x.oud || "—"))))),
-          el("p", { class: "uitleg" }, r.melding));
+          el("p", { class: r.waarschuwingen && r.waarschuwingen.length ? "melding let" : "uitleg" }, r.melding));
         plan = true; ok.disabled = false;
       } catch (e) { toonFout(e.message); }
       proefKnop.disabled = false;
@@ -479,8 +503,8 @@ async function BibliotheekScherm() {
       el("label", { class: "veldlabel" }, "Datum", datum),
       el("label", { class: "veldlabel" }, "Tijd (niet veranderen = eigen tijd houden)", tijd),
       el("label", { class: "veldlabel" }, "Plek overnemen van", plek),
-      el("label", { class: "veldlabel" }, "Plaats", plaats),
-      el("label", { class: "veldlabel" }, "Land", land),
+      el("label", { class: "veldlabel" }, "Plaats", plaats, hintPlaats),
+      el("label", { class: "veldlabel" }, "Land", land, hintLand), dlPlaats, dlLand,
       fout, uitkomst, el("div", { class: "knoppen" }, proefKnop, ok, ann));
     main.appendChild(dlg);
     dlg.showModal();

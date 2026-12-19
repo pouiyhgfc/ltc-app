@@ -20,7 +20,8 @@ def _fmt(d):
 def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", land=""):
     """Wat er per bestand zou veranderen; schrijft niets."""
     from kern.bibliotheek import _in_bib
-    plaats, land = (plaats or "").strip(), (land or "").strip()
+    from kern import plaatsen
+    plaats, land = plaatsen.netjes(cfg, plaats, "plaats", tz_trips), plaatsen.netjes(cfg, land, "land", tz_trips)
     if not (datum or plek or plaats or land):
         raise ValueError("Vul een datum of plek in")
     if not paden:
@@ -73,8 +74,11 @@ def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", lan
     wat = " en ".join(x for x in (f"datum {dag.strftime('%d-%m-%Y')}" if dag else "",
                                     "plek" if (plek or plaats or land) else "") if x)
     wie = "1 bestand krijgt" if len(items) == 1 else f"{len(items)} bestanden krijgen"
-    return {"items": items, "melding": f"{wie} een nieuwe {wat}. "
-                                       f"Eerst gaat een kopie van elk origineel naar de quarantaine ({BACKUP})."}
+    namen = ", ".join(x for x in (plaats, land) if x)
+    let = plaatsen.controleer(cfg, plaats, land, tz_trips)
+    return {"items": items, "waarschuwingen": let,
+            "melding": (f"Let op: {' '.join(let)} " if let else "") + f"{wie} een nieuwe {wat}" + (f" ({namen})" if namen else "")
+                       + f". Eerst gaat een kopie van elk origineel naar de quarantaine ({BACKUP})."}
 
 
 def huidig(cfg, tz_trips, paden):
@@ -162,6 +166,9 @@ def _uitvoeren(cfg, plan, log):
             batch.append({"soort": "meta", "pad": p, "kopie": kopie})
     finally:
         _bewaar_batch(cfg, batch)
+    if batch and plan["items"]:                           # 19 dec: gebruikte plaats/land worden suggesties
+        from kern import plaatsen
+        plaatsen.onthoud(cfg, plan["items"][0].get("plaats"), plan["items"][0].get("land"))
     return {"gedaan": len(batch), "fouten": fouten,
             "melding": f"{len(batch)} bestanden aangepast (Ctrl+Z zet terug)." + (f" {len(fouten)} lukten niet." if fouten else "")}
 

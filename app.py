@@ -317,6 +317,9 @@ def maak_handler(app):
                     return self._json(twijfel.lijst(ctx.cfg, ctx.sorteer_trips()))
                 if p == "/api/trips":                       # 16 dec: overzicht voor het Trips-scherm
                     return self._json(tripsmod.overzicht(ctx.trips_pad, ctx.cfg["bibliotheek"]))
+                if p == "/api/bib/plaatsen":                # 19 dec: suggesties voor plaats en land
+                    from kern import plaatsen
+                    return self._json(plaatsen.bekend(ctx.cfg, ctx.trips()))
                 if p == "/api/mappen":
                     return self._json(_mappen(ctx))
                 if p == "/api/synclog":                     # 17 dec: laatst opgehaald / laatst naar telefoon

@@ -177,3 +177,17 @@ def test_huidig_verschillende_datums_en_leeg(tmp_path):
     assert h["met_gps"] == 0 and set(h["verschilt"]) == {"datum", "tijd"}
     with pytest.raises(ValueError):
         md.huidig(cfg, TZ_TRIPS, [os.path.join(cfg["bibliotheek"], "..", "x.jpg")])
+
+
+def test_proef_maakt_plaats_en_land_netjes_en_waarschuwt(tmp_path):
+    """19 dec: tikfouten in plaats/land: nette schrijfwijze en een waarschuwing met suggestie."""
+    from kern import plaatsen as pl
+    cfg, log = _cfg(tmp_path)
+    a = _foto(cfg, "2026/a.jpg", "2026:09:28 08:44:00")
+    plan = md.proef(cfg, TZ_TRIPS, [a], plaats="davao", land="filipijnen")
+    assert plan["items"][0]["plaats"] == "Davao" and plan["items"][0]["land"] == "Filipijnen"
+    assert plan["waarschuwingen"] == [] and "Davao" in plan["melding"]
+    md.uitvoeren(cfg, plan, log)
+    assert "Davao" in pl.bekend(cfg)["plaatsen"]
+    w = md.proef(cfg, TZ_TRIPS, [a], plaats="Davoa", land="Filipinen")["waarschuwingen"]
+    assert any("Davao" in x for x in w) and any("Filipijnen" in x for x in w)

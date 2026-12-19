@@ -147,3 +147,6 @@ main:has(> .bib) > .bib { flex: 1; min-height: 0; max-width: none; align-items: 
 button.dag { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--lijn); cursor: pointer; }
 button.dag:hover { color: var(--accent); }
 button.dag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 19 dec: hint bij een mogelijke tikfout in plaats/land */
+.metahint { display: block; margin-top: .25em; font-size: .85em; color: var(--oranje); }
+.linkknop { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
