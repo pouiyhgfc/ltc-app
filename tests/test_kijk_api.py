@@ -127,3 +127,25 @@ def test_geen_opwarmen_in_kijkstand(server, monkeypatch):
     monkeypatch.setattr(appmod, "_opwarmen", lambda app, stop: tel.append(1))
     maak(True)
     assert tel == []
+
+
+def test_kijkstand_weggooien_en_terugzetten(server):
+    """19 dec: in LTC Foto's mag weggooien (naar quarantaine) en Ctrl+Z; andere acties blijven dicht."""
+    cfg, maak = server
+    p = os.path.join(cfg["bibliotheek"], "2026", "a.jpg"); Image.new("RGB", (8, 8)).save(p)
+    url, _ = maak(True)
+    code, js = post(url + "/api/bib/weggooien", {"paden": [p]})
+    assert code == 200 and js["gedaan"] == 1 and not os.path.exists(p)
+    assert os.path.exists(os.path.join(cfg["quarantaine"], "Weggegooid", "2026", "a.jpg"))
+    code, js = post(url + "/api/bib/ongedaan", {})
+    assert code == 200 and js["teruggezet"] == 1 and os.path.exists(p)
+    assert post(url + "/api/bib/verplaats", {"paden": [p], "doel": "2025"})[0] == 403
+    assert post(url + "/api/bib/metadata/uitvoeren", {})[0] == 403
+
+
+def test_miniatuur_en_bestand_mogen_in_cache(server):
+    cfg, maak = server
+    p = os.path.join(cfg["bibliotheek"], "2026", "a.jpg"); Image.new("RGB", (8, 8)).save(p)
+    url, _ = maak(True)
+    assert "max-age" in get(url + "/api/thumb?pad=" + q(p))[1].get("Cache-Control", "")
+    assert "max-age" in get(url + "/api/kijk/bestand?pad=" + q(p))[1].get("Cache-Control", "")

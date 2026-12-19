@@ -209,13 +209,15 @@ def maak_handler(app):
             self.end_headers()
             self.wfile.write(b)
 
-        def _bestand(self, pad, ctype=None):
+        def _bestand(self, pad, ctype=None, cache=False):
             if not os.path.isfile(pad):
                 return self._json({"fout": "niet gevonden"}, 404)
             b = open(pad, "rb").read()
             self.send_response(200)
             self.send_header("Content-Type", ctype or mimetypes.guess_type(pad)[0] or "application/octet-stream")
             self.send_header("Content-Length", str(len(b)))
+            if cache:                                    # 19 dec: venster mag miniaturen even bewaren (sneller terugbladeren)
+                self.send_header("Cache-Control", "private, max-age=3600")
             self.end_headers()
             self.wfile.write(b)
 
@@ -239,6 +241,7 @@ def maak_handler(app):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "private, max-age=3600")
             self.send_header("Content-Length", str(tot - van + 1))
             if code == 206:
                 self.send_header("Content-Range", f"bytes {van}-{tot}/{n}")
@@ -342,7 +345,7 @@ def maak_handler(app):
                     pad = q.get("pad", [""])[0]
                     if not pad or not ctx.binnen(pad) or not os.path.isfile(pad):
                         return self._json({"fout": "geen toegang"}, 403)
-                    return self._bestand(_maak_thumb(ctx.cfg, pad, groot="groot" in q), "image/jpeg")
+                    return self._bestand(_maak_thumb(ctx.cfg, pad, groot="groot" in q), "image/jpeg", cache=True)
                 return self._json({"fout": "onbekend adres"}, 404)
             except Exception as e:
                 return self._json({"fout": f"{type(e).__name__}: {e}"}, 500)
@@ -359,7 +362,7 @@ def maak_handler(app):
                         return self._kijk_post(p, body)
                     except ValueError:
                         return self._json({"fout": "geen toegang"}, 403)
-                if app.kijken:
+                if app.kijken and p not in KIJK_MAG:       # 19 dec: in LTC Foto's alleen weggooien en Ctrl+Z
                     return self._json({"fout": "alleen kijken"}, 403)
                 if p.startswith("/api/proef/"):
                     return self._json({"id": app.taken.start_proef(p.rsplit("/", 1)[1])})
@@ -442,6 +445,9 @@ def videobeeld(pad, maat=1600, threads=2):
     except Exception:
         pass
     return None
+
+
+KIJK_MAG = {"/api/bib/weggooien", "/api/bib/ongedaan"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
 
 
 def start(cfg, poort=None, browser=True, kijken=False):

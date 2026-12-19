@@ -31,3 +31,7 @@ C. Bestaande viewer (ImageGlass, XnView MP): afgewezen, kent geen trips/dagen.
 
 ## Aan de bouwer
 Opmaak van raster en filmstrip, zoomgedrag, precieze poortkeuze.
+
+## Wijziging 19 dec (op verzoek van Idries)
+- Weggooien mag in de kijkstand: Delete → quarantaine (`/api/bib/weggooien`), Ctrl+Z → terug (`/api/bib/ongedaan`), zelfde batch als Bibliotheek. Andere acties blijven geblokkeerd (`KIJK_MAG` in `app.py`).
+- Volledig scherm-knop, eigen videobalk, sneller laden (eerst miniatuur 1600 px, origineel bij zoomen of na korte pauze; cache-headers).
