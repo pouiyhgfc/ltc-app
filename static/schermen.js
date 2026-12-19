@@ -421,26 +421,38 @@ async function BibliotheekScherm() {
     const plaats = el("input", { type: "text", "aria-label": "Plaats", list: "dl-plaatsen", autocomplete: "off" });
     const land = el("input", { type: "text", "aria-label": "Land", list: "dl-landen", autocomplete: "off" });
     const hintPlaats = el("small", { class: "metahint", hidden: true }), hintLand = el("small", { class: "metahint", hidden: true });
-    const bekend = { plaatsen: [], landen: [] };
-    const afstand = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, i) => i);
-      for (let i = 1; i <= a.length; i++) { let vorig = d[0]; d[0] = i;
-        for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, vorig + (a[i - 1] === b[j - 1] ? 0 : 1)); vorig = t; } }
-      return d[b.length]; };
-    const lijkt = (v, lijst) => { let best = null, score = 0; const w = v.toLowerCase();
-      for (const x of lijst) { const r = 1 - afstand(w, x.toLowerCase()) / Math.max(w.length, x.length); if (r > score) { score = r; best = x; } }
-      return score >= 0.75 ? best : null; };
-    const hint = (veld, h, lijst, isLand) => {
-      const v = veld.value.trim();
-      if (!v || lijst.some((x) => x.toLowerCase() === v.toLowerCase())) { h.hidden = true; return; }
-      const s = lijkt(v, lijst);
-      if (!s && !isLand) { h.hidden = true; return; }
-      h.replaceChildren(isLand && !s ? "Dit land ken ik niet." : "Bedoel je ",
-        ...(s ? [el("button", { type: "button", class: "linkknop", onclick: () => { veld.value = s; veld.dispatchEvent(new Event("input")); } }, s), "?"] : []));
+    const toonHint = (veld, h, tekst, s) => {               // "Bedoel je X?" met klikbare suggestie
+      if (!tekst && !s) { h.hidden = true; return; }
+      h.replaceChildren(s ? "Bedoel je " : tekst, ...(s ? [el("button", { type: "button", class: "linkknop",
+        onclick: () => { veld.value = s; veld.dispatchEvent(new Event("input")); } }, s), "?"] : []));
       h.hidden = false; };
-    plaats.addEventListener("input", () => hint(plaats, hintPlaats, bekend.plaatsen, false));
-    land.addEventListener("input", () => hint(land, hintLand, bekend.landen, true));
-    API.get("/api/bib/plaatsen").then((b) => { Object.assign(bekend, b);
-      dlPlaats.replaceChildren(...b.plaatsen.map((x) => el("option", { value: x })));
+    let wacht = null;
+    const controleer = () => { clearTimeout(wacht); wacht = setTimeout(async () => {
+      const pv = plaats.value.trim(), lv = land.value.trim();
+      try {
+        const v = await API.get(`/api/bib/plaatsen/check?plaats=${encodeURIComponent(pv)}&land=${encodeURIComponent(lv)}`);
+        if (pv !== plaats.value.trim() || lv !== land.value.trim()) return;      // intussen verder getypt
+        toonHint(land, hintLand, v.land_onbekend && !v.land ? "Dit land ken ik niet." : "", v.land);
+        toonHint(plaats, hintPlaats, "", v.plaats);
+        if (pv.length >= 2) {
+          const r = await API.get("/api/bib/plaatsen/zoek?q=" + encodeURIComponent(pv));
+          dlPlaats.replaceChildren(...r.map((x) => el("option", { value: x.naam, label: x.land || "eerder gebruikt" })));
+        }
+      } catch (e) { /* alleen hulp; niet erg als het mislukt */ }
+    }, 200); };
+    plaats.addEventListener("input", controleer);
+    land.addEventListener("input", controleer);
+    plek.addEventListener("change", async () => {           // plek gekozen: plaats en land uit de GPS invullen
+      if (!plek.value) return;
+      const [la, lo] = plek.value.split(",");
+      try {
+        const r = await API.get(`/api/bib/plaatsen/bij?lat=${la}&lon=${lo}`);
+        for (const [k, v, w] of [["plaats", plaats, r.plaats], ["land", land, r.land]])
+          if (w) { v.value = w; veranderd.add(k); }
+        controleer();
+      } catch (e) { /* zelf invullen kan altijd */ }
+    });
+    API.get("/api/bib/plaatsen").then((b) => {
       dlLand.replaceChildren(...b.landen.map((x) => el("option", { value: x }))); }).catch(() => {});
     const fout = el("div", { class: "melding fout", hidden: true });
     const uitkomst = el("div", { class: "metauitkomst" });

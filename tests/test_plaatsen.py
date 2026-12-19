@@ -38,3 +38,27 @@ def test_waarschuwing_bij_tikfout(tmp_path):
     assert pl.controleer(cfg, "Davao", "Filipijnen") == []
     assert pl.controleer(cfg, "Heel Nieuwe Plek", "") == []       # nieuwe plaats zonder lijkende naam: geen gezeur
     assert any("ken ik niet" in x for x in pl.controleer(cfg, "", "Qwertyland"))
+
+
+def test_zoek_steden_wereldlijst_en_eigen(tmp_path):
+    cfg = _cfg(tmp_path)
+    r = pl.zoek(cfg, "davao")
+    assert r[0] == {"naam": "Davao", "land": "Filipijnen"}
+    assert any(x["naam"] == "Taipei" for x in pl.zoek(cfg, "taip"))
+    pl.onthoud(cfg, "Jiufen", "Taiwan")
+    assert pl.zoek(cfg, "jiu")[0]["naam"] == "Jiufen"
+    assert len(pl.zoek(cfg, "a")) <= 15
+
+
+def test_bij_gps(tmp_path):
+    assert pl.bij_gps(7.07, 125.61) == {"plaats": "Davao", "land": "Filipijnen"}
+    assert pl.bij_gps(25.03, 121.56) == {"plaats": "Taipei", "land": "Taiwan"}
+    assert pl.bij_gps(52.08, 4.30)["plaats"] == "Den Haag"
+    assert pl.bij_gps(0.0, -140.0) == {"plaats": None, "land": None}
+
+
+def test_controleer_plaats_tegen_wereldlijst(tmp_path):
+    cfg = _cfg(tmp_path)
+    assert any("Kaohsiung" in x for x in pl.controleer(cfg, "Kaohsuing", "Taiwan"))
+    assert pl.controleer(cfg, "Kaohsiung", "Taiwan") == []
+    assert pl.netjes(cfg, "kaohsiung", "plaats") == "Kaohsiung"

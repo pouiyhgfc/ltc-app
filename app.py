@@ -320,6 +320,15 @@ def maak_handler(app):
                 if p == "/api/bib/plaatsen":                # 19 dec: suggesties voor plaats en land
                     from kern import plaatsen
                     return self._json(plaatsen.bekend(ctx.cfg, ctx.trips()))
+                if p == "/api/bib/plaatsen/zoek":
+                    from kern import plaatsen
+                    return self._json(plaatsen.zoek(ctx.cfg, q.get("q", [""])[0], trips=ctx.trips()))
+                if p == "/api/bib/plaatsen/check":
+                    from kern import plaatsen
+                    return self._json(plaatsen.voorstel(ctx.cfg, q.get("plaats", [""])[0].strip(), q.get("land", [""])[0].strip(), ctx.trips()))
+                if p == "/api/bib/plaatsen/bij":
+                    from kern import plaatsen
+                    return self._json(plaatsen.bij_gps(float(q["lat"][0]), float(q["lon"][0])))
                 if p == "/api/mappen":
                     return self._json(_mappen(ctx))
                 if p == "/api/synclog":                     # 17 dec: laatst opgehaald / laatst naar telefoon

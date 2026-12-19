@@ -143,6 +143,10 @@ def route(pw, poort):
     page.locator(".metapaneel .metahint .linkknop").filter(has_text="Filipijnen").click()
     expect(page.locator(".metapaneel input[aria-label=Land]")).to_have_value("Filipijnen")
     page.locator(".metapaneel input[aria-label=Land]").fill("")
+    page.locator(".metapaneel input[aria-label=Plaats]").fill("Kaohsuing")                     # wereldlijst steden
+    page.locator(".metapaneel .metahint .linkknop").filter(has_text="Kaohsiung").click()
+    expect(page.locator(".metapaneel input[aria-label=Plaats]")).to_have_value("Kaohsiung")
+    page.locator(".metapaneel input[aria-label=Plaats]").fill("")
     expect(page.locator(".metapaneel").get_by_role("button", name="Uitvoeren")).to_be_disabled()
     page.locator(".metapaneel input[type=date]").fill("2024-05-06")
     page.locator(".metapaneel").get_by_role("button", name="Proef").click()
