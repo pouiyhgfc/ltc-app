@@ -45,10 +45,18 @@ Opus: werk eerst elke taak hieronder uit in kleine stappen (functie, toets, test
    - Laatste map en scrollpositie onthouden bij opnieuw openen van de app.
    - `content-visibility: auto` per dag-blok; `decoding="async"` op miniaturen; filmstrip niet elke keer helemaal opnieuw bouwen bij bladeren (alleen markering verschuiven).
    - Foto's ±2 vooruit laden (groot-miniatuur), video's niet.
-7. **Stroeve dingen opruimen.** Loop zelf de app door met een grote map (≥ 300 foto's: maak die in de test met kopieën) en noteer in het verslag wat hapert; los op wat binnen de grenzen kan.
+7. **Hele uiterlijk en de knoppen verbeteren** (vrije hand binnen de grenzen, stijl blijft passen bij de LTC-app: zelfde kleuren uit `thema.css`).
+   - Elke knop reageert direct: duidelijke hover-, ingedrukt- (`:active`), focus- en uit-stand (disabled); korte overgangen (≈100 ms).
+   - Eén vaste set knoppen met icoon + korte tekst, tooltip met de sneltoets ("Weggooien (Delete)").
+   - Bovenbalk opnieuw indelen: links terug + mappad, midden teller, rechts acties (weggooien, info, draaien, diavoorstelling, volledig scherm, Verkenner); knoppen die niet van toepassing zijn (bv. draaien bij video) verbergen.
+   - Tijdens laden altijd iets zichtbaar (kleine laadindicator op beeld of miniatuur), nooit een lege of bevroren indruk; knop uit tijdens een lopende actie zodat dubbelklikken niets dubbel doet.
+   - Mappenlijst: geopende map duidelijk gemarkeerd, jaren in- en uitklapbaar, aantallen rechts uitgelijnd, lege mappen grijs met "0".
+   - Lege toestanden en meldingen netjes (pictogram + één zin), toasts consistent onderaan.
+   - Rustige spacing en typografie; werkt ook op 125%/150% Windows-schaal.
+8. **Stroeve dingen opruimen.** Loop zelf de app door met een grote map (≥ 300 foto's: maak die in de test met kopieën) en noteer in het verslag wat hapert; los op wat binnen de grenzen kan.
 
 ## Tests (in `tests/kijk_ui_test.py`, per taak erbij)
-Minimaal: venster kleiner → beeld past nog (breedte ≤ podium); dubbelklik → `transform` bevat `scale(2.5`; toets 1 → origineel geladen; I opent infopaneel met de bestandsnaam; R draait (`rotate(90deg)` in style); S wisselt na ≈3 s de teller; ? toont het overzicht; Shift+→ zet `currentTime` ≈ +5 s; rastergrootte L → miniaturen groter dan bij S; geen paginafouten. Bestaande controles blijven.
+Minimaal: knoppen hebben een disabled-stand tijdens een actie (weggooien-knop disabled tot het antwoord binnen is); venster kleiner → beeld past nog (breedte ≤ podium); dubbelklik → `transform` bevat `scale(2.5`; toets 1 → origineel geladen; I opent infopaneel met de bestandsnaam; R draait (`rotate(90deg)` in style); S wisselt na ≈3 s de teller; ? toont het overzicht; Shift+→ zet `currentTime` ≈ +5 s; rastergrootte L → miniaturen groter dan bij S; geen paginafouten. Bestaande controles blijven.
 
 ## Klaar
 Testuitslag + "niet gedaan / twijfel / nodig van Claude" in het verslag, branch `kijkstand-3` gepusht. Idries meldt Claude "kijkstand-3 klaar".
