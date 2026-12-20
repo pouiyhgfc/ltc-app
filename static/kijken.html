@@ -19,17 +19,27 @@
       <button id="zijbalkknop" class="knop stil" type="button" aria-label="Mappen tonen of verbergen" aria-controls="kmappen" aria-expanded="false">☰ Mappen</button>
       <span class="kmerk">LTC Foto's</span>
     </div>
-    <main id="raster" class="kraster" aria-live="polite"><p class="leeg">Kies links een map.</p></main>
+    <main id="raster" class="kraster" aria-live="polite"><div class="kleegstaat"><span class="kico" aria-hidden="true">📁</span><p>Kies links een map om te beginnen.</p></div></main>
   </div>
 </div>
 <div id="groot" class="kgroot" hidden>
   <div class="kbovenin">
-    <button id="terug" class="knop stil" type="button" title="Terug naar raster (Esc)">← Terug</button>
-    <span id="mappad" class="kpad"></span>
-    <span id="teller" class="kteller"></span>
-    <button id="weg" class="knop" type="button" title="Weggooien (Delete)">🗑 Weggooien</button>
-    <button id="volscherm" class="knop" type="button" title="Volledig scherm (F)">⛶</button>
-    <button id="verkenner" class="knop" type="button">Toon in Verkenner</button>
+    <div class="kboven-links">
+      <button id="terug" class="knop stil" type="button" title="Terug naar raster (Esc)"><span aria-hidden="true">←</span> <span class="klabel">Terug</span></button>
+      <span id="mappad" class="kpad"></span>
+    </div>
+    <div class="kboven-midden">
+      <span id="teller" class="kteller"></span>
+    </div>
+    <div class="kboven-rechts">
+      <button id="weg" class="knop" type="button" title="Weggooien (Delete)"><span aria-hidden="true">🗑</span> <span class="klabel">Weggooien</span></button>
+      <button id="infoknop" class="knop" type="button" aria-pressed="false" title="Gegevens tonen / verbergen (I)"><span aria-hidden="true">ℹ</span> <span class="klabel">Info</span></button>
+      <button id="draaiknop" class="knop" type="button" title="90° draaien (R)"><span aria-hidden="true">↻</span> <span class="klabel">Draaien</span></button>
+      <button id="diaknop" class="knop" type="button" aria-pressed="false" title="Diavoorstelling (S)"><span aria-hidden="true">▶</span> <span class="klabel">Dia</span></button>
+      <button id="volscherm" class="knop" type="button" aria-pressed="false" title="Volledig scherm (F)"><span aria-hidden="true">⛶</span> <span class="klabel">Volscherm</span></button>
+      <button id="verkenner" class="knop" type="button" title="Toon in Verkenner"><span aria-hidden="true">📂</span> <span class="klabel">Verkenner</span></button>
+      <button id="helpknop" class="knop stil" type="button" title="Sneltoetsen (?)">?</button>
+    </div>
   </div>
   <div class="kgrootmidden">
     <div id="podium" class="kpodium"></div>

@@ -39,9 +39,14 @@ def route(pw, poort):
     page.goto(base + "/")
     assert "LTC Foto's" in page.title()
     expect(page.locator(".kmap").first).to_be_visible(timeout=15000)
-    # jaren: nieuwste boven
+    # jaren: nieuwste boven + taak 7: in- en uitklappen
     jaren = [t.strip() for t in page.locator(".kjaar").all_inner_texts()]
     assert jaren == sorted(jaren, reverse=True), jaren
+    mappen_voor = page.locator(".kmap").count()
+    page.locator(".kjaarknop").first.click()
+    assert page.locator(".kmap").count() < mappen_voor, "jaar klapte niet in"
+    page.locator(".kjaarknop").first.click()
+    assert page.locator(".kmap").count() == mappen_voor, "jaar klapte niet weer uit"
     # map met de bestanden uit 2026 openen
     kandidaat = page.locator('.kmap[title="2026"]')
     expect(kandidaat).to_have_count(1)
@@ -165,8 +170,17 @@ def route(pw, poort):
     page.keyboard.press("0")
     assert page.locator("#teller").inner_text().endswith(f" van {n0}"), page.locator("#teller").inner_text()
     expect(page.locator("#volscherm")).to_have_count(1)           # (c)
-    page.keyboard.press("Delete")
+    expect(page.locator("#draaiknop")).to_be_visible()
+    # taak 7: weggooi-knop is disabled zolang de actie loopt
+    def vertraag_weg(route_):
+        page.wait_for_timeout(450)
+        route_.continue_()
+    page.route("**/api/bib/weggooien", vertraag_weg)
+    page.locator("#weg").click()
+    expect(page.locator("#weg")).to_be_disabled(timeout=2000)
     page.wait_for_function("n => document.querySelector('#teller').innerText.endsWith(' van ' + n)", arg=n0 - 1, timeout=10000)
+    expect(page.locator("#weg")).to_be_enabled(timeout=5000)
+    page.unroute("**/api/bib/weggooien", vertraag_weg)
     expect(page.locator("#toast")).to_contain_text("Weggegooid")
     weg_map = os.path.join(cfg["quarantaine"], "Weggegooid")
     gevonden = [r for r, _, fs in os.walk(weg_map) if naam_jpg in fs]
@@ -191,6 +205,7 @@ def route(pw, poort):
     # ---- H.264-video met eigen balk ----
     page.locator('.kfoto[data-pad$="h264-test.mp4"]').click()
     expect(page.locator("#vbalk")).to_be_visible(timeout=15000)
+    expect(page.locator("#draaiknop")).to_be_hidden()
     page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.readyState >= 1 && v.duration > 0; }", timeout=20000)
     assert page.locator("#podium video").evaluate("v => v.hasAttribute('controls')") is False
     p0 = page.locator("#podium video").evaluate("v => v.paused")
