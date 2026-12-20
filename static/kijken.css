@@ -33,7 +33,16 @@ html, body.kijk { height: 100%; margin: 0; overflow: hidden; }
 .kbovenin { display: flex; align-items: center; gap: 14px; padding: 8px 12px; background: rgba(20,19,18,.92); color: var(--tekst); }
 .kpad { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--zacht); }
 .kteller { font-variant-numeric: tabular-nums; }
+.kgrootmidden { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; }
 .kpodium { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.kinfo { width: 280px; flex: none; background: var(--zijbalk); border-left: 1px solid var(--lijn); color: var(--tekst); padding: 14px 16px; overflow-y: auto; font-size: 13px; }
+.kinfo[hidden] { display: none; }
+.kinfo-kop { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.kinfo-kop h3 { margin: 0; font-size: 15px; }
+.kinfo-rij { display: grid; grid-template-columns: 76px 1fr; gap: 6px 10px; margin: 0; }
+.kinfo-rij dt { color: var(--zacht); }
+.kinfo-rij dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.kgroot.vol .kinfo { position: absolute; top: 0; right: 0; bottom: 0; z-index: 9; box-shadow: -8px 0 24px rgba(0,0,0,.45); }
 .kpodium img.kbeeld { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; cursor: zoom-in; transform-origin: center; transition: transform 120ms ease-out; }
 .kpodium img.kbeeld.zoom { cursor: grab; }
 .kpodium img.kbeeld.sleept { cursor: grabbing; transition: none; }
@@ -71,16 +80,25 @@ html, body.kijk { height: 100%; margin: 0; overflow: hidden; }
 .kbalk { width: 280px; max-width: 80vw; height: 10px; margin: 8px auto 0; background: var(--vlak2); border-radius: 5px; overflow: hidden; }
 .kbalk > i { display: block; height: 100%; width: 0; background: var(--accent); }
 .kstrip { display: flex; gap: 4px; overflow-x: auto; padding: 6px 10px; background: rgba(20,19,18,.92); }
+.kstrip[hidden] { display: none; }
 .kstrip button { flex: none; width: 64px; height: 48px; padding: 0; border: 2px solid transparent; border-radius: 4px; overflow: hidden; background: var(--vlak2); cursor: pointer; opacity: .6; }
 .kstrip button.aan { border-color: var(--accent); opacity: 1; }
 .kstrip img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* 19 dec: map weggooien */
 .krasterkop { display: flex; align-items: center; gap: 12px; margin: 4px 0 2px; }
 .krasterkop strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog:modal { overscroll-behavior: contain; }
 .kdialoog { background: var(--vlak, #2a2724); color: inherit; border: 1px solid var(--lijn, #444); border-radius: 10px; padding: 18px 20px; max-width: 460px; }
-.kdialoog::backdrop { background: rgba(0,0,0,.5); }
+.kdialoog::backdrop { background: rgba(0,0,0,.55); overflow: hidden; overscroll-behavior: contain; }
 .kdialoogknoppen { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.khelp { max-width: 520px; width: min(520px, calc(100vw - 32px)); }
+.khelp h1 { margin: 0 0 12px; font-size: 18px; }
+.ktoetsen { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; margin: 0; font-size: 13px; align-items: baseline; }
+.ktoetsen dt { text-align: right; white-space: nowrap; }
+.ktoetsen dd { margin: 0; color: var(--zacht); }
+kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--lijn); border-radius: 4px; background: var(--vlak2); color: var(--tekst); font: 12px/1.35 inherit; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
+  .kinfo { position: absolute; top: 0; right: 0; bottom: 0; z-index: 9; width: min(280px, 88vw); box-shadow: -8px 0 24px rgba(0,0,0,.45); }
   .kijkapp { grid-template-columns: 1fr; }
   .kmobiel { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--zijbalk); border-bottom: 1px solid var(--lijn); flex: none; }
   .kmobiel .kmerk { padding: 0; font-size: 16px; }
