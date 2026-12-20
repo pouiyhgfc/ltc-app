@@ -308,20 +308,36 @@ function maakFoto(it) {
   return img;
 }
 
+const opslag = {
+  lees(sleutel, standaard) {
+    try { const raw = localStorage.getItem("ltc_kijk_" + sleutel); return raw ? JSON.parse(raw) : standaard; }
+    catch (e) { return standaard; }
+  },
+  schrijf(sleutel, waarde) {
+    try { localStorage.setItem("ltc_kijk_" + sleutel, JSON.stringify(waarde)); }
+    catch (e) { /* opslag niet beschikbaar */ }
+  },
+};
+
 const tijdTekst = (t) => { t = isFinite(t) ? Math.max(0, Math.floor(t)) : 0; return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
 const SNELHEDEN = [1, 1.5, 2];
-let volume = { v: 1, mute: false };
+const _volInit = opslag.lees("vol", null);
+let volume = _volInit && typeof _volInit.v === "number"
+  ? { v: Math.max(0, Math.min(1, _volInit.v)), mute: !!_volInit.mute }
+  : { v: 1, mute: false };
 
 function videobalk(v, doos) {
-  const play = el("button", { id: "vplay", type: "button", title: "Afspelen / pauzeren (spatie)" }, "⏸");
+  const play = el("button", { id: "vplay", type: "button", title: "Afspelen / pauzeren (spatie / K)" }, "⏸");
   const tijd = el("span", { id: "vtijd" }, "0:00 / 0:00");
   const buf = el("i", { class: "vbuf" }), speel = el("i", { class: "vspeel" });
-  const lijn = el("div", { id: "vlijn", title: "Spoelen" }, buf, speel);
-  const mute = el("button", { class: "vmute", type: "button", title: "Dempen (M)" }, "🔊");
-  const vol = el("input", { class: "vvol", type: "range", min: "0", max: "1", step: "0.05", value: String(volume.v), "aria-label": "Volume" });
+  const tip = el("span", { class: "vtip", hidden: true }, "0:00");
+  const lijn = el("div", { id: "vlijn", title: "Spoelen" }, buf, speel, tip);
+  const herhaal = el("button", { id: "vherhaal", class: "vherhaal", type: "button", "aria-pressed": "false", title: "Herhalen" }, "🔁");
+  const mute = el("button", { class: "vmute", type: "button", title: "Dempen (M)" }, volume.mute || volume.v === 0 ? "🔇" : "🔊");
+  const vol = el("input", { class: "vvol", type: "range", min: "0", max: "1", step: "0.05", value: String(volume.mute ? 0 : volume.v), "aria-label": "Volume" });
   const snel = el("button", { class: "vsnel", type: "button", title: "Snelheid" }, "1×");
   const scherm = el("button", { class: "vscherm", type: "button", title: "Volledig scherm (F)" }, "⛶");
-  const balk = el("div", { id: "vbalk", class: "vbalk" }, play, tijd, lijn, mute, vol, snel, scherm);
+  const balk = el("div", { id: "vbalk", class: "vbalk" }, play, tijd, lijn, herhaal, mute, vol, snel, scherm);
   v.volume = volume.v; v.muted = volume.mute;
   const wissel = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
   const teken = () => {
@@ -331,23 +347,38 @@ function videobalk(v, doos) {
     let b = 0; try { for (let k = 0; k < v.buffered.length; k++) if (v.buffered.start(k) <= v.currentTime + 0.5) b = Math.max(b, v.buffered.end(k)); } catch (e) { /* nog niets */ }
     buf.style.width = ok ? Math.min(100, 100 * b / d) + "%" : "0";
   };
-  let verberg = 0, sleept = false;
+  let rafId = 0, verberg = 0, sleept = false;
+  const stopLus = () => { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } };
+  const startLus = () => {
+    stopLus();
+    const stap = () => {
+      if (v.paused || v.ended || !v.isConnected) { rafId = 0; return; }
+      teken();
+      rafId = requestAnimationFrame(stap);
+    };
+    rafId = requestAnimationFrame(stap);
+  };
   const toon = () => {
     doos.classList.remove("verberg"); clearTimeout(verberg);
     if (!v.paused && !sleept) verberg = setTimeout(() => { if (!v.paused && !sleept && doos.isConnected) doos.classList.add("verberg"); }, 2000);
   };
   doos.addEventListener("mousemove", toon);
-  v.addEventListener("play", () => { play.textContent = "⏸"; toon(); });
-  v.addEventListener("pause", () => { play.textContent = "▶"; toon(); });
-  v.addEventListener("ended", () => { play.textContent = "▶"; toon(); });
+  v.addEventListener("play", () => { play.textContent = "⏸"; toon(); startLus(); });
+  v.addEventListener("pause", () => { play.textContent = "▶"; toon(); stopLus(); teken(); });
+  v.addEventListener("ended", () => { play.textContent = "▶"; toon(); stopLus(); teken(); });
   for (const n of ["timeupdate", "durationchange", "progress", "loadedmetadata", "seeked"]) v.addEventListener(n, teken);
   v.addEventListener("volumechange", () => {
     volume = { v: v.volume, mute: v.muted };
+    opslag.schrijf("vol", volume);
     mute.textContent = v.muted || v.volume === 0 ? "🔇" : "🔊"; vol.value = v.muted ? 0 : v.volume;
   });
   v.addEventListener("click", wissel);
   v.addEventListener("dblclick", schakelVolscherm);
   play.addEventListener("click", wissel);
+  herhaal.addEventListener("click", () => {
+    v.loop = !v.loop;
+    herhaal.setAttribute("aria-pressed", String(v.loop));
+  });
   mute.addEventListener("click", () => { v.muted = !v.muted; });
   vol.addEventListener("input", () => { v.volume = +vol.value; v.muted = +vol.value === 0; });
   snel.addEventListener("click", () => {
@@ -355,13 +386,24 @@ function videobalk(v, doos) {
     v.playbackRate = n; snel.textContent = String(n).replace(".", ",") + "×";
   });
   scherm.addEventListener("click", schakelVolscherm);
-  const spoel = (e) => {
+  const fractie = (e) => {
     const r = lijn.getBoundingClientRect();
-    if (isFinite(v.duration) && r.width) v.currentTime = v.duration * Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    return r.width ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0;
+  };
+  const toonTip = (e) => {
+    if (!isFinite(v.duration) || v.duration <= 0) { tip.hidden = true; return; }
+    const f = fractie(e);
+    tip.textContent = tijdTekst(v.duration * f);
+    tip.style.left = (f * 100) + "%";
+    tip.hidden = false;
+  };
+  const spoel = (e) => {
+    if (isFinite(v.duration)) v.currentTime = v.duration * fractie(e);
     teken();
   };
-  lijn.addEventListener("pointerdown", (e) => { sleept = true; lijn.setPointerCapture(e.pointerId); spoel(e); });
-  lijn.addEventListener("pointermove", (e) => { if (sleept) spoel(e); });
+  lijn.addEventListener("pointerdown", (e) => { sleept = true; lijn.setPointerCapture(e.pointerId); spoel(e); toonTip(e); });
+  lijn.addEventListener("pointermove", (e) => { toonTip(e); if (sleept) spoel(e); });
+  lijn.addEventListener("pointerleave", () => { if (!sleept) tip.hidden = true; });
   const los = () => { sleept = false; toon(); };
   lijn.addEventListener("pointerup", los); lijn.addEventListener("pointercancel", los);
   v.addEventListener("loadedmetadata", () => { v.playbackRate = 1; teken(); });
@@ -374,7 +416,10 @@ function videoToets(e) {      // true als de toets voor de video was
   const v = $("podium").querySelector("video");
   if (!v) return false;
   const k = e.key.toLowerCase();
-  if (k === " ") { if (v.paused) v.play().catch(() => {}); else v.pause(); }
+  if (e.shiftKey && e.key === "ArrowLeft") v.currentTime = Math.max(0, v.currentTime - 5);
+  else if (e.shiftKey && e.key === "ArrowRight") v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 5);
+  else if (e.shiftKey) return false;
+  else if (k === " " || k === "k") { if (v.paused) v.play().catch(() => {}); else v.pause(); }
   else if (k === "j") v.currentTime = Math.max(0, v.currentTime - 10);
   else if (k === "l") v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10);
   else if (e.key === "ArrowUp") { v.muted = false; v.volume = Math.min(1, v.volume + 0.1); }
@@ -494,6 +539,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.target && e.target.tagName === "INPUT" && (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown")) e.target.blur();
+  if (e.shiftKey && (k === "ArrowLeft" || k === "ArrowRight")) { videoToets(e); return; }
   if ((k === "ArrowRight" || k === "ArrowLeft" || k === "ArrowUp" || k === "ArrowDown") && panMetPijl(k)) { e.preventDefault(); return; }
   if (k === "ArrowRight") { e.preventDefault(); toonGroot(index + 1); }
   else if (k === "ArrowLeft") { e.preventDefault(); toonGroot(index - 1); }

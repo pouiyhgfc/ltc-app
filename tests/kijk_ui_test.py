@@ -20,7 +20,8 @@ def server(poort):
     Image.new("RGB", (800, 600), (200, 80, 40)).save(os.path.join(map26, "heic-test.heic"), format="HEIF")
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-i", os.path.join(HIER, "sjabloon.mp4"), "-c:v", "libx265",
                     "-tag:v", "hvc1", "-an", os.path.join(map26, "hevc-test.mp4")], check=True)
-    shutil.copy(os.path.join(HIER, "sjabloon.mp4"), os.path.join(map26, "h264-test.mp4"))
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x336699:s=320x240:d=12",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", os.path.join(map26, "h264-test.mp4")], check=True)
     weg = os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub")                 # 19 dec: map weggooien
     os.makedirs(weg); Image.new("RGB", (64, 48)).save(os.path.join(weg, "w.jpg"))
     a, srv = appmod.start(cfg, poort=poort, browser=False, kijken=True)
@@ -155,6 +156,25 @@ def route(pw, poort):
     ct = page.locator("#podium video").evaluate("v => v.currentTime")
     assert abs(ct - dur / 2) < max(0.6, dur * 0.1), (ct, dur)
     assert "/" in page.locator("#vtijd").inner_text()
+    # taak 4: Shift+pijltje (+/-5 s), K (pauze/speel), herhalen, tooltip boven tijdlijn
+    page.locator("#podium video").evaluate("v => { v.pause(); v.currentTime = 1.0; }")
+    page.keyboard.press("Shift+ArrowRight")
+    page.wait_for_timeout(150)
+    ct5 = page.locator("#podium video").evaluate("v => v.currentTime")
+    assert abs(ct5 - 6.0) < 0.6, ct5
+    page.keyboard.press("Shift+ArrowLeft")
+    page.wait_for_timeout(150)
+    ct1 = page.locator("#podium video").evaluate("v => v.currentTime")
+    assert abs(ct1 - 1.0) < 0.6, ct1
+    pk0 = page.locator("#podium video").evaluate("v => v.paused")
+    page.keyboard.press("k")
+    assert page.locator("#podium video").evaluate("v => v.paused") != pk0, "toets K wisselde paused niet"
+    page.keyboard.press("k")
+    page.locator("#vherhaal").click()
+    assert page.locator("#podium video").evaluate("v => v.loop") is True
+    page.mouse.move(lb["x"] + lb["width"] * 0.25, lb["y"] + lb["height"] / 2)
+    expect(page.locator(".vtip")).to_be_visible()
+    assert ":" in page.locator(".vtip").inner_text()
     page.screenshot(path=os.path.join(tempfile.gettempdir(), "kijk_video.png"))
     page.keyboard.press("Escape")
     expect(page.locator("#groot")).to_be_hidden()
