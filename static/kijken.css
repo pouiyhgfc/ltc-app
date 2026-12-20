@@ -1,21 +1,25 @@
-/* Kijkstand: alleen kijken. Gebruikt de kleuren uit thema.css. */
+/* Kijkstand ("LTC Foto's"): kleuren komen uit thema.css. */
+
+/* ---- basis & indeling ---- */
 html, body.kijk { height: 100%; margin: 0; overflow: hidden; }
 .kijkapp { display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
 .kwerk { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
-.kmobiel { display: none; }
-.ksluier { display: none; }
-.kmappen { background: var(--zijbalk); border-right: 1px solid var(--lijn); display: flex; flex-direction: column; min-height: 0; padding: 12px 10px; gap: 10px; }
+.kmobiel, .ksluier { display: none; }
 .kmerk { color: var(--accent); font-weight: 700; font-size: 18px; padding: 2px 6px; }
-.kmappen input { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--lijn); border-radius: 8px; background: var(--vlak); color: var(--tekst); }
-.klijst { overflow-y: auto; flex: 1; min-height: 0; }
-/* Algemene knopreacties passend bij thema.css */
-body.kijk .knop { display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background 100ms ease, border-color 100ms ease, transform 100ms ease, opacity 100ms ease; white-space: nowrap; }
+
+/* ---- knoppen & focus ---- */
+body.kijk .knop { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; transition: background 100ms ease, border-color 100ms ease, transform 100ms ease, opacity 100ms ease; }
 body.kijk .knop:hover:not(:disabled) { background: var(--hover); border-color: color-mix(in srgb, var(--accent) 60%, var(--lijn)); }
 body.kijk .knop.hoofd:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #fff); }
 body.kijk .knop:active:not(:disabled) { transform: scale(.97); }
-body.kijk .knop:focus-visible, .kmap:focus-visible, .kjaarknop:focus-visible, .kfoto:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.kijk .knop:focus-visible, .kmap:focus-visible, .kjaarknop:focus-visible, .kfoto:focus-visible, .kstrip button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body.kijk .knop:disabled { opacity: .45; cursor: not-allowed; }
 body.kijk .knop[hidden], .kbovenin button[hidden] { display: none; }
+
+/* ---- mappenlijst ---- */
+.kmappen { background: var(--zijbalk); border-right: 1px solid var(--lijn); display: flex; flex-direction: column; min-height: 0; padding: 12px 10px; gap: 10px; }
+.kmappen input { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--lijn); border-radius: 8px; background: var(--vlak); color: var(--tekst); }
+.klijst { overflow-y: auto; flex: 1; min-height: 0; }
 .kjaarknop { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: transparent; border: 0; margin: 10px 0 2px; padding: 4px 6px; border-radius: 6px; color: var(--zacht); font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .06em; cursor: pointer; transition: background 100ms ease, color 100ms ease; }
 .kjaarknop:hover { background: var(--hover); color: var(--tekst); }
 .kpijl { display: inline-block; width: 12px; text-align: center; transition: transform 120ms ease; font-size: 11px; }
@@ -24,33 +28,36 @@ body.kijk .knop[hidden], .kbovenin button[hidden] { display: none; }
 .kmap { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; border: 0; border-left: 3px solid transparent; color: var(--tekst); padding: 6px 8px 6px 7px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; transition: background 100ms ease, border-color 100ms ease; }
 .kmap:hover { background: var(--hover); }
 .kmap.aan { background: var(--aan); border-left-color: var(--accent); font-weight: 600; }
-.kmap.leegmap { color: var(--grijs); }
+.kmap.leegmap, .kmap.leegmap .n { color: var(--grijs); }
 .kmap span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kmap .n { color: var(--zacht); flex: none; font-variant-numeric: tabular-nums; font-size: 12px; min-width: 1.8em; text-align: right; }
-.kmap.leegmap .n { color: var(--grijs); }
-.kleegstaat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 48px 20px; color: var(--zacht); text-align: center; }
-.kleegstaat .kico { font-size: 32px; opacity: .7; line-height: 1; }
-.kleegstaat p { margin: 0; font-size: 14px; }
-.kraster { overflow-y: auto; padding: 14px 18px; background: var(--achter); min-height: 0; }
-.kraster .leeg { color: var(--zacht); }
+
+/* ---- raster & lege toestanden ---- */
+.kraster { overflow-y: auto; padding: 14px 18px; background: var(--achter); min-height: 0; flex: 1; }
+.krasterkop { display: flex; align-items: center; gap: 12px; margin: 4px 0 2px; }
+.krasterkop strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kmaten { display: inline-flex; gap: 4px; flex: none; }
+.kmaten .knop { padding: 4px 9px; font-size: 12px; min-width: 30px; }
 #raster[data-maat="s"] { --duim: 110px; }
 #raster[data-maat="m"] { --duim: 165px; }
 #raster[data-maat="l"] { --duim: 240px; }
 .kdagblok:not(:first-of-type) { content-visibility: auto; contain-intrinsic-size: auto none auto 360px; }
 .kdag { margin: 18px 0 8px; font-weight: 600; color: var(--zacht); }
 .kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--duim, 165px), 1fr)); gap: 8px; }
-.kmaten { display: inline-flex; gap: 4px; flex: none; }
-.kmaten .knop { padding: 4px 9px; font-size: 12px; min-width: 30px; }
 .kfoto { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--vlak2); cursor: pointer; }
 .kfoto img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.kfoto:focus-visible, .kmap:focus-visible { outline: 2px solid var(--accent); }
+.kfoto.sel { outline: 3px solid var(--accent); outline-offset: -3px; }
 .kplay { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.65); color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+.kleegstaat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 48px 20px; color: var(--zacht); text-align: center; }
+.kleegstaat .kico { font-size: 32px; opacity: .7; line-height: 1; }
+.kleegstaat p { margin: 0; font-size: 14px; }
 
+/* ---- groot beeld & bovenbalk ---- */
 .kgroot { position: fixed; inset: 0; z-index: 10; background: #000; display: flex; flex-direction: column; }
 .kgroot[hidden] { display: none; }
-.kgroot.vol { background: #000; }
-.kgroot.vol .kbovenin { position: absolute; top: 0; left: 0; right: 0; z-index: 8; transition: opacity 180ms ease, transform 180ms ease; }
-.kgroot.vol .kstrip { position: absolute; bottom: 0; left: 0; right: 0; z-index: 8; transition: opacity 180ms ease, transform 180ms ease; }
+.kgroot.vol .kbovenin, .kgroot.vol .kstrip { position: absolute; left: 0; right: 0; z-index: 8; transition: opacity 180ms ease, transform 180ms ease; }
+.kgroot.vol .kbovenin { top: 0; }
+.kgroot.vol .kstrip { bottom: 0; }
 .kgroot.vol.stil, .kgroot.vol.stil .kpodium, .kgroot.vol.stil .kpodium img.kbeeld { cursor: none; }
 .kgroot.vol.stil .kbovenin { opacity: 0; transform: translateY(-8px); pointer-events: none; }
 .kgroot.vol.stil .kstrip { opacity: 0; transform: translateY(8px); pointer-events: none; }
@@ -62,11 +69,17 @@ body.kijk .knop[hidden], .kbovenin button[hidden] { display: none; }
 #helpknop { min-width: 32px; font-weight: 700; }
 .kpad { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--zacht); font-size: 13px; }
 .kteller { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--tekst); white-space: nowrap; }
+.kgrootmidden { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; }
+.kpodium { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.kpodium img.kbeeld { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; cursor: zoom-in; transform-origin: center; transition: transform 120ms ease-out; }
+.kpodium img.kbeeld.zoom { cursor: grab; }
+.kpodium img.kbeeld.sleept { cursor: grabbing; transition: none; }
+.kpodium img.kbeeld.direct { transition: none; }
 .klader { position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; border: 3px solid rgba(255,255,255,.22); border-top-color: var(--accent); border-radius: 50%; animation: kdrai .75s linear infinite; pointer-events: none; z-index: 4; }
 .klader[hidden] { display: none; }
 @keyframes kdrai { to { transform: rotate(360deg); } }
-.kgrootmidden { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; }
-.kpodium { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+
+/* ---- info & zoombadge ---- */
 .kinfo { width: 280px; flex: none; background: var(--zijbalk); border-left: 1px solid var(--lijn); color: var(--tekst); padding: 14px 16px; overflow-y: auto; font-size: 13px; }
 .kinfo[hidden] { display: none; }
 .kinfo-kop { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
@@ -75,12 +88,10 @@ body.kijk .knop[hidden], .kbovenin button[hidden] { display: none; }
 .kinfo-rij dt { color: var(--zacht); }
 .kinfo-rij dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .kgroot.vol .kinfo { position: absolute; top: 0; right: 0; bottom: 0; z-index: 9; box-shadow: -8px 0 24px rgba(0,0,0,.45); }
-.kpodium img.kbeeld { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; cursor: zoom-in; transform-origin: center; transition: transform 120ms ease-out; }
-.kpodium img.kbeeld.zoom { cursor: grab; }
-.kpodium img.kbeeld.sleept { cursor: grabbing; transition: none; }
-.kpodium img.kbeeld.direct { transition: none; }
 .kzoombadge { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); z-index: 9; padding: 5px 12px; border-radius: 99px; background: rgba(20,19,18,.88); border: 1px solid var(--lijn); color: var(--tekst); font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
 .kzoombadge[hidden] { display: none; }
+
+/* ---- videospeler ---- */
 .kpodium video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .kvideo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .kvideo.verberg { cursor: none; }
@@ -94,8 +105,9 @@ body.kijk .knop[hidden], .kbovenin button[hidden] { display: none; }
 .vbalk .vsnel { font-size: 13px; min-width: 44px; font-variant-numeric: tabular-nums; }
 #vtijd { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #vlijn { position: relative; flex: 1; height: 22px; cursor: pointer; touch-action: none; }
-#vlijn::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.28); transition: top 100ms ease, height 100ms ease; }
-#vlijn i { position: absolute; left: 0; top: 8px; height: 5px; border-radius: 3px; width: 0; transition: top 100ms ease, height 100ms ease; }
+#vlijn::before, #vlijn i { content: ""; position: absolute; left: 0; top: 8px; height: 5px; border-radius: 3px; transition: top 100ms ease, height 100ms ease; }
+#vlijn::before { right: 0; background: rgba(255,255,255,.28); }
+#vlijn i { width: 0; }
 #vlijn .vbuf { background: rgba(255,255,255,.4); }
 #vlijn .vspeel { background: var(--accent); }
 #vlijn .vspeel::after { content: ""; position: absolute; right: -6px; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); transform: translateY(-50%) scale(0); transition: transform 100ms ease; }
@@ -104,22 +116,20 @@ body.kijk .knop[hidden], .kbovenin button[hidden] { display: none; }
 .vtip { position: absolute; bottom: 26px; transform: translateX(-50%); padding: 3px 7px; border-radius: 4px; background: rgba(20,19,18,.94); border: 1px solid var(--lijn); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .vtip[hidden] { display: none; }
 .vvol { width: 84px; accent-color: var(--accent); cursor: pointer; }
-.kfoto.sel { outline: 3px solid var(--accent); outline-offset: -3px; }
-.ktoast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; background: rgba(30,28,26,.96); color: #fff; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--lijn); font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.4); max-width: calc(100vw - 32px); text-align: center; }
-.kgroot:not([hidden]) ~ .ktoast { bottom: 76px; }
-.ktoast[hidden] { display: none; }
 .kfout { color: var(--tekst); text-align: center; padding: 24px; }
 .kfout p { margin: 0 0 12px; }
 .kbalk { width: 280px; max-width: 80vw; height: 10px; margin: 8px auto 0; background: var(--vlak2); border-radius: 5px; overflow: hidden; }
 .kbalk > i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+/* ---- filmstrip ---- */
 .kstrip { display: flex; gap: 4px; overflow-x: auto; padding: 6px 10px; background: rgba(20,19,18,.92); }
 .kstrip[hidden] { display: none; }
-.kstrip button { flex: none; width: 64px; height: 48px; padding: 0; border: 2px solid transparent; border-radius: 4px; overflow: hidden; background: var(--vlak2); cursor: pointer; opacity: .6; }
+.kstrip button { flex: none; width: 64px; height: 48px; padding: 0; border: 2px solid transparent; border-radius: 4px; overflow: hidden; background: var(--vlak2); cursor: pointer; opacity: .6; transition: opacity 100ms ease, border-color 100ms ease; }
+.kstrip button:hover { opacity: .9; }
 .kstrip button.aan { border-color: var(--accent); opacity: 1; }
 .kstrip img { width: 100%; height: 100%; object-fit: cover; display: block; }
-/* 19 dec: map weggooien */
-.krasterkop { display: flex; align-items: center; gap: 12px; margin: 4px 0 2px; }
-.krasterkop strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- dialogen & toast ---- */
 dialog:modal { overscroll-behavior: contain; }
 .kdialoog { background: var(--vlak, #2a2724); color: inherit; border: 1px solid var(--lijn, #444); border-radius: 10px; padding: 18px 20px; max-width: 460px; }
 .kdialoog::backdrop { background: rgba(0,0,0,.55); overflow: hidden; overscroll-behavior: contain; }
@@ -130,6 +140,11 @@ dialog:modal { overscroll-behavior: contain; }
 .ktoetsen dt { text-align: right; white-space: nowrap; }
 .ktoetsen dd { margin: 0; color: var(--zacht); }
 kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--lijn); border-radius: 4px; background: var(--vlak2); color: var(--tekst); font: 12px/1.35 inherit; font-variant-numeric: tabular-nums; }
+.ktoast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; background: rgba(30,28,26,.96); color: #fff; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--lijn); font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.4); max-width: calc(100vw - 32px); text-align: center; }
+.kgroot:not([hidden]) ~ .ktoast { bottom: 76px; }
+.ktoast[hidden] { display: none; }
+
+/* ---- compact & smal venster (ook 125%/150% Windows-schaal) ---- */
 @media (max-width: 1080px) {
   .kbovenin .klabel { display: none; }
   .kbovenin .knop { padding: 6px 8px; min-width: 34px; }

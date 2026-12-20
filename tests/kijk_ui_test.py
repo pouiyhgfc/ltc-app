@@ -1,5 +1,6 @@
-"""Klikt door de kijkstand (map, raster, groot beeld, HEIC, HEVC omzetten). Gebruik: python tests/kijk_ui_test.py"""
-import os, shutil, subprocess, sys, tempfile, threading
+"""Klikt door de kijkstand (map, raster, groot beeld, zoom, video, extra's, grote map).
+Gebruik: python tests/kijk_ui_test.py"""
+import os, shutil, subprocess, sys, tempfile, threading, time
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HIER)); sys.path.insert(0, HIER)
 from playwright.sync_api import sync_playwright, expect
@@ -9,6 +10,19 @@ import demo, app as appmod
 from kern.config import laad_config
 
 CHROME = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
+TMP = tempfile.gettempdir()
+
+
+def maak_grote_map(bib):
+    """Maakt 2025/GroteMap met 310 JPEG-kopieën verdeeld over 6 dagen voor prestatietests."""
+    doel = os.path.join(bib, "2025", "GroteMap")
+    os.makedirs(doel, exist_ok=True)
+    bron = os.path.join(doel, "IMG_20250610_100000.jpg")
+    Image.new("RGB", (64, 48), (90, 120, 160)).save(bron, quality=75)
+    for i in range(1, 310):
+        dag = 10 + (i // 52)
+        minuut = i % 52
+        shutil.copyfile(bron, os.path.join(doel, f"IMG_202506{dag:02d}_10{minuut:02d}00.jpg"))
 
 
 def server(poort):
@@ -18,28 +32,22 @@ def server(poort):
     os.makedirs(map26, exist_ok=True)
     pillow_heif.register_heif_opener()
     Image.new("RGB", (800, 600), (200, 80, 40)).save(os.path.join(map26, "heic-test.heic"), format="HEIF")
-    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-i", os.path.join(HIER, "sjabloon.mp4"), "-c:v", "libx265",
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", os.path.join(HIER, "sjabloon.mp4"), "-c:v", "libx265",
                     "-tag:v", "hvc1", "-an", os.path.join(map26, "hevc-test.mp4")], check=True)
-    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x336699:s=320x240:d=12",
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x336699:s=320x240:d=12",
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", os.path.join(map26, "h264-test.mp4")], check=True)
-    weg = os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub")                 # 19 dec: map weggooien
+    weg = os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub")
     os.makedirs(weg); Image.new("RGB", (64, 48)).save(os.path.join(weg, "w.jpg"))
+    maak_grote_map(cfg["bibliotheek"])
     a, srv = appmod.start(cfg, poort=poort, browser=False, kijken=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{srv.server_address[1]}", srv, cfg
 
 
-def route(pw, poort):
-    base, srv, cfg = server(poort)
-    br = pw.chromium.launch(executable_path=CHROME)
-    page = br.new_page(viewport={"width": 1280, "height": 820})
-    fouten = []
-    page.on("console", lambda m: m.type == "error" and "favicon" not in m.text and "404" not in m.text and "network" not in m.text.lower() and fouten.append(m.text))
-    page.on("pageerror", lambda e: fouten.append(str(e)))
-    page.goto(base + "/")
+def test_mappen_en_raster(page):
     assert "LTC Foto's" in page.title()
     expect(page.locator(".kmap").first).to_be_visible(timeout=15000)
-    # jaren: nieuwste boven + taak 7: in- en uitklappen
     jaren = [t.strip() for t in page.locator(".kjaar").all_inner_texts()]
     assert jaren == sorted(jaren, reverse=True), jaren
     mappen_voor = page.locator(".kmap").count()
@@ -47,13 +55,11 @@ def route(pw, poort):
     assert page.locator(".kmap").count() < mappen_voor, "jaar klapte niet in"
     page.locator(".kjaarknop").first.click()
     assert page.locator(".kmap").count() == mappen_voor, "jaar klapte niet weer uit"
-    # map met de bestanden uit 2026 openen
     kandidaat = page.locator('.kmap[title="2026"]')
     expect(kandidaat).to_have_count(1)
     kandidaat.click()
     expect(page.locator(".kfoto").first).to_be_visible(timeout=20000)
     assert page.locator(".kfoto .kplay").count() >= 1, "geen ▶ bij video's"
-    # taak 6: miniatuurgrootte S/M/L, pijltjesnavigatie + Enter, laatste map onthouden bij herladen
     page.locator("#maat-s").click()
     w_s = page.locator(".kfoto").first.bounding_box()["width"]
     page.locator("#maat-l").click()
@@ -71,8 +77,10 @@ def route(pw, poort):
     page.reload()
     expect(page.locator(".kfoto").first).to_be_visible(timeout=15000)
     expect(page.locator('.kmap.aan[title="2026"]')).to_have_count(1)
-    page.screenshot(path=os.path.join(tempfile.gettempdir(), "kijk_raster.png"))
-    # foto klikken -> groot beeld, pijltje verandert teller, Esc terug
+    page.screenshot(path=os.path.join(TMP, "kijk_raster.png"))
+
+
+def test_groot_zoom_en_extras(page):
     heic = page.locator('.kfoto[data-pad$="heic-test.heic"]')
     expect(heic).to_have_count(1)
     heic.click()
@@ -83,17 +91,16 @@ def route(pw, poort):
     assert img.evaluate("i => i.naturalWidth") > 0, "HEIC toont geen beeld"
     t1 = page.locator("#teller").inner_text()
     assert " van " in t1, t1
-    page.screenshot(path=os.path.join(tempfile.gettempdir(), "kijk_groot.png"))
-    # taak 1: beeld past altijd bij het venster (ook na resize)
+    page.screenshot(path=os.path.join(TMP, "kijk_groot.png"))
+    # resize -> beeld blijft passend
     page.set_viewport_size({"width": 700, "height": 520})
     page.wait_for_timeout(150)
-    pb = page.locator("#podium").bounding_box()
-    ib = img.bounding_box()
+    pb, ib = page.locator("#podium").bounding_box(), img.bounding_box()
     assert ib["width"] <= pb["width"] + 1 and ib["height"] <= pb["height"] + 1, (ib, pb)
     assert ib["width"] >= pb["width"] * 0.92 or ib["height"] >= pb["height"] * 0.92, (ib, pb)
     page.set_viewport_size({"width": 1280, "height": 820})
     page.wait_for_timeout(150)
-    # taak 2: dubbelklik -> scale(2.5) + badge, pijltje verschuift beeld, 0 -> terug
+    # dubbelklik -> 2,5x + badge, pijltjes-pan, 0 -> terug
     ib_z = img.bounding_box()
     page.mouse.dblclick(ib_z["x"] + ib_z["width"] / 2, ib_z["y"] + ib_z["height"] / 2)
     page.wait_for_function("() => document.querySelector('#podium img.kbeeld').style.transform.includes('scale(2.5')", timeout=5000)
@@ -105,13 +112,13 @@ def route(pw, poort):
     assert img.evaluate("i => i.style.transform") != tr_voor, "pijltje verschoof ingezoomd beeld niet"
     page.keyboard.press("0")
     page.wait_for_function("() => document.querySelector('#podium img.kbeeld').style.transform.includes('scale(1)')", timeout=5000)
-    # zoom met scrollwiel, daarna bladeren zet terug op 1
+    # scrollwielzoom en bladeren
     page.mouse.move(640, 400); page.mouse.wheel(0, -300)
     assert img.evaluate("i => i.style.transform").count("scale(1)") == 0, "zoom werkte niet"
     page.keyboard.press("ArrowRight" if not t1.startswith(f"{page.locator('.kfoto').count()} ") else "ArrowLeft")
     page.wait_for_function("t => document.querySelector('#teller').innerText !== t", arg=t1, timeout=10000)
     assert page.locator("#strip button.aan").count() == 1
-    # taak 5: I (info), R (draaien), H (filmstrip), ? (overzicht), S (diavoorstelling)
+    # I, R, H, ?, S
     page.keyboard.press("Escape")
     heic.click()
     page.wait_for_function("() => { const i = document.querySelector('#podium img.kbeeld'); return i && i.complete && i.naturalWidth > 0; }", timeout=10000)
@@ -132,15 +139,13 @@ def route(pw, poort):
     page.keyboard.press("Escape")
     expect(page.locator("#helpdialoog")).to_be_hidden()
     expect(page.locator("#groot")).to_be_visible()
-    # S: diavoorstelling wisselt na ~3 s (heic-test.heic is een foto)
     t_dia = page.locator("#teller").inner_text()
     page.keyboard.press("s")
     page.wait_for_function("t => document.querySelector('#teller').innerText !== t", arg=t_dia, timeout=6000)
     page.keyboard.press("Escape")
-    # bladeren zet rotatie terug
     rot_na = page.evaluate("() => { const i = document.querySelector('#podium img.kbeeld'); return i ? i.style.transform : ''; }")
     assert "rotate(" not in rot_na, rot_na
-    # taak 3: volledig scherm verbergt balken na 2 s stilstand, muisbeweging toont ze weer
+    # volledig scherm: 2 s stilstand -> balken weg, muisbeweging -> terug, Esc -> verlaten
     page.mouse.move(640, 400)
     page.keyboard.press("f")
     page.wait_for_function("() => document.querySelector('#groot').classList.contains('vol')", timeout=5000)
@@ -153,25 +158,24 @@ def route(pw, poort):
     expect(page.locator("#groot")).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.locator("#groot")).to_be_hidden()
-    expect(page.locator(".kfoto").first).to_be_visible()
-    # ---- weggooien (Delete) en Ctrl+Z in groot beeld ----
+
+
+def test_weggooien_en_map(page, cfg):
     page.wait_for_function("() => document.querySelectorAll('.kfoto').length > 0")
     jpg = page.locator('.kfoto[data-pad$=".jpg"], .kfoto[data-pad$=".jpeg"]').first
     expect(jpg).to_be_visible()
-    pad_jpg = jpg.get_attribute("data-pad"); naam_jpg = os.path.basename(pad_jpg)
+    pad_jpg, naam_jpg = jpg.get_attribute("data-pad"), os.path.basename(jpg.get_attribute("data-pad"))
     n0 = page.locator(".kfoto").count()
     jpg.click()
     expect(page.locator("#groot")).to_be_visible()
-    # (d) eerst de groot-miniatuur, na toets 1 direct het origineel
-    src0 = page.locator("#podium img.kbeeld").get_attribute("src")
-    assert "thumb" in src0, src0
+    assert "thumb" in page.locator("#podium img.kbeeld").get_attribute("src")
     page.keyboard.press("1")
     page.wait_for_function("() => document.querySelector('#podium img.kbeeld').src.includes('kijk/bestand')", timeout=10000)
     page.keyboard.press("0")
-    assert page.locator("#teller").inner_text().endswith(f" van {n0}"), page.locator("#teller").inner_text()
-    expect(page.locator("#volscherm")).to_have_count(1)           # (c)
+    assert page.locator("#teller").inner_text().endswith(f" van {n0}")
+    expect(page.locator("#volscherm")).to_have_count(1)
     expect(page.locator("#draaiknop")).to_be_visible()
-    # taak 7: weggooi-knop is disabled zolang de actie loopt
+    # vertraagde weggooi-actie: knop is disabled tot antwoord binnen is
     def vertraag_weg(route_):
         page.wait_for_timeout(450)
         route_.continue_()
@@ -182,8 +186,7 @@ def route(pw, poort):
     expect(page.locator("#weg")).to_be_enabled(timeout=5000)
     page.unroute("**/api/bib/weggooien", vertraag_weg)
     expect(page.locator("#toast")).to_contain_text("Weggegooid")
-    weg_map = os.path.join(cfg["quarantaine"], "Weggegooid")
-    gevonden = [r for r, _, fs in os.walk(weg_map) if naam_jpg in fs]
+    gevonden = [r for r, _, fs in os.walk(os.path.join(cfg["quarantaine"], "Weggegooid")) if naam_jpg in fs]
     assert gevonden and not os.path.exists(pad_jpg), "bestand niet in quarantaine/Weggegooid"
     assert page.locator(f'.kfoto[data-pad="{pad_jpg}"]').count() == 0
     page.keyboard.press("Control+z")
@@ -192,8 +195,7 @@ def route(pw, poort):
     assert os.path.exists(pad_jpg), "Ctrl+Z zette het bestand niet terug"
     assert page.locator(".kfoto").count() == n0
     page.keyboard.press("Escape")
-    expect(page.locator("#groot")).to_be_hidden()
-    # ---- raster: Ctrl+klik kiest meer, Delete gooit weg, Ctrl+Z terug ----
+    # raster: Ctrl+klik kiest meer, Delete gooit weg, Ctrl+Z terug
     kn = page.locator(".kfoto")
     kn.nth(0).click(); page.keyboard.press("Escape")
     kn.nth(1).click(modifiers=["Control"])
@@ -202,7 +204,21 @@ def route(pw, poort):
     page.wait_for_function("n => document.querySelectorAll('.kfoto').length === n", arg=n0 - 2, timeout=10000)
     page.keyboard.press("Control+z")
     page.wait_for_function("n => document.querySelectorAll('.kfoto').length === n", arg=n0, timeout=15000)
-    # ---- H.264-video met eigen balk ----
+    # map weggooien en met Ctrl+Z terug
+    page.locator('.kmap[title="2022/Weggooitest"]').click()
+    page.locator("#mapweg").click()
+    page.locator("#mapwegja").click()
+    expect(page.locator('.kmap[title="2022/Weggooitest"]')).to_have_count(0, timeout=15000)
+    assert os.path.exists(os.path.join(cfg["quarantaine"], "Weggegooid", "2022", "Weggooitest", "sub", "w.jpg"))
+    assert not os.path.exists(os.path.join(cfg["bibliotheek"], "2022", "Weggooitest"))
+    page.keyboard.press("Control+z")
+    expect(page.locator('.kmap[title="2022/Weggooitest"]')).to_have_count(1, timeout=15000)
+    assert os.path.exists(os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub", "w.jpg"))
+
+
+def test_videos(page):
+    page.locator('.kmap[title="2026"]').click()
+    expect(page.locator('.kfoto[data-pad$="h264-test.mp4"]')).to_have_count(1, timeout=15000)
     page.locator('.kfoto[data-pad$="h264-test.mp4"]').click()
     expect(page.locator("#vbalk")).to_be_visible(timeout=15000)
     expect(page.locator("#draaiknop")).to_be_hidden()
@@ -218,16 +234,11 @@ def route(pw, poort):
     ct = page.locator("#podium video").evaluate("v => v.currentTime")
     assert abs(ct - dur / 2) < max(0.6, dur * 0.1), (ct, dur)
     assert "/" in page.locator("#vtijd").inner_text()
-    # taak 4: Shift+pijltje (+/-5 s), K (pauze/speel), herhalen, tooltip boven tijdlijn
     page.locator("#podium video").evaluate("v => { v.pause(); v.currentTime = 1.0; }")
-    page.keyboard.press("Shift+ArrowRight")
-    page.wait_for_timeout(150)
-    ct5 = page.locator("#podium video").evaluate("v => v.currentTime")
-    assert abs(ct5 - 6.0) < 0.6, ct5
-    page.keyboard.press("Shift+ArrowLeft")
-    page.wait_for_timeout(150)
-    ct1 = page.locator("#podium video").evaluate("v => v.currentTime")
-    assert abs(ct1 - 1.0) < 0.6, ct1
+    page.keyboard.press("Shift+ArrowRight"); page.wait_for_timeout(150)
+    assert abs(page.locator("#podium video").evaluate("v => v.currentTime") - 6.0) < 0.6
+    page.keyboard.press("Shift+ArrowLeft"); page.wait_for_timeout(150)
+    assert abs(page.locator("#podium video").evaluate("v => v.currentTime") - 1.0) < 0.6
     pk0 = page.locator("#podium video").evaluate("v => v.paused")
     page.keyboard.press("k")
     assert page.locator("#podium video").evaluate("v => v.paused") != pk0, "toets K wisselde paused niet"
@@ -237,10 +248,10 @@ def route(pw, poort):
     page.mouse.move(lb["x"] + lb["width"] * 0.25, lb["y"] + lb["height"] / 2)
     expect(page.locator(".vtip")).to_be_visible()
     assert ":" in page.locator(".vtip").inner_text()
-    page.screenshot(path=os.path.join(tempfile.gettempdir(), "kijk_video.png"))
+    page.screenshot(path=os.path.join(TMP, "kijk_video.png"))
     page.keyboard.press("Escape")
     expect(page.locator("#groot")).to_be_hidden()
-    # HEVC: headless Chrome speelt dit niet -> omzetten
+    # HEVC -> omzetten
     page.locator('.kfoto[data-pad$="hevc-test.mp4"]').click()
     expect(page.locator("#omzetten")).to_be_visible(timeout=20000)
     expect(page.locator("#podium")).to_contain_text("Deze video kan dit venster niet direct afspelen.")
@@ -248,17 +259,30 @@ def route(pw, poort):
     page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.videoWidth > 0; }", timeout=60000)
     page.keyboard.press("Escape")
     expect(page.locator("#groot")).to_be_hidden()
-    # 19 dec: map weggooien en met Ctrl+Z terug
-    page.locator('.kmap[title="2022/Weggooitest"]').click()
-    page.locator("#mapweg").click()
-    page.locator("#mapwegja").click()
-    expect(page.locator('.kmap[title="2022/Weggooitest"]')).to_have_count(0, timeout=15000)
-    assert os.path.exists(os.path.join(cfg["quarantaine"], "Weggegooid", "2022", "Weggooitest", "sub", "w.jpg"))
-    assert not os.path.exists(os.path.join(cfg["bibliotheek"], "2022", "Weggooitest"))
-    page.keyboard.press("Control+z")
-    expect(page.locator('.kmap[title="2022/Weggooitest"]')).to_have_count(1, timeout=15000)
-    assert os.path.exists(os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub", "w.jpg"))
-    # taak 1: smal venster -> inklapbare mappenlijst
+
+
+def test_grote_map(page):
+    t0 = time.perf_counter()
+    page.locator('.kmap[title="2025/GroteMap"]').click()
+    page.wait_for_function("() => document.querySelectorAll('.kfoto').length === 310", timeout=60000)
+    duur = time.perf_counter() - t0
+    cv = page.locator(".kdagblok").nth(1).evaluate("e => getComputedStyle(e).contentVisibility")
+    assert cv == "auto", cv
+    page.locator("#raster").evaluate("e => { e.scrollTop = e.scrollHeight / 2; }")
+    page.wait_for_timeout(120)
+    page.locator(".kfoto").nth(150).click()
+    expect(page.locator("#groot")).to_be_visible()
+    page.evaluate("() => { window._stripRef = document.querySelector('#strip button'); }")
+    for _ in range(5):
+        page.keyboard.press("ArrowRight")
+    assert page.evaluate("() => document.querySelector('#strip button') === window._stripRef"), "filmstrip werd herbouwd"
+    assert page.locator("#teller").inner_text() == "156 van 310"
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+    print(f"grote map (310 foto's, 6 dagen): geladen in {duur:.2f} s; content-visibility=auto; filmstrip hergebruikt")
+
+
+def test_smal_venster(page):
     page.set_viewport_size({"width": 600, "height": 700})
     expect(page.locator("#zijbalkknop")).to_be_visible()
     page.locator("#zijbalkknop").click()
@@ -270,6 +294,22 @@ def route(pw, poort):
     page.keyboard.press("Escape")
     expect(page.locator("#kijkapp")).to_have_class("kijkapp")
     page.set_viewport_size({"width": 1280, "height": 820})
+
+
+def route(pw, poort):
+    base, srv, cfg = server(poort)
+    br = pw.chromium.launch(executable_path=CHROME)
+    page = br.new_page(viewport={"width": 1280, "height": 820})
+    fouten = []
+    page.on("console", lambda m: m.type == "error" and "favicon" not in m.text and "404" not in m.text and "network" not in m.text.lower() and fouten.append(m.text))
+    page.on("pageerror", lambda e: fouten.append(str(e)))
+    page.goto(base + "/")
+    test_mappen_en_raster(page)
+    test_groot_zoom_en_extras(page)
+    test_videos(page)
+    test_weggooien_en_map(page, cfg)
+    test_grote_map(page)
+    test_smal_venster(page)
     br.close(); srv.shutdown()
     return fouten
 
