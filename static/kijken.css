@@ -28,8 +28,12 @@ html, body.kijk { height: 100%; margin: 0; overflow: hidden; }
 .kpad { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--zacht); }
 .kteller { font-variant-numeric: tabular-nums; }
 .kpodium { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-.kpodium img.kbeeld { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; cursor: zoom-in; transform-origin: center; }
+.kpodium img.kbeeld { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; cursor: zoom-in; transform-origin: center; transition: transform 120ms ease-out; }
 .kpodium img.kbeeld.zoom { cursor: grab; }
+.kpodium img.kbeeld.sleept { cursor: grabbing; transition: none; }
+.kpodium img.kbeeld.direct { transition: none; }
+.kzoombadge { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); z-index: 9; padding: 5px 12px; border-radius: 99px; background: rgba(20,19,18,.88); border: 1px solid var(--lijn); color: var(--tekst); font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+.kzoombadge[hidden] { display: none; }
 .kpodium video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .kvideo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .kvideo.verberg { cursor: none; }

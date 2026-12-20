@@ -157,32 +157,77 @@ const isVol = () => volAan || !!document.fullscreenElement;
 // ---------- groot beeld ----------
 const groot = () => !$("groot").hidden;
 
-function zetZoom(z, x, y) {
+let zoomBadgeTimer = 0;
+function toonZoomBadge(tekst) {
+  const b = $("zoombadge");
+  if (!b) return;
+  b.textContent = tekst; b.hidden = false;
+  clearTimeout(zoomBadgeTimer);
+  zoomBadgeTimer = setTimeout(() => { b.hidden = true; }, 1000);
+}
+
+function zetZoom(z, x, y, stil = false) {
   const img = $("podium").querySelector("img.kbeeld");
+  z = Number(z.toFixed(3));
   zoom = { z, x, y };
   if (!img) return;
-  img.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
+  img.style.transform = rotatie ? `translate(${x}px, ${y}px) scale(${z}) rotate(${rotatie}deg)` : `translate(${x}px, ${y}px) scale(${z})`;
   img.classList.toggle("zoom", z > 1);
+  if (!stil) toonZoomBadge(Math.round(z * 100) + "%");
 }
 
 function begrens() {
-  const img = $("podium").querySelector("img.kbeeld");
-  if (!img) return;
-  const mx = (img.clientWidth * zoom.z - $("podium").clientWidth) / 2, my = (img.clientHeight * zoom.z - $("podium").clientHeight) / 2;
+  const podium = $("podium"), img = podium.querySelector("img.kbeeld");
+  if (!img) return { mx: 0, my: 0 };
+  const vw = rotatie % 180 ? img.clientHeight : img.clientWidth;
+  const vh = rotatie % 180 ? img.clientWidth : img.clientHeight;
+  const mx = (vw * zoom.z - podium.clientWidth) / 2, my = (vh * zoom.z - podium.clientHeight) / 2;
   zoom.x = mx > 0 ? Math.max(-mx, Math.min(mx, zoom.x)) : 0;
   zoom.y = my > 0 ? Math.max(-my, Math.min(my, zoom.y)) : 0;
+  return { mx, my };
 }
 
-function zoomOp(nieuw, px, py) {   // px, py: muis t.o.v. midden van het podium
+function zoomOp(nieuw, px, py, stil = false) {   // px, py: muis t.o.v. midden van het podium
   nieuw = Math.max(1, Math.min(8, nieuw));
   if (nieuw > 1) { const b = $("podium").querySelector("img.kbeeld"); if (b && b.wissel) b.wissel(); }
+  if (nieuw <= 1.001) {
+    zoom = { z: 1, x: 0, y: 0 };
+    zetZoom(1, 0, 0, stil);
+    return;
+  }
   const f = nieuw / zoom.z;
   zoom.x = px - (px - zoom.x) * f; zoom.y = py - (py - zoom.y) * f; zoom.z = nieuw;
-  if (nieuw === 1) { zoom.x = 0; zoom.y = 0; }
-  begrens(); zetZoom(zoom.z, zoom.x, zoom.y);
+  begrens(); zetZoom(zoom.z, zoom.x, zoom.y, stil);
 }
 
-function pasBeeld() {
+function zoomEchtePixels() {
+  const img = $("podium").querySelector("img.kbeeld");
+  if (!img) return;
+  if (img.wissel) img.wissel();
+  const pas100 = () => {
+    const doel = img.clientWidth ? Math.max(1, Math.min(8, img.naturalWidth / img.clientWidth)) : 1;
+    zoomOp(doel, 0, 0, true);
+    toonZoomBadge("100%");
+  };
+  if (img.dataset.origineel === "1") pas100();
+  else { img.naOrigineel = pas100; toonZoomBadge("100%"); }
+}
+
+function panMetPijl(k) {
+  if (zoom.z <= 1 || !$("podium").querySelector("img.kbeeld")) return false;
+  const { mx, my } = begrens(), stap = 80;
+  if (k === "ArrowLeft" || k === "ArrowRight") {
+    if (mx <= 0.5) return false;
+    zoom.x += k === "ArrowLeft" ? stap : -stap;
+  } else if (k === "ArrowUp" || k === "ArrowDown") {
+    if (my <= 0.5) return false;
+    zoom.y += k === "ArrowUp" ? stap : -stap;
+  } else return false;
+  begrens(); zetZoom(zoom.z, zoom.x, zoom.y, true);
+  return true;
+}
+
+function pasBeeld(stil = true) {
   const podium = $("podium"), img = podium.querySelector("img.kbeeld");
   if (!img || !img.naturalWidth || !img.naturalHeight) return;
   const pw = podium.clientWidth, ph = podium.clientHeight;
@@ -191,30 +236,51 @@ function pasBeeld() {
   const s = rotatie % 180 ? Math.min(pw / nh, ph / nw) : Math.min(pw / nw, ph / nh);
   img.style.width = Math.max(1, Math.round(nw * s)) + "px";
   img.style.height = Math.max(1, Math.round(nh * s)) + "px";
-  begrens(); zetZoom(zoom.z, zoom.x, zoom.y);
+  begrens(); zetZoom(zoom.z, zoom.x, zoom.y, stil);
 }
 
 function maakFoto(it) {
   const img = el("img", { class: "kbeeld", alt: it.naam, draggable: "false", src: thumbGroot(it.pad) });
-  img.addEventListener("load", pasBeeld);
+  img.addEventListener("load", () => pasBeeld(true));
   const tok = tikken;                                  // eerst de snelle groot-miniatuur, origineel volgt op de achtergrond
   let gevraagd = false;
   img.wissel = () => {
     if (gevraagd) return; gevraagd = true;
     const n = new Image();
-    n.onload = () => { if (img.isConnected && tok === tikken) img.src = n.src; };
+    n.onload = () => {
+      if (!img.isConnected || tok !== tikken) return;
+      img.dataset.origineel = "1";
+      img.classList.add("direct");
+      img.src = n.src;
+      pasBeeld(true);
+      requestAnimationFrame(() => img.classList.remove("direct"));
+      if (img.naOrigineel) { const fn = img.naOrigineel; img.naOrigineel = null; fn(); }
+    };
     n.src = bestandUrl(it.pad);
   };
   setTimeout(() => { if (img.isConnected && tok === tikken) img.wissel(); }, 400);
   const rel = (e) => { const r = $("podium").getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
-  img.addEventListener("wheel", (e) => { e.preventDefault(); const [px, py] = rel(e); zoomOp(zoom.z * (e.deltaY < 0 ? 1.25 : 0.8), px, py); }, { passive: false });
-  img.addEventListener("dblclick", (e) => { schakelVolscherm(); });
+  img.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const [px, py] = rel(e);
+    const factor = e.ctrlKey ? Math.max(0.5, Math.min(2, Math.exp(-e.deltaY * 0.01))) : Math.pow(1.25, Math.max(-1, Math.min(1, -e.deltaY / 100)));
+    zoomOp(zoom.z * factor, px, py);
+  }, { passive: false });
+  img.addEventListener("dblclick", (e) => {
+    e.preventDefault();
+    const [px, py] = rel(e);
+    if (zoom.z > 1.01) zoomOp(1, 0, 0); else zoomOp(2.5, px, py);
+  });
   img.addEventListener("pointerdown", (e) => {
     if (zoom.z <= 1) return;
     img.setPointerCapture(e.pointerId);
+    img.classList.add("sleept");
     const sx = e.clientX - zoom.x, sy = e.clientY - zoom.y;
-    const beweeg = (m) => { zoom.x = m.clientX - sx; zoom.y = m.clientY - sy; begrens(); zetZoom(zoom.z, zoom.x, zoom.y); };
-    const klaar = () => { img.removeEventListener("pointermove", beweeg); img.removeEventListener("pointerup", klaar); img.removeEventListener("pointercancel", klaar); };
+    const beweeg = (m) => { zoom.x = m.clientX - sx; zoom.y = m.clientY - sy; begrens(); zetZoom(zoom.z, zoom.x, zoom.y, true); };
+    const klaar = () => {
+      img.classList.remove("sleept");
+      img.removeEventListener("pointermove", beweeg); img.removeEventListener("pointerup", klaar); img.removeEventListener("pointercancel", klaar);
+    };
     img.addEventListener("pointermove", beweeg); img.addEventListener("pointerup", klaar); img.addEventListener("pointercancel", klaar);
   });
   return img;
@@ -340,8 +406,10 @@ function toonGroot(i) {
   if (i < 0 || i >= items.length) return;
   index = i; const it = items[i];
   $("groot").hidden = false;
+  clearTimeout(zoomBadgeTimer);
+  if ($("zoombadge")) $("zoombadge").hidden = true;
   tikken++;
-  zoom = { z: 1, x: 0, y: 0 };
+  zoom = { z: 1, x: 0, y: 0 }; rotatie = 0;
   vul($("podium"), it.video ? maakVideo(it) : maakFoto(it));
   $("teller").textContent = `${i + 1} van ${items.length}`;
   $("mappad").textContent = open || "";
@@ -399,12 +467,14 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.target && e.target.tagName === "INPUT" && (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown")) e.target.blur();
+  if ((k === "ArrowRight" || k === "ArrowLeft" || k === "ArrowUp" || k === "ArrowDown") && panMetPijl(k)) { e.preventDefault(); return; }
   if (k === "ArrowRight") { e.preventDefault(); toonGroot(index + 1); }
   else if (k === "ArrowLeft") { e.preventDefault(); toonGroot(index - 1); }
   else if (k === "Escape") { e.preventDefault(); if (isVol()) schakelVolscherm(false); else sluitGroot(); }
-  else if (k === "+" || k === "=") { e.preventDefault(); zoomOp(zoom.z * 1.25, zoom.x, zoom.y); }   // 19 dec: vergroten met toetsen
-  else if (k === "-") { e.preventDefault(); zoomOp(zoom.z * 0.8, zoom.x, zoom.y); }
+  else if (k === "+" || k === "=") { e.preventDefault(); zoomOp(zoom.z * 1.25, 0, 0); }   // 19 dec: vergroten met toetsen
+  else if (k === "-") { e.preventDefault(); zoomOp(zoom.z * 0.8, 0, 0); }
   else if (k === "0") { e.preventDefault(); zoomOp(1, 0, 0); }
+  else if (k === "1") { e.preventDefault(); zoomEchtePixels(); }
   else if (k === "Delete") { e.preventDefault(); if (items[index]) weggooi([items[index].pad]); }
   else if (k === "f" || k === "F") { e.preventDefault(); schakelVolscherm(); }
   else videoToets(e);

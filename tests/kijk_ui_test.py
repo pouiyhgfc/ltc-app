@@ -69,6 +69,18 @@ def route(pw, poort):
     assert ib["width"] >= pb["width"] * 0.92 or ib["height"] >= pb["height"] * 0.92, (ib, pb)
     page.set_viewport_size({"width": 1280, "height": 820})
     page.wait_for_timeout(150)
+    # taak 2: dubbelklik -> scale(2.5) + badge, pijltje verschuift beeld, 0 -> terug
+    ib_z = img.bounding_box()
+    page.mouse.dblclick(ib_z["x"] + ib_z["width"] / 2, ib_z["y"] + ib_z["height"] / 2)
+    page.wait_for_function("() => document.querySelector('#podium img.kbeeld').style.transform.includes('scale(2.5')", timeout=5000)
+    expect(page.locator("#zoombadge")).to_be_visible()
+    expect(page.locator("#zoombadge")).to_contain_text("250%")
+    tr_voor = img.evaluate("i => i.style.transform")
+    page.keyboard.press("ArrowRight")
+    assert page.locator("#teller").inner_text() == t1, "ingezoomd pijltje hoort te verschuiven, niet te bladeren"
+    assert img.evaluate("i => i.style.transform") != tr_voor, "pijltje verschoof ingezoomd beeld niet"
+    page.keyboard.press("0")
+    page.wait_for_function("() => document.querySelector('#podium img.kbeeld').style.transform.includes('scale(1)')", timeout=5000)
     # zoom met scrollwiel, daarna bladeren zet terug op 1
     page.mouse.move(640, 400); page.mouse.wheel(0, -300)
     assert img.evaluate("i => i.style.transform").count("scale(1)") == 0, "zoom werkte niet"
@@ -86,11 +98,12 @@ def route(pw, poort):
     n0 = page.locator(".kfoto").count()
     jpg.click()
     expect(page.locator("#groot")).to_be_visible()
-    # (d) eerst de groot-miniatuur, na ~1 s het origineel
+    # (d) eerst de groot-miniatuur, na toets 1 direct het origineel
     src0 = page.locator("#podium img.kbeeld").get_attribute("src")
     assert "thumb" in src0, src0
-    page.wait_for_timeout(1200)
+    page.keyboard.press("1")
     page.wait_for_function("() => document.querySelector('#podium img.kbeeld').src.includes('kijk/bestand')", timeout=10000)
+    page.keyboard.press("0")
     assert page.locator("#teller").inner_text().endswith(f" van {n0}"), page.locator("#teller").inner_text()
     expect(page.locator("#volscherm")).to_have_count(1)           # (c)
     page.keyboard.press("Delete")
