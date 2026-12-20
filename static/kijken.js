@@ -10,7 +10,16 @@ const dagTekst = (d) => {
 
 let boom = [], open = null, items = [], dagen = [], index = -1, sel = new Set(), bezig = false;
 const thumbGroot = (pad) => "/api/thumb?groot=1&pad=" + encodeURIComponent(pad);
-let zoom = { z: 1, x: 0, y: 0 }, tikken = 0;
+let zoom = { z: 1, x: 0, y: 0 }, rotatie = 0, tikken = 0;
+
+function zetZijbalk(open_) {
+  const app = $("kijkapp"), knop = $("zijbalkknop"), sluier = $("ksluier");
+  if (!app || !knop) return;
+  const nieuw = open_ === undefined ? !app.classList.contains("mappen-open") : !!open_;
+  app.classList.toggle("mappen-open", nieuw);
+  knop.setAttribute("aria-expanded", String(nieuw));
+  if (sluier) sluier.hidden = !nieuw;
+}
 
 // ---------- mappen ----------
 function tekenMappen() {
@@ -33,6 +42,7 @@ function tekenMappen() {
 
 async function openMap(rel, naTonen) {
   open = rel; sel = new Set(); tekenMappen();
+  if (window.matchMedia("(max-width: 760px)").matches) zetZijbalk(false);
   vul($("raster"), el("p", { class: "leeg" }, "Laden…"));
   const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
   if (open !== rel) return;
@@ -172,8 +182,21 @@ function zoomOp(nieuw, px, py) {   // px, py: muis t.o.v. midden van het podium
   begrens(); zetZoom(zoom.z, zoom.x, zoom.y);
 }
 
+function pasBeeld() {
+  const podium = $("podium"), img = podium.querySelector("img.kbeeld");
+  if (!img || !img.naturalWidth || !img.naturalHeight) return;
+  const pw = podium.clientWidth, ph = podium.clientHeight;
+  if (!pw || !ph) return;
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  const s = rotatie % 180 ? Math.min(pw / nh, ph / nw) : Math.min(pw / nw, ph / nh);
+  img.style.width = Math.max(1, Math.round(nw * s)) + "px";
+  img.style.height = Math.max(1, Math.round(nh * s)) + "px";
+  begrens(); zetZoom(zoom.z, zoom.x, zoom.y);
+}
+
 function maakFoto(it) {
   const img = el("img", { class: "kbeeld", alt: it.naam, draggable: "false", src: thumbGroot(it.pad) });
+  img.addEventListener("load", pasBeeld);
   const tok = tikken;                                  // eerst de snelle groot-miniatuur, origineel volgt op de achtergrond
   let gevraagd = false;
   img.wissel = () => {
@@ -354,6 +377,10 @@ $("zoek").addEventListener("input", tekenMappen);
 
 $("weg").addEventListener("click", () => { if (items[index]) weggooi([items[index].pad]); });
 $("volscherm").addEventListener("click", schakelVolscherm);
+$("zijbalkknop").addEventListener("click", () => zetZijbalk());
+$("ksluier").addEventListener("click", () => zetZijbalk(false));
+window.addEventListener("resize", () => { if (groot()) pasBeeld(); });
+if (window.ResizeObserver) new ResizeObserver(() => { if (groot()) pasBeeld(); }).observe($("podium"));
 
 document.addEventListener("keydown", (e) => {
   if (e.target && (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
@@ -362,6 +389,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "z" || k === "Z")) { e.preventDefault(); maakOngedaan(); return; }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (!groot()) {
+    if (k === "Escape" && $("kijkapp").classList.contains("mappen-open")) { e.preventDefault(); zetZijbalk(false); return; }
     if (k === "Delete") {                              // raster: gekozen foto's, anders de foto met focus
       let paden = [...sel];
       const f = document.activeElement;

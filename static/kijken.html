@@ -7,13 +7,20 @@
 <link rel="stylesheet" href="/static/kijken.css">
 </head>
 <body class="kijk">
-<div class="kijkapp">
-  <nav class="kmappen" aria-label="Mappen">
+<div class="kijkapp" id="kijkapp">
+  <nav class="kmappen" id="kmappen" aria-label="Mappen">
     <div class="kmerk">LTC Foto's</div>
     <input id="zoek" type="search" placeholder="Zoek map…" aria-label="Zoek map" autocomplete="off">
     <div id="mappen" class="klijst"></div>
   </nav>
-  <main id="raster" class="kraster" aria-live="polite"><p class="leeg">Kies links een map.</p></main>
+  <div id="ksluier" class="ksluier" hidden></div>
+  <div class="kwerk">
+    <div class="kmobiel">
+      <button id="zijbalkknop" class="knop stil" type="button" aria-label="Mappen tonen of verbergen" aria-controls="kmappen" aria-expanded="false">☰ Mappen</button>
+      <span class="kmerk">LTC Foto's</span>
+    </div>
+    <main id="raster" class="kraster" aria-live="polite"><p class="leeg">Kies links een map.</p></main>
+  </div>
 </div>
 <div id="groot" class="kgroot" hidden>
   <div class="kbovenin">

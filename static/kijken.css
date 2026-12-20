@@ -1,6 +1,9 @@
 /* Kijkstand: alleen kijken. Gebruikt de kleuren uit thema.css. */
 html, body.kijk { height: 100%; margin: 0; overflow: hidden; }
 .kijkapp { display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
+.kwerk { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
+.kmobiel { display: none; }
+.ksluier { display: none; }
 .kmappen { background: var(--zijbalk); border-right: 1px solid var(--lijn); display: flex; flex-direction: column; min-height: 0; padding: 12px 10px; gap: 10px; }
 .kmerk { color: var(--accent); font-weight: 700; font-size: 18px; padding: 2px 6px; }
 .kmappen input { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--lijn); border-radius: 8px; background: var(--vlak); color: var(--tekst); }
@@ -24,10 +27,10 @@ html, body.kijk { height: 100%; margin: 0; overflow: hidden; }
 .kbovenin { display: flex; align-items: center; gap: 14px; padding: 8px 12px; background: rgba(20,19,18,.92); color: var(--tekst); }
 .kpad { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--zacht); }
 .kteller { font-variant-numeric: tabular-nums; }
-.kpodium { flex: 1; min-height: 0; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-.kpodium img.kbeeld { max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; cursor: zoom-in; transform-origin: center; }
+.kpodium { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.kpodium img.kbeeld { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; cursor: zoom-in; transform-origin: center; }
 .kpodium img.kbeeld.zoom { cursor: grab; }
-.kpodium video { max-width: 100%; max-height: 100%; display: block; }
+.kpodium video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .kvideo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .kvideo.verberg { cursor: none; }
 .vbalk { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 22px 14px 10px; background: linear-gradient(transparent, rgba(0,0,0,.78)); color: #fff; font-size: 13px; transition: opacity .2s; }
@@ -60,3 +63,12 @@ html, body.kijk { height: 100%; margin: 0; overflow: hidden; }
 .kdialoog { background: var(--vlak, #2a2724); color: inherit; border: 1px solid var(--lijn, #444); border-radius: 10px; padding: 18px 20px; max-width: 460px; }
 .kdialoog::backdrop { background: rgba(0,0,0,.5); }
 .kdialoogknoppen { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+@media (max-width: 760px) {
+  .kijkapp { grid-template-columns: 1fr; }
+  .kmobiel { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--zijbalk); border-bottom: 1px solid var(--lijn); flex: none; }
+  .kmobiel .kmerk { padding: 0; font-size: 16px; }
+  .kmappen { position: fixed; inset: 0 auto 0 0; width: min(300px, 85vw); z-index: 20; transform: translateX(-100%); transition: transform 150ms ease; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+  .kijkapp.mappen-open .kmappen { transform: translateX(0); }
+  .kijkapp.mappen-open .ksluier { display: block; position: fixed; inset: 0; z-index: 15; background: rgba(0,0,0,.5); }
+  .kbovenin { flex-wrap: wrap; row-gap: 6px; }
+}

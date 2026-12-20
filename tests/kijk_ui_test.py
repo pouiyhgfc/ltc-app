@@ -47,7 +47,7 @@ def route(pw, poort):
     kandidaat.click()
     expect(page.locator(".kfoto").first).to_be_visible(timeout=20000)
     assert page.locator(".kfoto .kplay").count() >= 1, "geen ▶ bij video's"
-    page.screenshot(path="/tmp/kijk_raster.png")
+    page.screenshot(path=os.path.join(tempfile.gettempdir(), "kijk_raster.png"))
     # foto klikken -> groot beeld, pijltje verandert teller, Esc terug
     heic = page.locator('.kfoto[data-pad$="heic-test.heic"]')
     expect(heic).to_have_count(1)
@@ -59,7 +59,16 @@ def route(pw, poort):
     assert img.evaluate("i => i.naturalWidth") > 0, "HEIC toont geen beeld"
     t1 = page.locator("#teller").inner_text()
     assert " van " in t1, t1
-    page.screenshot(path="/tmp/kijk_groot.png")
+    page.screenshot(path=os.path.join(tempfile.gettempdir(), "kijk_groot.png"))
+    # taak 1: beeld past altijd bij het venster (ook na resize)
+    page.set_viewport_size({"width": 700, "height": 520})
+    page.wait_for_timeout(150)
+    pb = page.locator("#podium").bounding_box()
+    ib = img.bounding_box()
+    assert ib["width"] <= pb["width"] + 1 and ib["height"] <= pb["height"] + 1, (ib, pb)
+    assert ib["width"] >= pb["width"] * 0.92 or ib["height"] >= pb["height"] * 0.92, (ib, pb)
+    page.set_viewport_size({"width": 1280, "height": 820})
+    page.wait_for_timeout(150)
     # zoom met scrollwiel, daarna bladeren zet terug op 1
     page.mouse.move(640, 400); page.mouse.wheel(0, -300)
     assert img.evaluate("i => i.style.transform").count("scale(1)") == 0, "zoom werkte niet"
@@ -122,7 +131,7 @@ def route(pw, poort):
     ct = page.locator("#podium video").evaluate("v => v.currentTime")
     assert abs(ct - dur / 2) < max(0.6, dur * 0.1), (ct, dur)
     assert "/" in page.locator("#vtijd").inner_text()
-    page.screenshot(path="/tmp/kijk_video.png")
+    page.screenshot(path=os.path.join(tempfile.gettempdir(), "kijk_video.png"))
     page.keyboard.press("Escape")
     expect(page.locator("#groot")).to_be_hidden()
     # HEVC: headless Chrome speelt dit niet -> omzetten
@@ -143,6 +152,18 @@ def route(pw, poort):
     page.keyboard.press("Control+z")
     expect(page.locator('.kmap[title="2022/Weggooitest"]')).to_have_count(1, timeout=15000)
     assert os.path.exists(os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub", "w.jpg"))
+    # taak 1: smal venster -> inklapbare mappenlijst
+    page.set_viewport_size({"width": 600, "height": 700})
+    expect(page.locator("#zijbalkknop")).to_be_visible()
+    page.locator("#zijbalkknop").click()
+    expect(page.locator("#kijkapp")).to_have_class("kijkapp mappen-open")
+    page.locator("#ksluier").click(position={"x": 520, "y": 300})
+    expect(page.locator("#kijkapp")).to_have_class("kijkapp")
+    page.locator("#zijbalkknop").click()
+    expect(page.locator("#kijkapp")).to_have_class("kijkapp mappen-open")
+    page.keyboard.press("Escape")
+    expect(page.locator("#kijkapp")).to_have_class("kijkapp")
+    page.set_viewport_size({"width": 1280, "height": 820})
     br.close(); srv.shutdown()
     return fouten
 
