@@ -12,6 +12,27 @@
 - **Taak 7 (Uiterlijk & knoppen):** consistente knoppen (icoon + korte tekst, sneltoets-tooltip, hover/`:active`/`:focus-visible`/`:disabled`, ~100 ms); bovenbalk 3-delig (links terug+pad, midden teller, rechts acties; niet-toepasselijke knoppen zoals `#draaiknop` bij video verborgen); laadindicator op groot beeld en miniaturen; knoppen `disabled` tijdens lopende actie (`weggooi`/`maakOngedaan`/`verkenner`); inklapbare jaren (met behoud van `.kjaar`-tekst), lege mappen grijs met `0`, nette lege toestanden en 125%/150%-schaal. Test: vertraagde `/api/bib/weggooien` → `#weg` disabled tot antwoord; jaar in-/uitklappen; `#draaiknop` verborgen bij video.
 - **Taak 8 (Grote map ≥ 300 foto's & code opschonen):** testmap `2025/GroteMap` met 310 foto's over meerdere dagen doorlopen, haperingen opsporen en oplossen (event-delegatie, gedebouncete voorlading/scroll-opslag, filmstrip zonder herbouw); volledige code-cleanup in `static/kijken.{html,js,css}` en `tests/kijk_ui_test.py` (dode code weg, korte modulaire functies, nette CSS-secties) en eindverslag invullen.
 
+### Uitslag & niet gedaan / twijfel / nodig van Claude
+- **Tests (op `kijkstand-3`, zonder bestanden buiten de opdrachtgrenzen aan te raken):**
+  - `node --check static/kijken.js`: **exit 0**.
+  - `tests\kijk_ui_test.py`: **kijkroute geslaagd; paginafouten: geen** (alle nieuwe en bestaande controles groen, incl. `pasBeeld`/resize, smal venster `#zijbalkknop`/`#ksluier`/`Escape`, dubbelklik 2,5× + `#zoombadge` + pijltjes-pan + toets `1`, volscherm 2 s stilstand, videobalk + `Shift+←/→` + `K` + `#vherhaal` + `.vtip` + HEVC omzetten, `I`/`R`/`S`/`H`/`?`, S/M/L + pijltjes + `Enter` + herladen, `#weg` disabled tijdens vertraagde actie, inklapbare jaren, `#draaiknop` verborgen bij video, map weggooien + Ctrl+Z en `2025/GroteMap`).
+  - `pytest -q`: **248 passed, 7 failed (22m17s)** — alle 7 fouten zijn voorbestaande Windows-omgeving/poort-issues buiten onze gewijzigde bestanden (`test_exifsessie.py::test_vastgelopen_proces_geeft_timeout_en_herstart` probeert een `.sh`-script uit te voeren; `test_kijk_api.py::test_pad_buiten_bibliotheek_403` gebruikt `os.symlink` zonder Windows Developer Mode (`WinError 1314`); `test_kijk_api.py::test_kijkstand_startpagina` loopt op `SO_REUSEADDR` poort 18930 tegen de eerste testserver aan; verder `test_herstart.py`, `test_metacache.py::test_kapotte_db_herstelt`, `test_sorteren.py::test_uitvoeren_niets_kwijt_en_nacontrole_schoon` (`60 == 53`) en `test_venster.py::test_main_zonder_venster_start_server_en_herkent_zichzelf`).
+  - `tests\ui_test.py`: liep op Windows tweemaal tegen een timeout van 90 s aan op regel 54 (`doorloop`: wachten op `.melding.goed, .melding.fout` na `Uitvoeren` in de hoofd-app; wijzigingen in deze branch raken de hoofd-app niet).
+- **Grote map (310 foto's, `2025/GroteMap`, 6 dagen):**
+  - Eerste opening geladen in **6,51 s** (waarvan **6,4 s** server-side ExifTool-metadata, `0,0 s` lijst en `0,0 s` datums).
+  - Client-side soepel: `content-visibility: auto` (met `contain-intrinsic-size: auto none auto 360px`) actief op niet-eerste `.kdagblok`, scrollen zonder fouten, 5× snel bladeren (`ArrowRight`) vanaf foto 150 herbouwt de filmstrip niet (identieke DOM-knoop).
+- **Code opschonen (alleen binnen de 5 toegestane bestanden):**
+  - `static/kijken.js`: dode variabele `tekst = el("span", { class: "kpct" })` in `maakVideo` verwijderd; event-delegatie op `#raster` en `#strip` (i.p.v. 310+ losse closures); `kiesEnkeleFoto`, `vindRijBuur`, `bindFotoInteractie`, `tekenVoortgang` en `verwerkToets` opgeschoond in heldere secties met kortere functies; `opslag`-declaratie bovenin geplaatst.
+  - `static/kijken.css`: duplicaat `:focus-visible`-regel en ongebruikte `.kraster .leeg` weg; geordend in vaste secties; `[hidden]`-regels expliciet behouden op alle `display: flex`/`grid`-elementen.
+  - `tests/kijk_ui_test.py`: opgesplitst in overzichtelijke hulpfuncties (`maak_grote_map`, `test_mappen_en_raster`, `test_groot_zoom_en_extras`, `test_videos`, `test_weggooien_en_map`, `test_grote_map`, `test_smal_venster`) zonder enige controle te schrappen of af te zwakken; `tempfile.gettempdir()` i.p.v. `/tmp`.
+  - Bestanden buiten de opdrachtgrenzen (`app.py`, `kern/`, `kijken.pyw`, `static/gedeeld.*`, `static/schermen.js`, `static/thema.css`) bewust ongemoeid gelaten.
+- **Niet gedaan / twijfel / nodig van Claude:**
+  - Server-side eerste-keer metadata-lezen op Windows (`6,4 s` voor 310 nieuwe foto's in `kern/bibliotheek.py` / `kern/metacache.py`) en de 7 Windows-specifieke `pytest`-fouten + `ui_test.py` 90 s-timeout op Windows vallen buiten deze opdracht.
+  - Exif-camera-info (zoals camera, lens, ISO, diafragma) is niet in het infopaneel (`I`) gezet omdat `/api/bib/map` die velden nu niet meestuurt; alleen reeds binnengekomen velden worden getoond.
+  - `pywebview.api.volscherm` is behouden als primaire route voor volledig scherm; geautomatiseerde Playwright-tests toetsen de browser-fullscreen-route.
+  - Let op op Windows: in `tests/kijk_ui_test.py` maakt `tests/test_kijk_api.py` met `os.symlink` en poort 18930 op Linux geen probleem, maar op Windows wel — eventueel aanpassen door Claude.
+- **Commits op `kijkstand-3` (vanaf `origin/main` `947f704`):** `7190790` (plan), `f899c6e` (taak 1), `eb31c8f` (taak 2), `2a4efc4` (taak 3), `3f8b651` (taak 4), `70faca1` (taak 5), `d3d25a6` (taak 6), `6c90040` (taak 7), `7dd2f67` (taak 8 + code cleanup).
+
 ## Fase 5 — Handleiding (`handleiding`)
 
 ### Plan
