@@ -15,8 +15,14 @@ html, body.kijk { height: 100%; margin: 0; overflow: hidden; }
 .kmap .n { color: var(--zacht); flex: none; }
 .kraster { overflow-y: auto; padding: 14px 18px; background: var(--achter); min-height: 0; }
 .kraster .leeg { color: var(--zacht); }
+#raster[data-maat="s"] { --duim: 110px; }
+#raster[data-maat="m"] { --duim: 165px; }
+#raster[data-maat="l"] { --duim: 240px; }
+.kdagblok:not(:first-of-type) { content-visibility: auto; contain-intrinsic-size: auto none auto 360px; }
 .kdag { margin: 18px 0 8px; font-weight: 600; color: var(--zacht); }
-.kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--duim, 165px), 1fr)); gap: 8px; }
+.kmaten { display: inline-flex; gap: 4px; flex: none; }
+.kmaten .knop { padding: 4px 9px; font-size: 12px; min-width: 30px; }
 .kfoto { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--vlak2); cursor: pointer; }
 .kfoto img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .kfoto:focus-visible, .kmap:focus-visible { outline: 2px solid var(--accent); }

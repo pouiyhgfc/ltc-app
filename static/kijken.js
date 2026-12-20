@@ -41,8 +41,82 @@ function tekenMappen() {
   ]) : [el("p", { class: "leeg" }, "Geen mappen gevonden.")]);
 }
 
+const opslag = {
+  lees(sleutel, standaard) {
+    try { const raw = localStorage.getItem("ltc_kijk_" + sleutel); return raw ? JSON.parse(raw) : standaard; }
+    catch (e) { return standaard; }
+  },
+  schrijf(sleutel, waarde) {
+    try { localStorage.setItem("ltc_kijk_" + sleutel, JSON.stringify(waarde)); }
+    catch (e) { /* opslag niet beschikbaar */ }
+  },
+};
+
+const _maatInit = opslag.lees("maat", "m");
+let rasterMaat = ["s", "m", "l"].includes(_maatInit) ? _maatInit : "m";
+let voorlaadTimer = 0, voorlaadRing = [], scrollTimer = 0;
+
+function zetRasterMaat(m) {
+  if (!["s", "m", "l"].includes(m)) return;
+  rasterMaat = m;
+  $("raster").dataset.maat = m;
+  for (const id of ["s", "m", "l"]) {
+    const b = $("maat-" + id);
+    if (b) b.setAttribute("aria-pressed", String(id === m));
+  }
+  opslag.schrijf("maat", m);
+}
+
+function beweegRasterFocus(k) {
+  const knoppen = [...$("raster").querySelectorAll(".kfoto")];
+  if (!knoppen.length) return false;
+  const actief = document.activeElement;
+  let idx = knoppen.indexOf(actief);
+  if (idx < 0) {
+    const eersteSel = knoppen.findIndex((b) => sel.has(b.dataset.pad));
+    idx = eersteSel >= 0 ? eersteSel : 0;
+  } else if (k === "ArrowRight") idx = Math.min(knoppen.length - 1, idx + 1);
+  else if (k === "ArrowLeft") idx = Math.max(0, idx - 1);
+  else {
+    const r = knoppen[idx].getBoundingClientRect(), cx = r.left + r.width / 2, richting = k === "ArrowDown" ? 1 : -1;
+    let beste = idx, besteAfstand = Infinity;
+    for (let j = 0; j < knoppen.length; j++) {
+      if (j === idx) continue;
+      const o = knoppen[j].getBoundingClientRect();
+      const dy = (o.top + o.height / 2) - (r.top + r.height / 2);
+      if (dy * richting <= r.height * 0.4) continue;
+      const d = Math.abs(dy) * 3 + Math.abs((o.left + o.width / 2) - cx);
+      if (d < besteAfstand) { besteAfstand = d; beste = j; }
+    }
+    idx = beste;
+  }
+  const doel = knoppen[idx];
+  doel.focus({ preventScroll: true });
+  doel.scrollIntoView({ block: "nearest" });
+  sel = new Set([doel.dataset.pad]);
+  $("raster").querySelectorAll(".kfoto.sel").forEach((b) => b.classList.remove("sel"));
+  doel.classList.add("sel");
+  return true;
+}
+
+function planVoorladen(i) {
+  clearTimeout(voorlaadTimer);
+  voorlaadTimer = setTimeout(() => {
+    for (const j of [i - 2, i - 1, i + 1, i + 2]) {
+      const it = items[j];
+      if (!it || it.video) continue;
+      const img = new Image();
+      img.decoding = "async";
+      img.src = thumbGroot(it.pad);
+      voorlaadRing.push(img);
+      if (voorlaadRing.length > 8) voorlaadRing.shift();
+    }
+  }, 120);
+}
+
 async function openMap(rel, naTonen) {
   open = rel; sel = new Set(); tekenMappen();
+  opslag.schrijf("map", rel);
   if (window.matchMedia("(max-width: 760px)").matches) zetZijbalk(false);
   vul($("raster"), el("p", { class: "leeg" }, "Laden…"));
   const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
@@ -57,7 +131,14 @@ async function openMap(rel, naTonen) {
 const beschermd = (rel) => ["albums", "screenshots & app-afbeeldingen"].includes((rel || "").split("/")[0].toLowerCase());
 function rasterKop() {
   if (!open) return null;
-  return el("div", { class: "krasterkop" }, el("strong", {}, open),
+  const maten = el("div", { class: "kmaten", role: "group", "aria-label": "Grootte van miniaturen" },
+    ["s", "m", "l"].map((m) => el("button", {
+      class: "knop", type: "button", id: "maat-" + m,
+      "aria-pressed": String(rasterMaat === m),
+      title: `Miniaturen ${m.toUpperCase()}`,
+      onclick: () => zetRasterMaat(m),
+    }, m.toUpperCase())));
+  return el("div", { class: "krasterkop" }, el("strong", {}, open), maten,
     beschermd(open) ? null : el("button", { class: "knop", type: "button", id: "mapweg", title: "Deze map weggooien (naar de quarantaine)",
       onclick: () => vraagMapWeg() }, "🗑 Map weggooien"));
 }
@@ -83,12 +164,13 @@ function vraagMapWeg() {
 }
 
 function tekenRaster() {
-  vul($("raster"), rasterKop(), ...(items.length ? dagen.flatMap((d) => [
+  $("raster").dataset.maat = rasterMaat;
+  vul($("raster"), rasterKop(), ...(items.length ? dagen.map((d) => el("section", { class: "kdagblok" },
     el("div", { class: "kdag" }, `${dagTekst(d.dag)} · ${d.items.length}`),
     el("div", { class: "kgrid" }, d.items.map((it) => el("button", { class: "kfoto" + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, title: it.naam,
       onclick: (e) => klikFoto(e, it) },
-      thumb(it.pad, it.naam), it.video ? el("span", { class: "kplay", "aria-hidden": "true" }, "▶") : null))),
-  ]) : [el("p", { class: "leeg" }, "Deze map is leeg.")]));
+      thumb(it.pad, it.naam), it.video ? el("span", { class: "kplay", "aria-hidden": "true" }, "▶") : null)))))
+    : [el("p", { class: "leeg" }, "Deze map is leeg.")]));
 }
 
 function klikFoto(e, it) {
@@ -383,17 +465,6 @@ function maakFoto(it) {
   return img;
 }
 
-const opslag = {
-  lees(sleutel, standaard) {
-    try { const raw = localStorage.getItem("ltc_kijk_" + sleutel); return raw ? JSON.parse(raw) : standaard; }
-    catch (e) { return standaard; }
-  },
-  schrijf(sleutel, waarde) {
-    try { localStorage.setItem("ltc_kijk_" + sleutel, JSON.stringify(waarde)); }
-    catch (e) { /* opslag niet beschikbaar */ }
-  },
-};
-
 const tijdTekst = (t) => { t = isFinite(t) ? Math.max(0, Math.floor(t)) : 0; return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
 const SNELHEDEN = [1, 1.5, 2];
 const _volInit = opslag.lees("vol", null);
@@ -559,7 +630,7 @@ function toonGroot(i) {
   tekenStrip();
   if (infoOpen) tekenInfo();
   if (diaAan) planVolgendeDia();
-  for (const j of [i - 1, i + 1]) if (items[j] && !items[j].video) new Image().src = thumbGroot(items[j].pad);   // alleen ±1, de snelle groot-miniatuur
+  planVoorladen(i);
 }
 
 function tekenStrip() {
@@ -568,9 +639,13 @@ function tekenStrip() {
     strip.dataset.map = open;
     vul(strip, items.map((it, j) => el("button", { type: "button", title: it.naam, onclick: () => toonGroot(j) }, thumb(it.pad, it.naam))));
   }
-  [...strip.children].forEach((b, j) => b.classList.toggle("aan", j === index));
+  const oud = strip.querySelector("button.aan");
+  if (oud && oud !== strip.children[index]) oud.classList.remove("aan");
   const b = strip.children[index];
-  if (b) strip.scrollLeft = b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2;
+  if (b) {
+    b.classList.add("aan");
+    strip.scrollLeft = b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2;
+  }
 }
 
 function sluitGroot() {
@@ -598,6 +673,10 @@ $("groot").addEventListener("mousemove", () => { if (isVol()) toonVolChrome(); }
 $("groot").addEventListener("pointermove", () => { if (isVol()) toonVolChrome(); });
 $("zijbalkknop").addEventListener("click", () => zetZijbalk());
 $("ksluier").addEventListener("click", () => zetZijbalk(false));
+$("raster").addEventListener("scroll", () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => { if (open) opslag.schrijf("scroll", { map: open, y: $("raster").scrollTop }); }, 150);
+}, { passive: true });
 window.addEventListener("resize", () => { if (groot()) pasBeeld(); });
 if (window.ResizeObserver) new ResizeObserver(() => { if (groot()) pasBeeld(); }).observe($("podium"));
 
@@ -613,6 +692,10 @@ document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (!groot()) {
     if (k === "Escape" && $("kijkapp").classList.contains("mappen-open")) { e.preventDefault(); zetZijbalk(false); return; }
+    if (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown") {
+      if (beweegRasterFocus(k)) e.preventDefault();
+      return;
+    }
     if (k === "Delete") {                              // raster: gekozen foto's, anders de foto met focus
       let paden = [...sel];
       const f = document.activeElement;
@@ -641,6 +724,14 @@ document.addEventListener("keydown", (e) => {
 });
 
 (async () => {
+  $("raster").dataset.maat = rasterMaat;
   try { boom = await API.get("/api/bib/boom"); } catch (e) { boom = []; }
   tekenMappen();
+  const laatste = opslag.lees("map", null);
+  if (laatste && boom.some((b) => b.rel === laatste)) {
+    const sc = opslag.lees("scroll", null);
+    await openMap(laatste, () => {
+      if (sc && sc.map === laatste && sc.y > 0) requestAnimationFrame(() => { $("raster").scrollTop = sc.y; });
+    });
+  }
 })();

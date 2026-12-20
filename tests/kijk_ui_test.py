@@ -48,6 +48,24 @@ def route(pw, poort):
     kandidaat.click()
     expect(page.locator(".kfoto").first).to_be_visible(timeout=20000)
     assert page.locator(".kfoto .kplay").count() >= 1, "geen ▶ bij video's"
+    # taak 6: miniatuurgrootte S/M/L, pijltjesnavigatie + Enter, laatste map onthouden bij herladen
+    page.locator("#maat-s").click()
+    w_s = page.locator(".kfoto").first.bounding_box()["width"]
+    page.locator("#maat-l").click()
+    w_l = page.locator(".kfoto").first.bounding_box()["width"]
+    assert w_l > w_s + 30, (w_s, w_l)
+    page.locator("#maat-m").click()
+    page.locator(".kfoto").first.focus()
+    pad_tweede = page.locator(".kfoto").nth(1).get_attribute("data-pad")
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate("() => document.activeElement.dataset.pad") == pad_tweede
+    page.keyboard.press("Enter")
+    expect(page.locator("#groot")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+    page.reload()
+    expect(page.locator(".kfoto").first).to_be_visible(timeout=15000)
+    expect(page.locator('.kmap.aan[title="2026"]')).to_have_count(1)
     page.screenshot(path=os.path.join(tempfile.gettempdir(), "kijk_raster.png"))
     # foto klikken -> groot beeld, pijltje verandert teller, Esc terug
     heic = page.locator('.kfoto[data-pad$="heic-test.heic"]')
