@@ -87,6 +87,17 @@ def route(pw, poort):
     page.keyboard.press("ArrowRight" if not t1.startswith(f"{page.locator('.kfoto').count()} ") else "ArrowLeft")
     page.wait_for_function("t => document.querySelector('#teller').innerText !== t", arg=t1, timeout=10000)
     assert page.locator("#strip button.aan").count() == 1
+    # taak 3: volledig scherm verbergt balken na 2 s stilstand, muisbeweging toont ze weer
+    page.mouse.move(640, 400)
+    page.keyboard.press("f")
+    page.wait_for_function("() => document.querySelector('#groot').classList.contains('vol')", timeout=5000)
+    page.wait_for_timeout(2300)
+    page.wait_for_function("() => document.querySelector('#groot').classList.contains('stil')", timeout=5000)
+    page.mouse.move(660, 410)
+    page.wait_for_function("() => !document.querySelector('#groot').classList.contains('stil')", timeout=5000)
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => !document.querySelector('#groot').classList.contains('vol')", timeout=5000)
+    expect(page.locator("#groot")).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.locator("#groot")).to_be_hidden()
     expect(page.locator(".kfoto").first).to_be_visible()

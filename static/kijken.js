@@ -143,16 +143,38 @@ async function maakOngedaan() {
 }
 
 // 19 dec: in het app-venster (pywebview) werkt de browser-fullscreen niet; dan het venster zelf volledig scherm
-let volAan = false;
+let volAan = false, volStilTimer = 0;
 const pyApi = () => window.pywebview && window.pywebview.api && window.pywebview.api.volscherm ? window.pywebview.api : null;
+const isVol = () => volAan || !!document.fullscreenElement;
+function toonVolChrome() {
+  const g = $("groot");
+  g.classList.remove("stil");
+  clearTimeout(volStilTimer);
+  if (!isVol() || !groot()) return;
+  volStilTimer = setTimeout(() => {
+    if (!isVol() || !groot()) return;
+    if (document.querySelector(".kbovenin:hover, .kstrip:hover")) { toonVolChrome(); return; }
+    g.classList.add("stil");
+  }, 2000);
+}
+function zetVolKlasse(aan) {
+  const g = $("groot"), k = $("volscherm");
+  g.classList.toggle("vol", !!aan);
+  if (k) {
+    k.setAttribute("aria-pressed", String(!!aan));
+    k.title = aan ? "Volledig scherm verlaten (F / Esc)" : "Volledig scherm (F)";
+  }
+  if (aan) toonVolChrome();
+  else { clearTimeout(volStilTimer); g.classList.remove("stil"); }
+  requestAnimationFrame(() => pasBeeld(true));
+}
 function schakelVolscherm(aan) {
-  const nieuw = aan === undefined ? !(volAan || document.fullscreenElement) : aan;
+  const nieuw = aan === undefined ? !isVol() : !!aan;
   const api = pyApi();
-  if (api) { api.volscherm(nieuw).then((v) => { volAan = !!v; }).catch(() => {}); return; }
-  if (!nieuw) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+  if (api) { api.volscherm(nieuw).then((v) => { volAan = !!v; zetVolKlasse(volAan); }).catch(() => {}); return; }
+  if (!nieuw) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else zetVolKlasse(false); }
   else document.documentElement.requestFullscreen().catch(() => {});
 }
-const isVol = () => volAan || !!document.fullscreenElement;
 
 // ---------- groot beeld ----------
 const groot = () => !$("groot").hidden;
@@ -432,6 +454,8 @@ function tekenStrip() {
 function sluitGroot() {
   if (!groot()) return;
   tikken++;
+  clearTimeout(volStilTimer);
+  $("groot").classList.remove("stil", "vol");
   vul($("podium"));
   $("groot").hidden = true;
   if (isVol()) schakelVolscherm(false);
@@ -445,6 +469,9 @@ $("zoek").addEventListener("input", tekenMappen);
 
 $("weg").addEventListener("click", () => { if (items[index]) weggooi([items[index].pad]); });
 $("volscherm").addEventListener("click", schakelVolscherm);
+document.addEventListener("fullscreenchange", () => zetVolKlasse(isVol()));
+$("groot").addEventListener("mousemove", () => { if (isVol()) toonVolChrome(); });
+$("groot").addEventListener("pointermove", () => { if (isVol()) toonVolChrome(); });
 $("zijbalkknop").addEventListener("click", () => zetZijbalk());
 $("ksluier").addEventListener("click", () => zetZijbalk(false));
 window.addEventListener("resize", () => { if (groot()) pasBeeld(); });
