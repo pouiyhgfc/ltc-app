@@ -8,7 +8,7 @@ from PIL import Image
 import numpy as np
 import pillow_heif, imageio_ffmpeg
 import demo, app as appmod
-from kern import bewerken, render
+from kern import bewerken, kijken, render
 from kern.config import laad_config
 
 CHROME = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
@@ -43,6 +43,12 @@ def server(poort):
                     "-tag:v", "hvc1", "-an", os.path.join(map26, "hevc-test.mp4")], check=True)
     subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x336699:s=320x240:d=12",
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", os.path.join(map26, "h264-test.mp4")], check=True)
+    subprocess.run([ffmpeg, "-v", "error", "-y",
+                    "-f", "lavfi", "-i", "color=c=0x2277aa:s=320x240:r=25:d=12",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=12",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "100", "-keyint_min", "100", "-sc_threshold", "0",
+                    "-c:a", "aac", "-shortest",
+                    os.path.join(map26, "bewerk-video.mp4")], check=True)
     weg = os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub")
     os.makedirs(weg); Image.new("RGB", (64, 48)).save(os.path.join(weg, "w.jpg"))
     maak_grote_map(cfg["bibliotheek"])
@@ -381,6 +387,63 @@ def test_bewerk_bijsnijden(page, cfg):
     expect(page.locator("#groot")).to_be_hidden()
 
 
+def test_bewerk_video(page, cfg):
+    page.locator('.kmap[title="2026"]').click()
+    vid = page.locator('.kfoto[data-pad$="bewerk-video.mp4"]')
+    expect(vid).to_have_count(1, timeout=15000)
+    pad = vid.get_attribute("data-pad")
+    vid.click()
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    expect(page.locator("#b-knip")).to_be_visible(timeout=10000)
+    expect(page.locator("#b-draai")).to_be_visible()
+    expect(page.locator("#b-stil")).to_be_visible()
+    expect(page.locator("#b-frame")).to_be_visible()
+    page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.readyState >= 1 && v.duration >= 11; }", timeout=20000)
+
+    # Begin op 5.3 -> dichtstbijzijnde knippunt 0:04,0; eind op 8.0; stil aan
+    page.locator("#podium video").evaluate("v => { v.pause(); v.currentTime = 5.3; }")
+    page.wait_for_timeout(120)
+    page.keyboard.press("[")
+    expect(page.locator("#bewerkpaneel")).to_contain_text("0:04,0", timeout=5000)
+    page.locator("#podium video").evaluate("v => { v.currentTime = 8.0; }")
+    page.wait_for_timeout(120)
+    page.keyboard.press("]")
+    page.locator("#b-stil").click()
+    expect(page.locator("#b-stil")).to_have_attribute("aria-pressed", "true")
+
+    # Opslaan en controleren: duur ~4 s, geen audiostroom
+    with page.expect_response(lambda r: "/api/kijk/bewerk/opslaan" in r.url and r.status == 200, timeout=10000):
+        page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    assert bewerken.wacht_klaar(30), "video opslaan werd niet klaar"
+    page.wait_for_timeout(850)
+    expect(page.locator("#b-stand")).to_be_hidden(timeout=10000)
+    info = kijken._info(pad)
+    duur = kijken._duur(info)
+    assert abs(duur - 4.0) <= 0.2, (duur, info)
+    assert "Audio:" not in info, info
+
+    # Frame opslaan -> nieuwe foto in lijst; Ctrl+Z haalt hem weg
+    page.keyboard.press("e")
+    expect(page.locator("#b-frame")).to_be_visible(timeout=10000)
+    page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.readyState >= 1; }", timeout=20000)
+    page.locator("#podium video").evaluate("v => { v.pause(); v.currentTime = 1.0; }")
+    page.wait_for_timeout(120)
+    page.locator("#b-frame").click()
+    frame_el = page.locator('.kfoto[data-pad*="bewerk-video (beeld "]')
+    expect(frame_el).to_have_count(1, timeout=15000)
+    frame_pad = frame_el.get_attribute("data-pad")
+    assert os.path.isfile(frame_pad), f"frame bestaat niet op schijf: {frame_pad}"
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    page.keyboard.press("Control+z")
+    expect(page.locator('.kfoto[data-pad*="bewerk-video (beeld "]')).to_have_count(0, timeout=15000)
+    assert not os.path.exists(frame_pad), "Ctrl+Z haalde het opgeslagen beeld niet weg"
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+
+
 def test_weggooien_en_map(page, cfg):
     page.wait_for_function("() => document.querySelectorAll('.kfoto').length > 0")
     jpg = page.locator('.kfoto[data-pad$=".jpg"], .kfoto[data-pad$=".jpeg"]').first
@@ -530,6 +593,7 @@ def route(pw, poort):
     test_videos(page)
     test_bewerk_foto(page, cfg)
     test_bewerk_bijsnijden(page, cfg)
+    test_bewerk_video(page, cfg)
     test_weggooien_en_map(page, cfg)
     test_grote_map(page)
     test_smal_venster(page)

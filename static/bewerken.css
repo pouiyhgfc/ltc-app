@@ -205,6 +205,64 @@
   font-size: 12px;
 }
 
+/* ---- videoknipbalk (Taak 7) ---- */
+.bknip {
+  position: relative;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--vlak2);
+  border: 1px solid var(--lijn);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.bknip-bereik {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  pointer-events: none;
+}
+.bknip-kop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tekst);
+  pointer-events: none;
+  z-index: 2;
+}
+.bknip-greep {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 12px;
+  margin-left: -6px;
+  border-radius: 4px;
+  background: var(--accent);
+  border: 1px solid var(--accent-tekst);
+  cursor: ew-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.bknip-tijden {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--zacht);
+  font-variant-numeric: tabular-nums;
+}
+.bknip-info {
+  margin: 0;
+  font-size: 12px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.bknip-info[hidden] { display: none; }
+
 /* ---- compact & smal venster (125%/150% schaal, 560x480) ---- */
 @media (max-width: 760px) {
   .bpaneel {

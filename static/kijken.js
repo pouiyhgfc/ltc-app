@@ -844,6 +844,10 @@ Bewerk.init({
     await openMap(open, () => {
       const idx = behoudPad ? items.findIndex((it) => it.pad === behoudPad) : -1;
       if (idx >= 0) index = idx;
+      if (groot() && items[index]) {
+        $("teller").textContent = `${index + 1} van ${items.length}`;
+        tekenStrip();
+      }
     });
   },
   pasBeeld,
