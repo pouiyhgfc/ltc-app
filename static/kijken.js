@@ -4,8 +4,21 @@
 
 // ---------- hulpmiddelen ----------
 const $ = (id) => document.getElementById(id);
-const bestandUrl = (pad) => "/api/kijk/bestand?pad=" + encodeURIComponent(pad);
-const thumbGroot = (pad) => "/api/thumb?groot=1&pad=" + encodeURIComponent(pad);
+const padVersie = new Map();
+let versieTeller = 0, globaleVersie = 0;
+const versieVraag = (pad) => {
+  const v = Math.max(globaleVersie, padVersie.get(pad) || 0);
+  return v ? "&v=" + v : "";
+};
+const bumpVersie = (pad) => { padVersie.set(pad, ++versieTeller); };
+const bestandUrl = (pad) => "/api/kijk/bestand?pad=" + encodeURIComponent(pad) + versieVraag(pad);
+const thumbGroot = (pad) => "/api/thumb?groot=1&pad=" + encodeURIComponent(pad) + versieVraag(pad);
+const kijkThumb = (pad, alt) => {
+  const img = thumb(pad, alt);
+  const v = versieVraag(pad);
+  if (v) img.src += v;
+  return img;
+};
 const beschermd = (rel) => ["albums", "screenshots & app-afbeeldingen"].includes((rel || "").split("/")[0].toLowerCase());
 const tijdTekst = (t) => { t = isFinite(t) ? Math.max(0, Math.floor(t)) : 0; return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
 const dagTekst = (d) => {
@@ -177,7 +190,7 @@ function tekenRaster() {
     el("div", { class: "kgrid" }, d.items.map((it) => {
       const i = pos++;
       return el("button", { class: "kfoto" + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, "data-i": String(i), title: it.naam },
-        thumb(it.pad, it.naam), it.video ? el("span", { class: "kplay", "aria-hidden": "true" }, "▶") : null);
+        kijkThumb(it.pad, it.naam), it.video ? el("span", { class: "kplay", "aria-hidden": "true" }, "▶") : null);
     }))))
     : [legeStaat("🖼", "Deze map is leeg.")]));
 }
@@ -229,6 +242,7 @@ async function weggooi(paden) {
     const r = await API.post("/api/bib/weggooien", { paden });
     if (!r.gedaan) { toast("Niets weggegooid."); return; }
     const weg = new Set(paden), oud = index;
+    for (const p of paden) Bewerk.vergeet(p);
     dagen = dagen.map((d) => ({ ...d, items: d.items.filter((it) => !weg.has(it.pad)) })).filter((d) => d.items.length);
     items = dagen.flatMap((d) => d.items);
     for (const p of paden) sel.delete(p);
@@ -246,8 +260,10 @@ async function maakOngedaan() {
   zetActieBezig(true);
   try {
     const r = await API.post("/api/bib/ongedaan", {});
+    if (r.geannuleerd) { toast("Bewerking geannuleerd"); Bewerk.peilStand(); if (groot()) toonGroot(index); return; }
     toast(`${r.teruggezet || 0} teruggezet`);
     if (!r.teruggezet) return;
+    globaleVersie = ++versieTeller;
     const wasGroot = groot(), oud = index;
     try { boom = await API.get("/api/bib/boom"); } catch (e) { /* oude aantallen laten staan */ }
     delete $("strip").dataset.map;
@@ -255,6 +271,32 @@ async function maakOngedaan() {
     else tekenMappen();
   } catch (e) { toast(e.message || "Terugzetten lukte niet."); }
   finally { zetActieBezig(false); }
+}
+
+function verversPlaatje(pad, oudPad) {
+  bumpVersie(pad);
+  const nieuwNaam = pad.split(/[\\/]/).pop();
+  if (oudPad && oudPad !== pad) {
+    for (const d of dagen) {
+      for (const it of d.items) {
+        if (it.pad === oudPad) { it.pad = pad; it.naam = nieuwNaam; }
+      }
+    }
+    if (sel.delete(oudPad)) sel.add(pad);
+    const rk = document.querySelector(`.kfoto[data-pad="${CSS.escape(oudPad)}"]`);
+    if (rk) { rk.dataset.pad = pad; rk.title = nieuwNaam; }
+    const sk = document.querySelector(`#strip button[data-pad="${CSS.escape(oudPad)}"]`);
+    if (sk) { sk.dataset.pad = pad; sk.title = nieuwNaam; }
+  }
+  const rk = document.querySelector(`.kfoto[data-pad="${CSS.escape(pad)}"] img`);
+  if (rk) rk.src = "/api/thumb?pad=" + encodeURIComponent(pad) + versieVraag(pad);
+  const sk = document.querySelector(`#strip button[data-pad="${CSS.escape(pad)}"] img`);
+  if (sk) sk.src = "/api/thumb?pad=" + encodeURIComponent(pad) + versieVraag(pad);
+  if (groot() && items[index] && items[index].pad === pad && !Bewerk.actief) {
+    const img = $("podium").querySelector("img.kbeeld");
+    if (img) img.src = bestandUrl(pad);
+    else if (items[index].video) toonGroot(index);
+  }
 }
 
 // ---------- volledig scherm ----------
@@ -654,12 +696,14 @@ function maakVideo(it) {
 // ---------- grote weergave ----------
 function toonGroot(i) {
   if (i < 0 || i >= items.length) return;
+  const wasBewerk = Bewerk.actief;
+  if (wasBewerk) Bewerk.verlaat();
   index = i; const it = items[i];
   $("groot").hidden = false;
   clearTimeout(zoomBadgeTimer); $("zoombadge").hidden = true;
   tikken++;
   zoom = { z: 1, x: 0, y: 0 }; rotatie = 0;
-  $("draaiknop").hidden = !!it.video;
+  $("draaiknop").hidden = !!it.video || wasBewerk;
   vul($("podium"), el("div", { class: "klader", "aria-label": "Laden" }), it.video ? maakVideo(it) : maakFoto(it));
   $("teller").textContent = `${i + 1} van ${items.length}`;
   $("mappad").textContent = open || "";
@@ -668,13 +712,14 @@ function toonGroot(i) {
   if (infoOpen) tekenInfo();
   if (diaAan) planVolgendeDia();
   planVoorladen(i);
+  if (wasBewerk) Bewerk.open(it);
 }
 
 function tekenStrip() {
   const strip = $("strip");
   if (strip.dataset.map !== open || strip.childElementCount !== items.length) {
     strip.dataset.map = open;
-    vul(strip, items.map((it, j) => el("button", { type: "button", "data-i": String(j), title: it.naam }, thumb(it.pad, it.naam))));
+    vul(strip, items.map((it, j) => el("button", { type: "button", "data-i": String(j), "data-pad": it.pad, title: it.naam }, kijkThumb(it.pad, it.naam))));
   }
   const oud = strip.querySelector("button.aan");
   if (oud && oud !== strip.children[index]) oud.classList.remove("aan");
@@ -687,6 +732,7 @@ function tekenStrip() {
 
 function sluitGroot() {
   if (!groot()) return;
+  if (Bewerk.actief) Bewerk.verlaat();
   tikken++;
   schakelDia(false);
   rotatie = 0;
@@ -708,6 +754,7 @@ function verwerkToets(e) {
   }
   const k = e.key;
   if (k === "?") { e.preventDefault(); schakelHelp(); return; }
+  if (groot() && Bewerk.actief && Bewerk.toets(e)) return;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "z" || k === "Z")) { e.preventDefault(); maakOngedaan(); return; }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (!groot()) {
@@ -738,6 +785,7 @@ function verwerkToets(e) {
     s: () => schakelDia(),
     h: () => schakelStrip(),
     f: () => schakelVolscherm(),
+    e: () => { if (items[index]) { $("draaiknop").hidden = true; Bewerk.open(items[index]); } },
     Delete: () => { if (items[index]) weggooi([items[index].pad]); },
   };
   const fn = acties[k] || acties[k.toLowerCase()];
@@ -758,6 +806,11 @@ $("verkenner").addEventListener("click", async () => {
 $("zoek").addEventListener("input", tekenMappen);
 $("weg").addEventListener("click", () => { if (items[index]) weggooi([items[index].pad]); });
 $("infoknop").addEventListener("click", () => schakelInfo());
+$("bewerkknop").addEventListener("click", () => {
+  if (!items[index]) return;
+  if (Bewerk.actief) { Bewerk.verlaat(); toonGroot(index); }
+  else { $("draaiknop").hidden = true; Bewerk.open(items[index]); }
+});
 $("draaiknop").addEventListener("click", draaiBeeld);
 $("diaknop").addEventListener("click", () => schakelDia());
 $("helpknop").addEventListener("click", schakelHelp);
@@ -771,9 +824,39 @@ $("raster").addEventListener("scroll", () => {
   clearTimeout(scrollTimer);
   scrollTimer = setTimeout(() => { if (open) opslag.schrijf("scroll", { map: open, y: $("raster").scrollTop }); }, 150);
 }, { passive: true });
-window.addEventListener("resize", () => { if (groot()) pasBeeld(); });
-if (window.ResizeObserver) new ResizeObserver(() => { if (groot()) pasBeeld(); }).observe($("podium"));
+window.addEventListener("resize", () => { if (groot()) { if (Bewerk.actief) Bewerk.herschaal(); else pasBeeld(); } });
+if (window.ResizeObserver) new ResizeObserver(() => { if (groot()) { if (Bewerk.actief) Bewerk.herschaal(); else pasBeeld(); } }).observe($("podium"));
 document.addEventListener("keydown", verwerkToets);
+
+Bewerk.init({
+  podium: () => $("podium"),
+  paneel: () => $("bewerkpaneel"),
+  knop: () => $("bewerkknop"),
+  stand: () => $("b-stand"),
+  toast,
+  verversPlaatje,
+  versieVraag,
+  huidigItem: () => items[index],
+  volgendItem: () => items[index + 1],
+  heropenGroot: () => { if (groot() && items[index]) toonGroot(index); },
+  herlaadMap: async (behoudPad) => {
+    if (!open) return;
+    globaleVersie = ++versieTeller;
+    delete $("strip").dataset.map;
+    await openMap(open, () => {
+      const idx = behoudPad ? items.findIndex((it) => it.pad === behoudPad) : -1;
+      if (idx >= 0) index = idx;
+      if (groot() && items[index]) {
+        $("teller").textContent = `${index + 1} van ${items.length}`;
+        tekenStrip();
+      }
+    });
+  },
+  pasBeeld,
+  zetLader,
+  volume: () => volume,
+  zetVolume: (v) => { volume = v; opslag.schrijf("vol", volume); },
+});
 
 // ---------- start ----------
 (async () => {

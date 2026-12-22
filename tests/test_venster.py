@@ -116,3 +116,28 @@ def test_kijken_volscherm_via_venster():
     assert api.volscherm(True) is True and Nep.n == 1
     assert api.volscherm(True) is True and Nep.n == 1          # al aan: niet nog eens schakelen
     assert api.volscherm(False) is False and Nep.n == 2
+
+
+def test_kijken_sluiten_maakt_bewerkingen_af(monkeypatch, tmp_path):
+    """22 dec: het venster gaat dicht, maar de wachtrij wordt afgemaakt vóór de server stopt."""
+    import importlib.machinery, importlib.util, sys, types
+    import app as appmod
+    from kern import bewerken, venster
+    volgorde = []
+    spec = importlib.util.spec_from_loader("kijken_ltc3", importlib.machinery.SourceFileLoader("kijken_ltc3", os.path.join(HIER, "kijken.pyw")))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+
+    class Srv:
+        server_address = ("127.0.0.1", 1)
+        def serve_forever(self): pass
+        def shutdown(self): volgorde.append("stop")
+        def server_close(self): pass
+    monkeypatch.setitem(sys.modules, "webview", types.SimpleNamespace(create_window=lambda *a, **k: None, start=lambda **k: volgorde.append("dicht")))
+    monkeypatch.setattr(appmod, "start", lambda *a, **k: (types.SimpleNamespace(), Srv()))
+    monkeypatch.setattr("kern.config.laad_config", lambda p: {})
+    monkeypatch.setattr("kern.uitvoer.kopieer_naar", lambda p: None)
+    monkeypatch.setattr(venster, "al_open", lambda p: False)
+    monkeypatch.setattr(venster, "eigen_taakbalk_id", lambda *a: None)
+    monkeypatch.setattr(bewerken, "sluit_af", lambda s: volgorde.append("wacht") or True)
+    m.main(["--log", str(tmp_path / "l.log")])
+    assert volgorde == ["dicht", "wacht", "stop"]

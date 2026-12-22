@@ -9,7 +9,7 @@ sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
-from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken
+from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
@@ -246,18 +246,27 @@ def maak_handler(app):
             if code == 206:
                 self.send_header("Content-Range", f"bytes {van}-{tot}/{n}")
             self.end_headers()
-            with open(pad, "rb") as f:
-                f.seek(van)
-                over = tot - van + 1
-                while over > 0:
-                    b = f.read(min(1 << 20, over))
-                    if not b:
-                        break
-                    self.wfile.write(b)
-                    over -= len(b)
+            while van <= tot:                                # 22 dec: per blok openen; een wachtende videospeler houdt het
+                with open(pad, "rb") as f:                   # bestand anders vast en dan kan Windows het niet vervangen
+                    if os.fstat(f.fileno()).st_size != n:
+                        break                                # ondertussen vervangen: nooit twee versies door elkaar sturen
+                    f.seek(van)
+                    b = f.read(min(1 << 20, tot - van + 1))
+                if not b:
+                    break
+                self.wfile.write(b)
+                van += len(b)
+            if van <= tot:
+                self.close_connection = True
 
         def _kijk_get(self, p, q):
-            pad = kijken.in_bib(ctx.cfg, q.get("pad", [""])[0])
+            if p == "/api/kijk/bewerk/stand":
+                return self._json(bewerken.stand())
+            pad = kijken.in_bib(ctx.cfg, bewerken.volg(q.get("pad", [""])[0]))
+            if p.startswith("/api/kijk/bewerk/"):
+                return self._bewerk(self._bewerk_get, p, pad, q)
+            if q.get("bewerk"):                              # bewerkmodus: het originele bestand (al gecontroleerd via pad)
+                pad = bewerken.bron_pad(ctx.cfg, pad)
             if p == "/api/kijk/bestand":
                 return self._stream(*kijken.bron(ctx.cfg, pad))
             if p == "/api/kijk/video":
@@ -265,7 +274,11 @@ def maak_handler(app):
             return self._json({"fout": "onbekend adres"}, 404)
 
         def _kijk_post(self, p, body):
-            pad = kijken.in_bib(ctx.cfg, body.get("pad") or "")
+            pad = kijken.in_bib(ctx.cfg, bewerken.volg(body.get("pad") or ""))
+            if p.startswith("/api/kijk/bewerk/"):
+                return self._bewerk(self._bewerk_post, p, pad, body)
+            if body.get("bewerk"):
+                pad = bewerken.bron_pad(ctx.cfg, pad)
             if p == "/api/kijk/omzetten":
                 return self._json({"omzet": kijken.start_omzetten(ctx.cfg, pad)})
             if p == "/api/kijk/verkenner":
@@ -274,6 +287,37 @@ def maak_handler(app):
                 import subprocess
                 subprocess.Popen(["explorer", "/select,", pad])
                 return self._json({"ok": True})
+            return self._json({"fout": "onbekend adres"}, 404)
+
+        def _bewerk(self, f, *a):
+            try:
+                return f(*a)
+            except (ValueError, RuntimeError) as e:          # melding voor op het scherm (403 is alleen: buiten de bibliotheek)
+                return self._json({"fout": str(e)}, 400)
+
+        def _bewerk_get(self, p, pad, q):
+            if p == "/api/kijk/bewerk/recept":
+                return self._json(bewerken.huidig(ctx.cfg, pad))
+            if p == "/api/kijk/bewerk/bron":
+                if bewerken._eis(pad) == "foto":
+                    return self._bestand(bewerken.bron_jpeg(ctx.cfg, pad), "image/jpeg")
+                return self._stream(*kijken.bron(ctx.cfg, bewerken.bron_pad(ctx.cfg, pad)))
+            if p == "/api/kijk/bewerk/knip":
+                return self._json({"t": render.knippunt(bewerken.bron_pad(ctx.cfg, pad), float(q.get("t", ["0"])[0]))})
+            return self._json({"fout": "onbekend adres"}, 404)
+
+        def _bewerk_post(self, p, pad, body):
+            if p == "/api/kijk/bewerk/opslaan":
+                bewerken.zet_in_rij(ctx.cfg, pad, body.get("recept"), ctx.log, naam=body["pad"], nr=body.get("nr"))
+                return self._json({"ok": True})
+            if p == "/api/kijk/bewerk/concept":              # tussenstand: alleen gebruikt als het venster dichtgaat
+                bewerken.concept(ctx.cfg, pad, body.get("recept"), ctx.log, body.get("nr"))
+                return self._json({"ok": True})
+            if p == "/api/kijk/bewerk/herstel":
+                uit = bewerken.herstel(ctx.cfg, bewerken.vrij(pad), ctx.log)["pad"]
+                return self._json({"pad": os.path.join(os.path.dirname(body["pad"]), os.path.basename(uit))})
+            if p == "/api/kijk/bewerk/frame":
+                return self._json(bewerken.frame(ctx.cfg, pad, body.get("t"), ctx.log, ctx.tijdzone_trips()))
             return self._json({"fout": "onbekend adres"}, 404)
 
         def _host_ok(self):
@@ -396,8 +440,11 @@ def maak_handler(app):
                 if p == "/api/bib/verplaats":
                     return self._json(bibliotheek.verplaats(ctx.cfg, body.get("paden", []), body.get("doel"), ctx.log))
                 if p == "/api/bib/weggooien":              # 17 dec: Delete -> quarantaine (Ctrl+Z = ongedaan)
-                    return self._json(bibliotheek.weggooien(ctx.cfg, body.get("paden", []), ctx.log))
+                    return self._json(bibliotheek.weggooien(ctx.cfg, [bewerken.vrij(x) for x in body.get("paden", [])], ctx.log))
                 if p == "/api/bib/ongedaan":
+                    wachtte = bewerken.voor_ongedaan()        # 22 dec: nog niet opgeslagen bewerking vervalt gewoon
+                    if wachtte:
+                        return self._json({"teruggezet": 0, "overgeslagen": 0, "geannuleerd": wachtte})
                     return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log))
                 if p == "/api/bib/metadata/huidig":         # 19 dec: wat er nu in zit, voor het paneel
                     return self._json(metadata.huidig(ctx.cfg, ctx.tijdzone_trips(), body.get("paden", [])))
@@ -414,6 +461,7 @@ def maak_handler(app):
                 if p == "/api/bib/hernoem":
                     return self._json(bibliotheek.hernoem_map(ctx.cfg, body.get("map"), body.get("nieuw"), ctx.log, ctx.trips()))
                 if p == "/api/bib/map/weggooien":          # 19 dec: map naar quarantaine (Ctrl+Z = terug)
+                    bewerken.vrij_map(ctx.cfg, body.get("map"))
                     return self._json(bibliotheek.map_weggooien(ctx.cfg, body.get("map"), ctx.log, ctx.trips()))
                 if p == "/api/bib/samenvoegen":
                     return self._json(bibliotheek.voeg_samen(ctx.cfg, body.get("bron"), body.get("doel"), ctx.log, ctx.trips()))
@@ -455,6 +503,7 @@ KIJK_MAG = {"/api/bib/weggooien", "/api/bib/ongedaan", "/api/bib/map/weggooien"}
 def start(cfg, poort=None, browser=True, kijken=False):
     app = App(cfg)
     app.kijken = kijken
+    bewerken.registreer(cfg)                             # 22 dec: Gegevens aanpassen houdt het recept van een bewerkte foto
     poort = poort or cfg["poort"]
     for p in range(poort, poort + 20):
         try:

@@ -88,6 +88,18 @@ Onder **Onderhoud** (standaard ingeklapt links in het menu) staan hulpmiddelen d
 
 ---
 
+## LTC Foto's: foto's en video's bewerken
+
+Open een foto of video en druk op **E** (of op **Bewerken**). Je ziet meteen wat je verandert. Ga je met **→** of **←** verder, dan wordt je bewerking op de achtergrond opgeslagen. Verander je niets, dan gebeurt er ook niets.
+
+- **Foto:** licht, contrast, kleur, warmte, rechtzetten, **A** = automatisch, **C** = bijsnijden, **R** = draaien. Houd **\\** ingedrukt om het origineel te zien.
+- **Video:** **[** en **]** zetten begin en eind, verder draaien, geluid uit en een beeld als foto opslaan. Het begin springt naar het dichtstbijzijnde knippunt ervoor; het paneel laat zien waar.
+- **Ongedaan maken:** **Ctrl+Z** gaat stap voor stap terug, ook na het opslaan. **Terug naar origineel** (Shift+R) werkt ook weken later nog.
+- **HEIC-foto's** worden na bewerken een JPG.
+- Het origineel staat in de quarantaine onder **Bewerkt-origineel**. Leeg je die map, dan kun je niet meer terug naar het origineel. De map **Bewerkt-tussenversie** bevat eerdere bewerkingen; die mag weg als je ruimte nodig hebt, maar Ctrl+Z van die bewerkingen werkt dan niet meer.
+
+---
+
 ## De lampjes linksonder
 
 Linksonder in beeld houden acht kleine lampjes continu de gezondheid van de app in de gaten. **Groen** betekent dat alles in orde is, **oranje** dat er werk voor je wacht, **rood** dat er actie nodig is en **grijs** dat iets nu uit of nog niet gecontroleerd is:

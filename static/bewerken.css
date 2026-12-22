@@ -1,0 +1,277 @@
+/* Bewerkmodus in LTC Foto's: gebruikt uitsluitend kleurvariabelen uit thema.css. */
+
+/* ---- statusbadge in bovenbalk ---- */
+.bstand {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--vlak2);
+  border: 1px solid var(--lijn);
+  color: var(--accent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bstand[hidden] { display: none; }
+
+/* ---- rechter paneel ---- */
+.bpaneel {
+  width: 280px;
+  flex: none;
+  background: var(--zijbalk);
+  border-left: 1px solid var(--lijn);
+  color: var(--tekst);
+  padding: 12px 14px;
+  overflow-y: auto;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bpaneel[hidden] { display: none; }
+.kgroot.vol .bpaneel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9;
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+}
+
+.bkop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bkop h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.bsectie {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lijn);
+}
+
+.bschuif {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bschuif label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--tekst);
+  font-size: 13px;
+}
+.bschuif .bwaarde {
+  color: var(--zacht);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  min-width: 44px;
+  text-align: right;
+}
+.bschuif input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+
+.bknoppen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bknoppen .knop {
+  flex: 1 1 auto;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.bknop-breed {
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.bhint {
+  margin: 0;
+  color: var(--zacht);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* ---- live doek in #podium ---- */
+.bdoekwrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+.bdoek {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.boriglabel {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(20, 19, 18, 0.88);
+  border: 1px solid var(--lijn);
+  color: var(--tekst);
+  font-size: 12px;
+  pointer-events: none;
+  z-index: 6;
+}
+.boriglabel[hidden] { display: none; }
+
+/* ---- bijsnijdkader (Taak 6) ---- */
+.bsnijlaag {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  touch-action: none;
+}
+.bsnijlaag > .bdoek {
+  width: 100%;
+  height: 100%;
+}
+.bkaderlaag {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: auto;
+  z-index: 5;
+}
+.bkaderlaag[hidden] { display: none; }
+.bkader {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.58);
+  cursor: move;
+  touch-action: none;
+}
+.bkader .blijn {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+.bkader .blijn.v1 { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+.bkader .blijn.v2 { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+.bkader .blijn.h1 { top: 33.333%; left: 0; right: 0; height: 1px; }
+.bkader .blijn.h2 { top: 66.666%; left: 0; right: 0; height: 1px; }
+.bgreep {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  background: var(--accent);
+  border: 2px solid var(--accent-tekst);
+  border-radius: 50%;
+  box-sizing: border-box;
+  touch-action: none;
+}
+.bgreep[data-greep="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+.bgreep[data-greep="n"]  { left: 50%; top: 0; cursor: ns-resize; }
+.bgreep[data-greep="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+.bgreep[data-greep="e"]  { left: 100%; top: 50%; cursor: ew-resize; }
+.bgreep[data-greep="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+.bgreep[data-greep="s"]  { left: 50%; top: 100%; cursor: ns-resize; }
+.bgreep[data-greep="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+.bgreep[data-greep="w"]  { left: 0; top: 50%; cursor: ew-resize; }
+
+.bratioknoppen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bratioknoppen .knop {
+  flex: 1 1 auto;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+/* ---- videoknipbalk (Taak 7) ---- */
+.bknip {
+  position: relative;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--vlak2);
+  border: 1px solid var(--lijn);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.bknip-bereik {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  pointer-events: none;
+}
+.bknip-kop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tekst);
+  pointer-events: none;
+  z-index: 2;
+}
+.bknip-greep {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 12px;
+  margin-left: -6px;
+  border-radius: 4px;
+  background: var(--accent);
+  border: 1px solid var(--accent-tekst);
+  cursor: ew-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.bknip-tijden {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--zacht);
+  font-variant-numeric: tabular-nums;
+}
+.bknip-info {
+  margin: 0;
+  font-size: 12px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.bknip-info[hidden] { display: none; }
+
+/* ---- compact & smal venster (125%/150% schaal, 560x480) ---- */
+@media (max-width: 760px) {
+  .bpaneel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9;
+    width: min(260px, 88vw);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+  }
+}

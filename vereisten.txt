@@ -1,5 +1,6 @@
 pillow
 pillow-heif
+numpy
 timezonefinder
 tzdata
 pywebview==6.2.1

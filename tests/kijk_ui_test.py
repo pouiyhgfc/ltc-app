@@ -5,8 +5,10 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HIER)); sys.path.insert(0, HIER)
 from playwright.sync_api import sync_playwright, expect
 from PIL import Image
+import numpy as np
 import pillow_heif, imageio_ffmpeg
 import demo, app as appmod
+from kern import bewerken, kijken, render
 from kern.config import laad_config
 
 CHROME = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
@@ -32,11 +34,21 @@ def server(poort):
     os.makedirs(map26, exist_ok=True)
     pillow_heif.register_heif_opener()
     Image.new("RGB", (800, 600), (200, 80, 40)).save(os.path.join(map26, "heic-test.heic"), format="HEIF")
+    Image.new("RGB", (300, 200), (100, 110, 120)).save(os.path.join(map26, "bewerk-foto.jpg"), quality=95)
+    snij = Image.new("RGB", (400, 200), (40, 80, 220))
+    snij.paste(Image.new("RGB", (200, 200), (220, 50, 50)), (0, 0))
+    snij.save(os.path.join(map26, "snij-foto.jpg"), quality=95)
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     subprocess.run([ffmpeg, "-v", "error", "-y", "-i", os.path.join(HIER, "sjabloon.mp4"), "-c:v", "libx265",
                     "-tag:v", "hvc1", "-an", os.path.join(map26, "hevc-test.mp4")], check=True)
     subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x336699:s=320x240:d=12",
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", os.path.join(map26, "h264-test.mp4")], check=True)
+    subprocess.run([ffmpeg, "-v", "error", "-y",
+                    "-f", "lavfi", "-i", "color=c=0x2277aa:s=320x240:r=25:d=12",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=12",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "100", "-keyint_min", "100", "-sc_threshold", "0",
+                    "-c:a", "aac", "-shortest",
+                    os.path.join(map26, "bewerk-video.mp4")], check=True)
     weg = os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub")
     os.makedirs(weg); Image.new("RGB", (64, 48)).save(os.path.join(weg, "w.jpg"))
     maak_grote_map(cfg["bibliotheek"])
@@ -158,6 +170,350 @@ def test_groot_zoom_en_extras(page):
     expect(page.locator("#groot")).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.locator("#groot")).to_be_hidden()
+
+
+def midden_pixel(page):
+    return page.evaluate("""() => {
+        const c = document.getElementById('b-doek');
+        if (!c || !c.width || !c.height) return null;
+        const t = document.createElement('canvas');
+        t.width = c.width; t.height = c.height;
+        const ctx = t.getContext('2d');
+        ctx.drawImage(c, 0, 0);
+        const d = ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+        return [d[0], d[1], d[2]];
+    }""")
+
+
+def zet_schuif(page, selector, waarde):
+    page.locator(selector).evaluate("""(el, v) => {
+        el.value = String(v);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    }""", waarde)
+
+
+def test_bewerk_foto(page, cfg):
+    page.locator('.kmap[title="2026"]').click()
+    foto = page.locator('.kfoto[data-pad$="bewerk-foto.jpg"]')
+    expect(foto).to_have_count(1, timeout=15000)
+    pad_foto = foto.get_attribute("data-pad")
+    with Image.open(pad_foto) as im:
+        orig_schijf = tuple(int(round(v)) for v in np.asarray(im.convert("RGB")).mean(axis=(0, 1)))
+    foto.click()
+    expect(page.locator("#groot")).to_be_visible()
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0 && c.height > 0; }", timeout=15000)
+
+    # Pixelcontrole: belichting +1 komt overeen met kern.render.pas_toe (±3)
+    orig = midden_pixel(page)
+    assert orig is not None, "doek is leeg"
+    verwacht = render.pas_toe(np.array([[orig]], np.uint8), {**render.NEUTRAAL_FOTO, "belichting": 1.0})[0, 0].tolist()
+    zet_schuif(page, "#b-belichting", 1.0)
+    page.wait_for_timeout(120)
+    na = midden_pixel(page)
+    assert all(abs(na[i] - verwacht[i]) <= 3 for i in range(3)), (orig, na, verwacht)
+
+    # '\' ingedrukt toont origineel
+    page.keyboard.down("\\")
+    page.wait_for_timeout(80)
+    tijdens_bs = midden_pixel(page)
+    page.keyboard.up("\\")
+    page.wait_for_timeout(80)
+    na_bs = midden_pixel(page)
+    assert all(abs(tijdens_bs[i] - orig[i]) <= 3 for i in range(3)), (tijdens_bs, orig)
+    assert all(abs(na_bs[i] - verwacht[i]) <= 3 for i in range(3)), (na_bs, verwacht)
+
+    # Terugzetten naar 0 en opnieuw openen: → zonder wijziging geeft 0 POSTs
+    page.keyboard.press("Control+z")
+    page.wait_for_timeout(80)
+    page.keyboard.press("Escape")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    posts = []
+    volg_post = lambda req: req.method == "POST" and "/api/kijk/bewerk/opslaan" in req.url and posts.append(req.url)
+    page.on("request", volg_post)
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+    t_begin = page.locator("#teller").inner_text()
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("t => document.querySelector('#teller').innerText !== t", arg=t_begin, timeout=5000)
+    page.wait_for_timeout(150)
+    assert len(posts) == 0, f"verwachtte 0 POSTs zonder wijziging, kreeg {posts}"
+    page.remove_listener("request", volg_post)
+
+    # → met wijziging en 2 s vertraagde opslag wisselt < 0.3 s
+    page.keyboard.press("ArrowLeft")
+    page.wait_for_function("t => document.querySelector('#teller').innerText === t", arg=t_begin, timeout=5000)
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+    echte_render = render.render_foto
+    def trage_render(*a, **kw):
+        time.sleep(2.0)
+        return echte_render(*a, **kw)
+    render.render_foto = trage_render
+    try:
+        zet_schuif(page, "#b-belichting", 1.0)
+        t0 = time.perf_counter()
+        page.keyboard.press("ArrowRight")
+        page.wait_for_function("t => document.querySelector('#teller').innerText !== t", arg=t_begin, timeout=5000)
+        wissel_duur = time.perf_counter() - t0
+        assert wissel_duur < 0.3, f"bladeren duurde {wissel_duur:.3f} s"
+        assert bewerken.wacht_klaar(30), "opslaan werd niet klaar"
+        page.wait_for_timeout(900)
+    finally:
+        render.render_foto = echte_render
+
+    expect(page.locator("#b-stand")).to_be_hidden(timeout=10000)
+    with Image.open(pad_foto) as im:
+        na_schijf = tuple(int(round(v)) for v in np.asarray(im.convert("RGB")).mean(axis=(0, 1)))
+    assert na_schijf[0] > orig_schijf[0] + 60, (orig_schijf, na_schijf)
+    orig_kopie = os.path.join(cfg["quarantaine"], "Bewerkt-origineel", "2026", "bewerk-foto.jpg")
+    assert os.path.isfile(orig_kopie), "origineel ontbreekt in Bewerkt-origineel"
+
+    # Sluit paneel en druk Ctrl+Z buiten het paneel -> terug naar origineel
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    page.keyboard.press("Control+z")
+    page.wait_for_timeout(1200)
+    with Image.open(pad_foto) as im:
+        herstel_schijf = tuple(int(round(v)) for v in np.asarray(im.convert("RGB")).mean(axis=(0, 1)))
+    assert all(abs(herstel_schijf[i] - orig_schijf[i]) <= 3 for i in range(3)), (orig_schijf, herstel_schijf)
+
+    # HEIC krijgt nieuw .jpg-pad in items en raster
+    page.keyboard.press("Escape")
+    heic = page.locator('.kfoto[data-pad$="heic-test.heic"]')
+    expect(heic).to_have_count(1, timeout=10000)
+    heic.click()
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+    zet_schuif(page, "#b-belichting", 0.5)
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    assert bewerken.wacht_klaar(30), "HEIC opslaan werd niet klaar"
+    page.wait_for_function("() => !!document.querySelector('.kfoto[data-pad$=\"heic-test.jpg\"]')", timeout=10000)
+    assert os.path.isfile(os.path.join(cfg["bibliotheek"], "2026", "heic-test.jpg"))
+
+    # Smal venster 560x480
+    page.set_viewport_size({"width": 560, "height": 480})
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    page.screenshot(path=os.path.join(TMP, "kijk_bewerk_smal.png"))
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+    page.set_viewport_size({"width": 1280, "height": 820})
+
+
+def sleep_greep(page, greep, doel_x, doel_y):
+    gb = page.locator(f'[data-greep="{greep}"]').bounding_box()
+    page.mouse.move(gb["x"] + gb["width"] / 2, gb["y"] + gb["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(doel_x, doel_y, steps=8)
+    page.mouse.up()
+
+
+def test_bewerk_bijsnijden(page, cfg):
+    page.locator('.kmap[title="2026"]').click()
+    foto = page.locator('.kfoto[data-pad$="snij-foto.jpg"]')
+    expect(foto).to_have_count(1, timeout=15000)
+    pad = foto.get_attribute("data-pad")
+    foto.click()
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+
+    # Esc annuleert de uitsnede
+    page.keyboard.press("c")
+    expect(page.locator("#b-kader")).to_be_visible(timeout=5000)
+    db = page.locator("#b-doek").bounding_box()
+    sleep_greep(page, "e", db["x"] + db["width"] / 2, db["y"] + db["height"] / 2)
+    page.keyboard.press("Escape")
+    expect(page.locator("#b-kader")).to_be_hidden()
+    assert page.evaluate("() => Bewerk.recept.uitsnede") is None, "Esc had uitsnede moeten annuleren"
+
+    # Linkerhelft kiezen -> breedte ~200 px, rood
+    page.keyboard.press("c")
+    expect(page.locator("#b-kader")).to_be_visible()
+    db = page.locator("#b-doek").bounding_box()
+    sleep_greep(page, "e", db["x"] + db["width"] / 2, db["y"] + db["height"] / 2)
+    page.keyboard.press("Enter")
+    expect(page.locator("#b-kader")).to_be_hidden()
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    assert bewerken.wacht_klaar(30)
+    page.wait_for_timeout(850)
+    with Image.open(pad) as im:
+        w, h = im.size
+        gem = np.asarray(im.convert("RGB")).mean(axis=(0, 1))
+    assert abs(w - 200) <= 2 and abs(h - 200) <= 2, (w, h)
+    assert gem[0] > 180 and gem[2] < 90, gem
+
+    # 1:1 verhouding -> vierkant
+    page.keyboard.press("e")
+    expect(page.locator("#b-origineel")).to_be_enabled(timeout=10000)
+    page.locator("#b-origineel").click()
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width >= 390; }", timeout=10000)
+    page.keyboard.press("c")
+    page.locator('[data-ratio="1:1"]').click()
+    page.keyboard.press("Enter")
+    page.keyboard.press("e")
+    assert bewerken.wacht_klaar(30)
+    page.wait_for_timeout(850)
+    with Image.open(pad) as im:
+        w, h = im.size
+    assert abs(w - h) <= 2, (w, h)
+
+    # Linkerkwart (rood, staand 100x200) uitsnijden + 90° draaien -> liggend 200x100 én nog steeds rood
+    page.keyboard.press("e")
+    expect(page.locator("#b-origineel")).to_be_enabled(timeout=10000)
+    page.locator("#b-origineel").click()
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width >= 390; }", timeout=10000)
+    page.keyboard.press("c")
+    db = page.locator("#b-doek").bounding_box()
+    sleep_greep(page, "e", db["x"] + db["width"] * 0.25, db["y"] + db["height"] / 2)
+    page.keyboard.press("Enter")
+    page.keyboard.press("r")
+    page.keyboard.press("e")
+    assert bewerken.wacht_klaar(30)
+    page.wait_for_timeout(850)
+    with Image.open(pad) as im:
+        w, h = im.size
+        gem = np.asarray(im.convert("RGB")).mean(axis=(0, 1))
+    assert w > h and abs(w - 200) <= 2 and abs(h - 100) <= 2, (w, h)
+    assert gem[0] > 180 and gem[2] < 90, gem
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+
+
+def test_bewerk_video(page, cfg):
+    page.locator('.kmap[title="2026"]').click()
+    vid = page.locator('.kfoto[data-pad$="bewerk-video.mp4"]')
+    expect(vid).to_have_count(1, timeout=15000)
+    pad = vid.get_attribute("data-pad")
+    vid.click()
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    expect(page.locator("#b-knip")).to_be_visible(timeout=10000)
+    expect(page.locator("#b-draai")).to_be_visible()
+    expect(page.locator("#b-stil")).to_be_visible()
+    expect(page.locator("#b-frame")).to_be_visible()
+    page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.readyState >= 1 && v.duration >= 11; }", timeout=20000)
+
+    # Begin op 5.3 -> dichtstbijzijnde knippunt 0:04,0; eind op 8.0; stil aan
+    page.locator("#podium video").evaluate("v => { v.pause(); v.currentTime = 5.3; }")
+    page.wait_for_timeout(120)
+    page.keyboard.press("[")
+    expect(page.locator("#bewerkpaneel")).to_contain_text("0:04,0", timeout=5000)
+    page.locator("#podium video").evaluate("v => { v.currentTime = 8.0; }")
+    page.wait_for_timeout(120)
+    page.keyboard.press("]")
+    page.locator("#b-stil").click()
+    expect(page.locator("#b-stil")).to_have_attribute("aria-pressed", "true")
+
+    # Opslaan en controleren: duur ~4 s, geen audiostroom
+    with page.expect_response(lambda r: "/api/kijk/bewerk/opslaan" in r.url and r.status == 200, timeout=10000):
+        page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    assert bewerken.wacht_klaar(30), "video opslaan werd niet klaar"
+    page.wait_for_timeout(850)
+    expect(page.locator("#b-stand")).to_be_hidden(timeout=10000)
+    info = kijken._info(pad)
+    duur = kijken._duur(info)
+    assert abs(duur - 4.0) <= 0.2, (duur, info)
+    assert "Audio:" not in info, info
+
+    # Frame opslaan -> nieuwe foto in lijst; Ctrl+Z haalt hem weg
+    page.keyboard.press("e")
+    expect(page.locator("#b-frame")).to_be_visible(timeout=10000)
+    page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.readyState >= 1; }", timeout=20000)
+    page.locator("#podium video").evaluate("v => { v.pause(); v.currentTime = 1.0; }")
+    page.wait_for_timeout(120)
+    page.locator("#b-frame").click()
+    frame_el = page.locator('.kfoto[data-pad*="bewerk-video (beeld "]')
+    expect(frame_el).to_have_count(1, timeout=15000)
+    frame_pad = frame_el.get_attribute("data-pad")
+    assert os.path.isfile(frame_pad), f"frame bestaat niet op schijf: {frame_pad}"
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    page.keyboard.press("Control+z")
+    expect(page.locator('.kfoto[data-pad*="bewerk-video (beeld "]')).to_have_count(0, timeout=15000)
+    assert not os.path.exists(frame_pad), "Ctrl+Z haalde het opgeslagen beeld niet weg"
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+
+
+def test_bewerk_lastig(page, cfg):
+    """Gevallen uit de eindcontrole (22 dec): weggooien, sluiten, fouten, zwarte hoeken en veel foto's achter elkaar."""
+    from kern import bewerken as bw
+    m = os.path.join(cfg["bibliotheek"], "2026", "Lastig")
+    os.makedirs(m, exist_ok=True)
+    for i in range(24):
+        Image.new("RGB", (900, 600), (250, 250, 255 - i)).save(os.path.join(m, f"l{i:02d}.jpg"))
+    page.reload()
+    page.locator('.kmap[title="2026/Lastig"]').click()
+    page.locator('.kfoto[data-pad$="l00.jpg"]').click()
+    klaar = lambda: page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+    page.keyboard.press("e"); klaar()
+
+    # sluiten midden in een bewerking: de tussenstand is bekend bij de server en wordt dan alsnog opgeslagen
+    zet_schuif(page, "#b-contrast", 0.4)
+    page.wait_for_function("() => true"); page.wait_for_timeout(700)
+    assert bw._CONCEPT["werk"][2]["contrast"] == 0.4 and bw.stand()["wacht"] == 0
+    page.keyboard.press("Control+z"); page.wait_for_timeout(700)
+    assert bw._CONCEPT["werk"] is None
+
+    # rechtzetten na bijsnijden: uitsnede schuift mee, geen zwarte hoeken
+    page.keyboard.press("c"); page.locator('[data-ratio="1:1"]').click()
+    sleep_greep(page, "nw", 0, 0)
+    page.locator('[data-ratio="vrij"]').click(); sleep_greep(page, "nw", 0, 0)
+    k = page.locator("#b-kader").bounding_box(); sleep_greep(page, "e", k["x"] + k["width"] * 0.6, k["y"] + k["height"] / 2)
+    page.keyboard.press("Enter")
+    zet_schuif(page, "#b-hoek", 20); page.wait_for_timeout(150)
+    p0 = os.path.join(m, "l00.jpg")
+    page.keyboard.press("ArrowRight")
+    assert bw.wacht_klaar(30)
+    with Image.open(p0) as im:
+        assert np.asarray(im.convert("L")).min() > 200, "zwarte hoek"
+    page.keyboard.press("ArrowRight"); klaar()
+
+    # een fout blijft niet onzichtbaar als een andere foto daarna wel lukt
+    pads = {i: page.locator(f'.kfoto[data-pad$="l{i:02d}.jpg"]').get_attribute("data-pad") for i in (1, 2)}
+    echt = render.maak
+
+    def maak(cfg_, bron, *a):
+        if bron.endswith("l01.jpg"):
+            raise RuntimeError("nagebootste fout")
+        return echt(cfg_, bron, *a)
+    render.maak = maak
+    page.evaluate("""async (p) => { for (const pad of [p[1], p[2]]) await API.post("/api/kijk/bewerk/opslaan", { pad, recept: { contrast: 0.3 } }); }""", {str(k): v for k, v in pads.items()})
+    assert bw.wacht_klaar(30)
+    render.maak = echt
+    page.evaluate("Bewerk.peilStand()")
+    expect(page.locator("#toast")).to_contain_text("Opslaan mislukt", timeout=5000)
+
+    # weggooien met een open bewerking: geen foutmelding en niets komt terug
+    zet_schuif(page, "#b-contrast", 0.5)
+    weg = page.evaluate("document.querySelector('#strip button.aan').dataset.pad")
+    page.keyboard.press("Delete")
+    expect(page.locator("#toast")).to_contain_text("Weggegooid", timeout=5000)
+    page.wait_for_timeout(900)
+    assert "mislukt" not in page.locator("#toast").inner_text() and not os.path.exists(weg) and bw.stand()["wacht"] == 0
+
+    # 20 foto's achter elkaar: het snelle voorbeeld (WebGL) blijft werken
+    if not page.evaluate("Bewerk.actief"):
+        page.keyboard.press("e")
+    klaar()
+    for _ in range(20):
+        page.keyboard.press("ArrowRight"); page.wait_for_timeout(60)
+    klaar(); page.wait_for_timeout(300)
+    assert page.evaluate("!!document.getElementById('b-doek').getContext('webgl2')"), "teruggevallen op 2D"
+    for naam, maat in (("foto", (1280, 820)), ("klein", (560, 480))):
+        page.set_viewport_size({"width": maat[0], "height": maat[1]}); page.wait_for_timeout(250)
+        page.screenshot(path=os.path.join(tempfile.gettempdir(), f"bewerk-{naam}.png"))
+    page.set_viewport_size({"width": 1280, "height": 820})
+    page.keyboard.press("Escape"); page.keyboard.press("Escape")
 
 
 def test_weggooien_en_map(page, cfg):
@@ -307,6 +663,10 @@ def route(pw, poort):
     test_mappen_en_raster(page)
     test_groot_zoom_en_extras(page)
     test_videos(page)
+    test_bewerk_foto(page, cfg)
+    test_bewerk_bijsnijden(page, cfg)
+    test_bewerk_video(page, cfg)
+    test_bewerk_lastig(page, cfg)
     test_weggooien_en_map(page, cfg)
     test_grote_map(page)
     test_smal_venster(page)

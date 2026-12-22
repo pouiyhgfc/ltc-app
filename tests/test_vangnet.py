@@ -253,3 +253,25 @@ def test_andere_telefoon_na_onderbreking_niet_doorgaan(omgeving):
     t.toestel(); t._serial = "ABC123"
     zet_staat(d, "device", serial="ANDER999")
     assert t._wacht_op_toestel(1) is False
+
+
+def test_naar_telefoon_na_bewerken(omgeving):
+    """22 dec: gedraaide foto (zelfde pixels) en HEIC -> JPG komen goed op de telefoon; de oude versie gaat pas daarna weg."""
+    from PIL import Image
+    from kern import bewerken as bw
+    ctx, d = omgeving
+    for n in ("a.jpg", "b.heic"):
+        p = os.path.join(ctx.cfg["bibliotheek"], "2026", n); os.makedirs(os.path.dirname(p), exist_ok=True)
+        Image.new("RGB", (400, 300), "red").save(p)
+        telbestand(d, TB + "2026/" + n, open(p, "rb").read())
+        n2 = bw.opslaan(ctx.cfg, p, {"draai": 90}, ctx.log)["pad"]
+        bw.opslaan(ctx.cfg, n2, {"draai": 180}, ctx.log)
+    tb, s = proef(ctx)
+    items = {i["naam"]: i for i in tb.plan["items"]} if hasattr(tb, "plan") else {i["naam"]: i for i in s["items"]}
+    assert items["a.jpg"]["uitkomst"] == "gewijzigd" and items["a.jpg"]["oud_bekend"] is True
+    assert items["b.jpg"]["uitkomst"] == "nieuw" and items["b.heic"]["uitkomst"] == "verwijderen op telefoon"
+    assert uitvoeren(tb, bevestigd=True)["fase"] == "klaar"
+    tel = os.path.join(d, "telefoon", *TB.strip("/").split("/"), "2026")
+    assert sorted(os.listdir(tel)) == ["a.jpg", "b.jpg"]
+    for n in ("a.jpg", "b.jpg"):
+        assert open(os.path.join(tel, n), "rb").read() == open(os.path.join(ctx.cfg["bibliotheek"], "2026", n), "rb").read()

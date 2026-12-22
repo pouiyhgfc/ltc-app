@@ -188,3 +188,11 @@
 - [ ] **Step 3:** Hele branch nalezen op de Global Constraints; elke plek met `os.remove`, `unlink`, `rmtree` of `os.replace` langs
 - [ ] **Step 4:** Merge naar main, push, bundle naar de laptop; controleren dat `numpy` in de `.venv` zit
 - [ ] **Step 5:** Idries test eerst op een map met kopieën van een paar foto's en video's, daarna een **proef** Naar telefoon zonder uitvoeren
+
+## Stand en besluiten tijdens het bouwen (22 dec)
+Taak 1 t/m 4 klaar op branch `bewerkmodus`; pytest 296 geslaagd, 1 overgeslagen.
+- Renderen staat in een eigen bestand `kern/render.py`; `kern/bewerken.py` doet recepten, opslaan en de wachtrij.
+- `recept` geeft ook `origineel_weg` (quarantaine geleegd). `kan_terug` is alleen waar als de foto bewerkt is.
+- De versie wordt onthouden vóór het vervangen. Mislukt het vervangen, dan blijft er hoogstens een ongebruikte regel over.
+- Bij de eerste HEIC-bewerking staat het origineel twee keer in de quarantaine (kopie + verplaatst). Kost wat ruimte, geen risico.
+- Een nieuw beginpunt voorbij het einde van de video wordt geweigerd; ffmpeg gaf anders stil het laatste stukje.

@@ -1,0 +1,1345 @@
+// Bewerkmodus voor LTC Foto's (Taak 5: foto's met WebGL2/2D-canvas, wachtrij en geschiedenis).
+// Rekent met dezelfde volgorde en formules als kern/render.py.
+"use strict";
+
+window.Bewerk = (() => {
+  const NEUTRAAL_FOTO = {
+    draai: 0,
+    hoek: 0,
+    uitsnede: null,
+    belichting: 0,
+    contrast: 0,
+    verzadiging: 0,
+    warmte: 0,
+  };
+  const NEUTRAAL_VIDEO = { draai: 0, van: null, tot: null, stil: false };
+
+  const SCHUIVEN = [
+    { id: "b-belichting", sleutel: "belichting", label: "Belichting", min: -2, max: 2, stap: 0.05, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
+    { id: "b-contrast", sleutel: "contrast", label: "Contrast", min: -1, max: 1, stap: 0.02, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
+    { id: "b-verzadiging", sleutel: "verzadiging", label: "Verzadiging", min: -1, max: 1, stap: 0.02, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
+    { id: "b-warmte", sleutel: "warmte", label: "Warmte", min: -1, max: 1, stap: 0.02, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
+    { id: "b-hoek", sleutel: "hoek", label: "Rechtzetten", min: -45, max: 45, stap: 0.5, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(1).replace(".", ",") + "°" },
+  ];
+
+  let api = null;
+  let actief = false;
+  let soort = null; // "foto" | "video"
+  let actiefPad = null;
+  let recept = null;
+  let geladenRecept = null;
+  let kanTerug = false;
+  let origineelWeg = false;
+  let toonOrigineel = false;
+  let sessieId = 0;
+
+  let stapel = [];
+  let herstelStapel = [];
+  let sleepBegin = null;
+
+  // Bronbeelden & renderer
+  let bronImg = null;
+  let doek = null;
+  let doekBox = null;
+  let kaderLaag = null;
+  let kaderEl = null;
+  let origLabel = null;
+  let gl = null;
+  let glProg = null;
+  let glTex = null;
+  let glLoc = null;
+  let glKapot = false;
+  let offCanvas = null;
+  let rafTeken = 0;
+  const voorlaadCache = new Map(); // pad -> HTMLImageElement
+
+  // Bijsnijden (Taak 6)
+  const RATIOS = [
+    { key: "vrij", label: "Vrij" },
+    { key: "origineel", label: "Orig." },
+    { key: "1:1", label: "1:1" },
+    { key: "4:3", label: "4:3" },
+    { key: "16:9", label: "16:9" },
+  ];
+  let snijAan = false;
+  let snijKader = null;
+  let snijRatio = "vrij";
+
+  // Video bewerken (Taak 7)
+  let videoEl = null;
+  let videoKnipTekst = "";
+  let videoRaf = 0;
+  let knipTok = 0;
+
+  function tijdTiende(t) {
+    t = isFinite(t) ? Math.max(0, t) : 0;
+    const tienden = Math.round(t * 10);
+    const m = Math.floor(tienden / 600);
+    const s = Math.floor((tienden % 600) / 10);
+    const d = tienden % 10;
+    return `${m}:${String(s).padStart(2, "0")},${d}`;
+  }
+
+  // Wachtrij-status
+  let hoogsteNr = 0;
+  let inVlucht = 0;
+  let laatstWacht = 0;
+  let standTimer = 0;
+
+  // Tussenstand naar de server, zodat het venster sluiten midden in een bewerking niets kost
+  let berichtNr = Date.now();
+  let conceptTimer = 0;
+  let conceptLaatst = null;
+  function planConcept() {
+    if (conceptTimer || !actief || !recept || !geladenRecept) return;
+    conceptTimer = setTimeout(() => {
+      conceptTimer = 0;
+      if (!actief || !recept || !geladenRecept) return;
+      const nieuw = gelijk(recept, geladenRecept) ? null : JSON.stringify(recept);
+      if (nieuw === conceptLaatst) return;
+      conceptLaatst = nieuw;
+      stuurConcept(actiefPad, nieuw && kloon(recept));
+    }, 400);
+  }
+  function stuurConcept(pad, r) {
+    API.post("/api/kijk/bewerk/concept", { pad, recept: r, nr: ++berichtNr }).catch(() => {});
+  }
+
+  const kloon = (r) => {
+    if (!r) return null;
+    const k = { ...r };
+    if ("uitsnede" in k) k.uitsnede = k.uitsnede ? { ...k.uitsnede } : null;
+    return k;
+  };
+  const gelijk = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const neutraal = (s) => kloon(s === "video" ? NEUTRAAL_VIDEO : NEUTRAAL_FOTO);
+  const isNeutraal = (r, s) => gelijk(r, neutraal(s));
+
+  function kader(b, h, r) {
+    const u = r.uitsnede;
+    if (u) {
+      const x = Math.round(u.x * b), y = Math.round(u.y * h);
+      return {
+        x, y,
+        w: Math.max(1, Math.min(b - x, Math.round(u.w * b))),
+        h: Math.max(1, Math.min(h - y, Math.round(u.h * h))),
+      };
+    }
+    if (!r.hoek) return { x: 0, y: 0, w: b, h };
+    const a = Math.abs(r.hoek) * Math.PI / 180;
+    const s = 1 / (Math.cos(a) + Math.max(b / h, h / b) * Math.sin(a));
+    const w2 = Math.max(1, Math.trunc(b * s) - 4);
+    const h2 = Math.max(1, Math.trunc(h * s) - 4);
+    return { x: Math.floor((b - w2) / 2), y: Math.floor((h - h2) / 2), w: w2, h: h2 };
+  }
+
+  function draaiUitsnede(u) {
+    if (!u) return null;
+    return { x: Math.max(0, 1 - u.y - u.h), y: u.x, w: u.h, h: u.w };
+  }
+
+  function veiligKader(rotB, rotH, hoek) {
+    const g = kader(rotB, rotH, { uitsnede: null, hoek });
+    return { x: g.x / rotB, y: g.y / rotH, w: g.w / rotB, h: g.h / rotH };
+  }
+
+  // Bestaande uitsnede binnen het rechtgezette beeld houden: nooit zwarte hoeken
+  function klemUitsnede(u, hoek) {
+    if (!u || !bronImg) return u;
+    const { rotB, rotH } = doelMaten({ ...recept, hoek }, false);
+    return klemKader(u, veiligKader(rotB, rotH, hoek));
+  }
+
+  function klemKader(u, grens) {
+    const minM = 0.02;
+    let w = Math.max(minM, Math.min(grens.w, u.w));
+    let h = Math.max(minM, Math.min(grens.h, u.h));
+    let x = Math.max(grens.x, Math.min(grens.x + grens.w - w, u.x));
+    let y = Math.max(grens.y, Math.min(grens.y + grens.h - h, u.y));
+    return { x, y, w, h };
+  }
+
+  function ratioGetal(key, rotB, rotH) {
+    if (key === "origineel") return rotB / rotH;
+    if (key === "1:1") return 1;
+    if (key === "4:3") return 4 / 3;
+    if (key === "16:9") return 16 / 9;
+    return null;
+  }
+
+  function kaderMetRatio(key, rotB, rotH, grens) {
+    const R = ratioGetal(key, rotB, rotH);
+    if (!R) return { ...grens };
+    const gpw = grens.w * rotB, gph = grens.h * rotH;
+    let nw, nh;
+    if (gpw / gph > R) { nh = grens.h; nw = (gph * R) / rotB; }
+    else { nw = grens.w; nh = (gpw / R) / rotH; }
+    return { x: grens.x + (grens.w - nw) / 2, y: grens.y + (grens.h - nh) / 2, w: nw, h: nh };
+  }
+
+  function tekenKaderEl() {
+    if (!kaderLaag || !kaderEl) return;
+    const toon = snijAan && !toonOrigineel && !!snijKader;
+    kaderLaag.hidden = !toon;
+    if (!toon) return;
+    kaderEl.style.left = (snijKader.x * 100) + "%";
+    kaderEl.style.top = (snijKader.y * 100) + "%";
+    kaderEl.style.width = (snijKader.w * 100) + "%";
+    kaderEl.style.height = (snijKader.h * 100) + "%";
+  }
+
+  function bronUrl(pad) {
+    return "/api/kijk/bewerk/bron?pad=" + encodeURIComponent(pad);
+  }
+
+  function laadBronAfbeelding(pad) {
+    if (voorlaadCache.has(pad)) {
+      const cached = voorlaadCache.get(pad);
+      if (cached.complete && cached.naturalWidth > 0) return Promise.resolve(cached);
+    }
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        voorlaadCache.set(pad, img);
+        if (voorlaadCache.size > 3) {
+          const oudste = voorlaadCache.keys().next().value;
+          voorlaadCache.delete(oudste);
+        }
+        resolve(img);
+      };
+      img.onerror = () => reject(new Error("Kon voorbeeld niet laden"));
+      img.src = bronUrl(pad);
+    });
+  }
+
+  function laadVolgendeVooruit() {
+    const v = api && api.volgendItem ? api.volgendItem() : null;
+    if (!v || v.video || voorlaadCache.has(v.pad)) return;
+    laadBronAfbeelding(v.pad).catch(() => {});
+  }
+
+  // ---------- WebGL2 & 2D-canvas fallback ----------
+  const VS_SRC = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = vec2((a_pos.x + 1.0) * 0.5, (1.0 - a_pos.y) * 0.5);
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`;
+
+  const FS_SRC = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform sampler2D u_tex;
+uniform float u_bel;
+uniform float u_con;
+uniform float u_ver;
+uniform float u_war;
+uniform float u_hoek;
+uniform float u_draai;
+uniform vec4 u_kader;
+uniform vec2 u_maat;
+uniform int u_orig;
+
+void main() {
+  if (u_orig == 1) {
+    fragColor = vec4(texture(u_tex, v_uv).rgb, 1.0);
+    return;
+  }
+  vec2 d = u_kader.xy + v_uv * u_kader.zw;
+  vec2 pc = (d - 0.5) * u_maat;
+  float ca = cos(u_hoek);
+  float sa = sin(u_hoek);
+  vec2 pr = vec2(pc.x * ca + pc.y * sa, -pc.x * sa + pc.y * ca);
+  vec2 g = pr / u_maat + 0.5;
+  if (g.x < 0.0 || g.x > 1.0 || g.y < 0.0 || g.y > 1.0) {
+    fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  vec2 s = g;
+  if (u_draai > 45.0 && u_draai < 135.0) {
+    s = vec2(g.y, 1.0 - g.x);
+  } else if (u_draai > 135.0 && u_draai < 225.0) {
+    s = vec2(1.0 - g.x, 1.0 - g.y);
+  } else if (u_draai > 225.0) {
+    s = vec2(1.0 - g.y, g.x);
+  }
+  vec3 c = texture(u_tex, s).rgb;
+  c *= vec3(1.0 + 0.18 * u_war, 1.0, 1.0 - 0.18 * u_war) * u_bel;
+  c = (c - 0.5) * u_con + 0.5;
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = lum + (c - lum) * u_ver;
+  fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}`;
+
+  function compileerShader(ctx, type, bron) {
+    const sh = ctx.createShader(type);
+    ctx.shaderSource(sh, bron);
+    ctx.compileShader(sh);
+    if (!ctx.getShaderParameter(sh, ctx.COMPILE_STATUS)) {
+      ctx.deleteShader(sh);
+      return null;
+    }
+    return sh;
+  }
+
+  function initGL(canvas) {
+    if (glKapot) return false;
+    try {
+      const ctx = canvas.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlpha: false, antialias: false });
+      if (!ctx) return false;
+      const vs = compileerShader(ctx, ctx.VERTEX_SHADER, VS_SRC);
+      const fs = compileerShader(ctx, ctx.FRAGMENT_SHADER, FS_SRC);
+      if (!vs || !fs) return false;
+      const prog = ctx.createProgram();
+      ctx.attachShader(prog, vs);
+      ctx.attachShader(prog, fs);
+      ctx.linkProgram(prog);
+      if (!ctx.getProgramParameter(prog, ctx.LINK_STATUS)) return false;
+
+      const buf = ctx.createBuffer();
+      ctx.bindBuffer(ctx.ARRAY_BUFFER, buf);
+      ctx.bufferData(ctx.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), ctx.STATIC_DRAW);
+      const posLoc = ctx.getAttribLocation(prog, "a_pos");
+      ctx.enableVertexAttribArray(posLoc);
+      ctx.vertexAttribPointer(posLoc, 2, ctx.FLOAT, false, 0, 0);
+
+      const tex = ctx.createTexture();
+      ctx.bindTexture(ctx.TEXTURE_2D, tex);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_S, ctx.CLAMP_TO_EDGE);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_T, ctx.CLAMP_TO_EDGE);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MIN_FILTER, ctx.LINEAR);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MAG_FILTER, ctx.LINEAR);
+
+      gl = ctx;
+      glProg = prog;
+      glTex = tex;
+      glLoc = {
+        tex: ctx.getUniformLocation(prog, "u_tex"),
+        bel: ctx.getUniformLocation(prog, "u_bel"),
+        con: ctx.getUniformLocation(prog, "u_con"),
+        ver: ctx.getUniformLocation(prog, "u_ver"),
+        war: ctx.getUniformLocation(prog, "u_war"),
+        hoek: ctx.getUniformLocation(prog, "u_hoek"),
+        draai: ctx.getUniformLocation(prog, "u_draai"),
+        kader: ctx.getUniformLocation(prog, "u_kader"),
+        maat: ctx.getUniformLocation(prog, "u_maat"),
+        orig: ctx.getUniformLocation(prog, "u_orig"),
+      };
+      return true;
+    } catch (e) {
+      gl = null;
+      return false;
+    }
+  }
+
+  function uploadBronNaarGL() {
+    if (!gl || !glTex || !bronImg) return;
+    gl.bindTexture(gl.TEXTURE_2D, glTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bronImg);
+  }
+
+  function doelMaten(r, orig) {
+    const bw = bronImg.naturalWidth, bh = bronImg.naturalHeight;
+    if (orig) return { rotB: bw, rotH: bh, k: { x: 0, y: 0, w: bw, h: bh } };
+    const draai = ((r.draai % 360) + 360) % 360;
+    const rotB = draai % 180 ? bh : bw;
+    const rotH = draai % 180 ? bw : bh;
+    const k = snijAan ? { x: 0, y: 0, w: rotB, h: rotH } : kader(rotB, rotH, r);
+    return { rotB, rotH, k };
+  }
+
+  function pasDoekMaat(w, h) {
+    const podium = api.podium();
+    const pw = Math.max(1, podium.clientWidth);
+    const ph = Math.max(1, podium.clientHeight);
+    const s = Math.min(pw / w, ph / h);
+    const dw = Math.max(1, Math.round(w * s)) + "px";
+    const dh = Math.max(1, Math.round(h * s)) + "px";
+    if (doekBox) {
+      doekBox.style.width = dw;
+      doekBox.style.height = dh;
+    }
+    doek.style.width = dw;
+    doek.style.height = dh;
+  }
+
+  function teken2D(rotB, rotH, k) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = Math.max(1, api.podium().clientWidth);
+    const ph = Math.max(1, api.podium().clientHeight);
+    const s = Math.min(pw / k.w, ph / k.h, 1);
+    const cw = Math.max(1, Math.min(k.w, Math.round(k.w * s * dpr)));
+    const ch = Math.max(1, Math.min(k.h, Math.round(k.h * s * dpr)));
+    if (doek.width !== cw || doek.height !== ch) {
+      doek.width = cw;
+      doek.height = ch;
+    }
+    const ctx = doek.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    if (!offCanvas) offCanvas = document.createElement("canvas");
+    offCanvas.width = rotB;
+    offCanvas.height = rotH;
+    const octx = offCanvas.getContext("2d");
+    octx.fillStyle = "#000";
+    octx.fillRect(0, 0, rotB, rotH);
+    octx.save();
+    octx.translate(rotB / 2, rotH / 2);
+    if (!toonOrigineel) {
+      if (recept.hoek) octx.rotate(recept.hoek * Math.PI / 180);
+      if (recept.draai) octx.rotate(recept.draai * Math.PI / 180);
+    }
+    octx.drawImage(bronImg, -bronImg.naturalWidth / 2, -bronImg.naturalHeight / 2);
+    octx.restore();
+    ctx.drawImage(offCanvas, k.x, k.y, k.w, k.h, 0, 0, cw, ch);
+    if (!toonOrigineel && (recept.belichting || recept.contrast || recept.verzadiging || recept.warmte)) {
+      const id = ctx.getImageData(0, 0, cw, ch);
+      const d = id.data;
+      const bel = Math.pow(2, recept.belichting);
+      const mr = (1 + 0.18 * recept.warmte) * bel;
+      const mg = bel;
+      const mb = (1 - 0.18 * recept.warmte) * bel;
+      const con = 1 + recept.contrast;
+      const ver = 1 + recept.verzadiging;
+      for (let i = 0; i < d.length; i += 4) {
+        let r = (d[i] / 255) * mr;
+        let g = (d[i + 1] / 255) * mg;
+        let b = (d[i + 2] / 255) * mb;
+        r = (r - 0.5) * con + 0.5;
+        g = (g - 0.5) * con + 0.5;
+        b = (b - 0.5) * con + 0.5;
+        const lum = r * 0.2126 + g * 0.7152 + b * 0.0722;
+        r = lum + (r - lum) * ver;
+        g = lum + (g - lum) * ver;
+        b = lum + (b - lum) * ver;
+        d[i] = Math.round(Math.max(0, Math.min(1, r)) * 255);
+        d[i + 1] = Math.round(Math.max(0, Math.min(1, g)) * 255);
+        d[i + 2] = Math.round(Math.max(0, Math.min(1, b)) * 255);
+      }
+      ctx.putImageData(id, 0, 0);
+    }
+  }
+
+  function tekenNu() {
+    rafTeken = 0;
+    if (!actief || soort !== "foto" || !doek || !bronImg || !recept) return;
+    const { rotB, rotH, k } = doelMaten(recept, toonOrigineel);
+    pasDoekMaat(k.w, k.h);
+    if (origLabel) origLabel.hidden = !toonOrigineel;
+    tekenKaderEl();
+
+    if (gl && !glKapot) {
+      if (doek.width !== k.w || doek.height !== k.h) {
+        doek.width = k.w;
+        doek.height = k.h;
+      }
+      gl.viewport(0, 0, k.w, k.h);
+      gl.useProgram(glProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, glTex);
+      gl.uniform1i(glLoc.tex, 0);
+      gl.uniform1f(glLoc.bel, Math.pow(2, recept.belichting));
+      gl.uniform1f(glLoc.con, 1 + recept.contrast);
+      gl.uniform1f(glLoc.ver, 1 + recept.verzadiging);
+      gl.uniform1f(glLoc.war, recept.warmte);
+      gl.uniform1f(glLoc.hoek, recept.hoek * Math.PI / 180);
+      gl.uniform1f(glLoc.draai, recept.draai);
+      gl.uniform4f(glLoc.kader, k.x / rotB, k.y / rotH, k.w / rotB, k.h / rotH);
+      gl.uniform2f(glLoc.maat, rotB, rotH);
+      gl.uniform1i(glLoc.orig, toonOrigineel ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return;
+    }
+    teken2D(rotB, rotH, k);
+  }
+
+  function planTeken() {
+    planConcept();
+    if (!rafTeken) rafTeken = requestAnimationFrame(tekenNu);
+  }
+
+  function bindSnijSlepen(laag, box) {
+    laag.addEventListener("pointerdown", (e) => {
+      if (!snijAan || !snijKader || !bronImg) return;
+      const greepEl = e.target.closest(".bgreep");
+      const inKader = e.target.closest("#b-kader");
+      if (!greepEl && !inKader) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const mode = greepEl ? greepEl.dataset.greep : "verplaats";
+      const start = { ...snijKader };
+      const rect = laag.getBoundingClientRect();
+      const sx = e.clientX, sy = e.clientY;
+      const { rotB, rotH } = doelMaten(recept, false);
+      const grens = veiligKader(rotB, rotH, recept.hoek);
+      const R = ratioGetal(snijRatio, rotB, rotH);
+      laag.setPointerCapture(e.pointerId);
+
+      const beweeg = (m) => {
+        const dx = rect.width ? (m.clientX - sx) / rect.width : 0;
+        const dy = rect.height ? (m.clientY - sy) / rect.height : 0;
+        if (mode === "verplaats") {
+          snijKader = klemKader({ x: start.x + dx, y: start.y + dy, w: start.w, h: start.h }, grens);
+          tekenKaderEl();
+          return;
+        }
+        let x1 = start.x, y1 = start.y, x2 = start.x + start.w, y2 = start.y + start.h;
+        if (mode.includes("w")) x1 = Math.max(grens.x, Math.min(x2 - 0.02, start.x + dx));
+        if (mode.includes("e")) x2 = Math.min(grens.x + grens.w, Math.max(x1 + 0.02, start.x + start.w + dx));
+        if (mode.includes("n")) y1 = Math.max(grens.y, Math.min(y2 - 0.02, start.y + dy));
+        if (mode.includes("s")) y2 = Math.min(grens.y + grens.h, Math.max(y1 + 0.02, start.y + start.h + dy));
+        if (R) {
+          const nw = Math.max(0.02, x2 - x1);
+          const nh = Math.max(0.02, y2 - y1);
+          if (mode === "n" || mode === "s") {
+            const doelW = Math.min(grens.w, (nh * rotH * R) / rotB);
+            const cx = (x1 + x2) / 2;
+            x1 = Math.max(grens.x, Math.min(grens.x + grens.w - doelW, cx - doelW / 2));
+            x2 = x1 + doelW;
+          } else {
+            const doelH = Math.min(grens.h, (nw * rotB / R) / rotH);
+            if (mode.includes("n")) y1 = Math.max(grens.y, y2 - doelH);
+            else y2 = Math.min(grens.y + grens.h, y1 + doelH);
+          }
+        }
+        snijKader = klemKader({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 }, grens);
+        tekenKaderEl();
+      };
+      const klaar = () => {
+        laag.removeEventListener("pointermove", beweeg);
+        laag.removeEventListener("pointerup", klaar);
+        laag.removeEventListener("pointercancel", klaar);
+      };
+      laag.addEventListener("pointermove", beweeg);
+      laag.addEventListener("pointerup", klaar);
+      laag.addEventListener("pointercancel", klaar);
+    });
+  }
+
+  function bouwDoek(zonderGL = false) {
+    const podium = api.podium();
+    const canvas = el("canvas", { id: "b-doek", class: "bdoek" });
+    const grepen = ["nw", "n", "ne", "e", "se", "s", "sw", "w"].map((g) => el("div", { class: "bgreep", "data-greep": g }));
+    const kd = el("div", { id: "b-kader", class: "bkader" },
+      el("i", { class: "blijn v1" }), el("i", { class: "blijn v2" }),
+      el("i", { class: "blijn h1" }), el("i", { class: "blijn h2" }),
+      grepen);
+    const laag = el("div", { class: "bkaderlaag", hidden: true }, kd);
+    const box = el("div", { class: "bsnijlaag" }, canvas, laag);
+    const label = el("span", { class: "boriglabel", hidden: true }, "Origineel");
+    const wrap = el("div", { class: "bdoekwrap" }, box, label);
+    gl = null; glProg = null; glTex = null; glLoc = null; glKapot = zonderGL;
+    doek = canvas;
+    doekBox = box;
+    kaderLaag = laag;
+    kaderEl = kd;
+    origLabel = label;
+    bindSnijSlepen(laag, kd);
+
+    canvas.addEventListener("webglcontextlost", () => {
+      if (doek === canvas) bouwDoek(true);            // alleen het doek van nu; een doek van een vorige foto telt niet
+    });
+
+    if (!zonderGL && !initGL(canvas)) return bouwDoek(true);   // een doek met kapotte WebGL kan geen 2D meer
+    uploadBronNaarGL();
+    vul(podium, wrap);
+    tekenNu();
+  }
+
+  // ---------- Auto-verbeteren (histogram van de bron) ----------
+  function berekenAuto() {
+    if (!bronImg) return null;
+    const maxZ = 256;
+    const s = Math.min(1, maxZ / Math.max(bronImg.naturalWidth, bronImg.naturalHeight));
+    const w = Math.max(1, Math.round(bronImg.naturalWidth * s));
+    const h = Math.max(1, Math.round(bronImg.naturalHeight * s));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(bronImg, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const hist = new Uint32Array(256);
+    let sumR = 0, sumB = 0;
+    const n = w * h;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const l = Math.min(255, Math.max(0, Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)));
+      hist[l]++;
+      sumR += r;
+      sumB += b;
+    }
+    let acc = 0, p1 = 0, p99 = 255;
+    for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.01) { p1 = i; break; } }
+    acc = 0;
+    for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.99) { p99 = i; break; } }
+    const l1 = p1 / 255, l99 = p99 / 255;
+    const bereik = Math.max(0.15, l99 - l1);
+    const klem = (v, m = 0.5) => Math.max(-m, Math.min(m, Number(v.toFixed(2))));
+    const mid = (l1 + l99) / 2;
+    const belichting = klem(Math.log2(0.5 / Math.max(0.1, mid)));
+    const contrast = klem((0.9 / bereik - 1) * 0.6);
+    const verhouding = (sumB + 1) / (sumR + 1);
+    const warmte = klem((verhouding - 1) * 0.8);
+    return { belichting, contrast, warmte };
+  }
+
+  // ---------- Video bewerken (Taak 7) ----------
+  function pasVideoDraaiToe() {
+    if (!videoEl || !recept) return;
+    const p = api.podium();
+    const d = ((recept.draai % 360) + 360) % 360;
+    let s = 1;
+    if (d % 180 && p && p.clientWidth && p.clientHeight && videoEl.clientWidth && videoEl.clientHeight) {
+      s = Math.min(p.clientWidth / videoEl.clientHeight, p.clientHeight / videoEl.clientWidth);
+    }
+    videoEl.style.transform = d ? `rotate(${d}deg) scale(${s})` : "";
+  }
+
+  function werkVideoVoorbeeldBij() {
+    if (!videoEl || !recept) return;
+    videoEl.muted = !!recept.stil || !!(api.volume && api.volume().mute);
+    pasVideoDraaiToe();
+    werkKnipBalkBij();
+  }
+
+  function werkKnipBalkBij() {
+    if (soort !== "video" || !recept) return;
+    planConcept();
+    const d = videoEl && isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0;
+    const van = recept.van || 0;
+    const tot = recept.tot != null ? recept.tot : d;
+    const bereik = document.getElementById("b-knip-bereik");
+    const gVan = document.getElementById("b-knip-van");
+    const gTot = document.getElementById("b-knip-tot");
+    const kop = document.getElementById("b-knip-kop");
+    const tVan = document.getElementById("b-tijd-van");
+    const tTot = document.getElementById("b-tijd-tot");
+    const info = document.getElementById("b-knip-info");
+    const stilKnop = document.getElementById("b-stil");
+    if (d > 0 && bereik && gVan && gTot) {
+      const fVan = Math.max(0, Math.min(1, van / d));
+      const fTot = Math.max(fVan, Math.min(1, tot / d));
+      bereik.style.left = (fVan * 100) + "%";
+      bereik.style.width = ((fTot - fVan) * 100) + "%";
+      gVan.style.left = (fVan * 100) + "%";
+      gTot.style.left = (fTot * 100) + "%";
+    }
+    if (d > 0 && kop && videoEl) {
+      kop.style.left = Math.max(0, Math.min(100, (videoEl.currentTime / d) * 100)) + "%";
+    }
+    if (tVan) tVan.textContent = "Begin: " + tijdTiende(van);
+    if (tTot) tTot.textContent = "Eind: " + (recept.tot != null ? tijdTiende(recept.tot) : (d > 0 ? tijdTiende(d) : "–"));
+    if (info) {
+      info.textContent = videoKnipTekst;
+      info.hidden = !videoKnipTekst;
+    }
+    if (stilKnop) stilKnop.setAttribute("aria-pressed", String(!!recept.stil));
+  }
+
+  async function haalKnipPunt(pad, sec) {
+    const tok = ++knipTok;
+    if (!sec || sec <= 0) {
+      videoKnipTekst = "";
+      werkKnipBalkBij();
+      return;
+    }
+    try {
+      const r = await API.get("/api/kijk/bewerk/knip?pad=" + encodeURIComponent(pad) + "&t=" + encodeURIComponent(sec));
+      if (tok !== knipTok || !actief || soort !== "video") return;
+      videoKnipTekst = `Begint op ${tijdTiende(r.t)} (dichtstbijzijnde knippunt)`;
+      werkKnipBalkBij();
+    } catch (e) {
+      if (tok !== knipTok) return;
+      videoKnipTekst = "";
+      werkKnipBalkBij();
+      api.toast(e.message || "Knippunt bepalen lukte niet");
+    }
+  }
+
+  function zetVideoVan(sec) {
+    if (soort !== "video" || !recept) return;
+    const t = Math.max(0, Number(sec.toFixed(3)));
+    if (recept.tot != null && t >= recept.tot) {
+      api.toast("Begin moet voor het eind liggen");
+      return;
+    }
+    zetStap({ ...recept, van: t > 0 ? t : null });
+    haalKnipPunt(actiefPad, t);
+  }
+
+  function zetVideoTot(sec) {
+    if (soort !== "video" || !recept) return;
+    const d = videoEl && isFinite(videoEl.duration) ? videoEl.duration : 0;
+    const t = Math.max(0, Number(sec.toFixed(3)));
+    if (t <= (recept.van || 0)) {
+      api.toast("Eind moet na het begin liggen");
+      return;
+    }
+    const nieuwTot = d > 0 && t >= d - 0.05 ? null : t;
+    zetStap({ ...recept, tot: nieuwTot });
+  }
+
+  function wisselStil() {
+    if (soort !== "video" || !recept) return;
+    zetStap({ ...recept, stil: !recept.stil });
+  }
+
+  async function slaBeeldOp() {
+    if (soort !== "video" || !videoEl || !actiefPad) return;
+    const knop = document.getElementById("b-frame");
+    if (knop) knop.disabled = true;
+    try {
+      await API.post("/api/kijk/bewerk/frame", { pad: actiefPad, t: videoEl.currentTime || 0 });
+      await api.herlaadMap(actiefPad);
+      api.toast("Beeld opgeslagen · Ctrl+Z = terug");
+    } catch (e) {
+      api.toast(e.message || "Beeld opslaan lukte niet");
+    } finally {
+      if (knop) knop.disabled = false;
+    }
+  }
+
+  function stopVideoLus() {
+    if (videoRaf) { cancelAnimationFrame(videoRaf); videoRaf = 0; }
+  }
+
+  function startVideoLus() {
+    stopVideoLus();
+    const stap = () => {
+      if (!actief || soort !== "video" || !videoEl || videoEl.paused || !videoEl.isConnected) {
+        videoRaf = 0;
+        return;
+      }
+      if (recept && recept.tot != null && videoEl.currentTime >= recept.tot) {
+        videoEl.pause();
+        videoEl.currentTime = recept.tot;
+        werkKnipBalkBij();
+        videoRaf = 0;
+        return;
+      }
+      werkKnipBalkBij();
+      videoRaf = requestAnimationFrame(stap);
+    };
+    videoRaf = requestAnimationFrame(stap);
+  }
+
+  function bouwVideoPodium(pad, tok) {
+    const podium = api.podium();
+    const doos = el("div", { class: "kvideo" });
+    let kapot = false;
+
+    const maakEl = (nieuw) => {
+      const v = el("video", {
+        preload: "metadata",
+        src: bronUrl(pad) + (nieuw ? "&v=" + Date.now() : api.versieVraag(pad)),
+      });
+      videoEl = v;
+      const vol = api.volume ? api.volume() : { v: 1, mute: false };
+      v.volume = vol.v;
+      v.muted = !!vol.mute || !!(recept && recept.stil);
+      v.addEventListener("error", () => { api.zetLader(false); mislukt(); });
+      v.addEventListener("waiting", () => api.zetLader(true));
+      v.addEventListener("canplay", () => api.zetLader(false));
+      v.addEventListener("loadedmetadata", () => {
+        api.zetLader(false);
+        if (v.videoWidth === 0) mislukt();
+        else werkVideoVoorbeeldBij();
+      });
+      v.addEventListener("play", () => {
+        if (recept && recept.tot != null && v.currentTime >= recept.tot - 0.05) {
+          v.currentTime = recept.van || 0;
+        }
+        startVideoLus();
+      });
+      v.addEventListener("pause", () => { stopVideoLus(); werkKnipBalkBij(); });
+      v.addEventListener("ended", () => { stopVideoLus(); werkKnipBalkBij(); });
+      v.addEventListener("timeupdate", () => {
+        if (recept && recept.tot != null && !v.paused && v.currentTime >= recept.tot) {
+          v.pause();
+          v.currentTime = recept.tot;
+        }
+        werkKnipBalkBij();
+      });
+      v.addEventListener("click", () => { if (v.paused) v.play().catch(() => {}); else v.pause(); });
+      return v;
+    };
+
+    const mislukt = () => {
+      if (kapot) return; kapot = true;
+      const balk = el("i"), meter = el("div", { class: "kbalk", hidden: true }, balk);
+      const knop = el("button", { id: "omzetten", class: "knop hoofd", type: "button" }, "Omzetten (eenmalig)");
+      const regel = el("p", {}, "Deze video kan dit venster niet direct afspelen.");
+      const fout = (t) => { regel.textContent = t; knop.hidden = false; meter.hidden = true; };
+      knop.addEventListener("click", async () => {
+        knop.hidden = true; meter.hidden = false; regel.textContent = "Omzetten…"; balk.style.width = "0%";
+        try { await API.post("/api/kijk/omzetten", { pad, bewerk: true }); } catch (e) { return fout("Omzetten lukte niet."); }
+        const tik = async () => {
+          if (tok !== sessieId || !actief) return;
+          try {
+            const s = (await API.get("/api/kijk/video?bewerk=1&pad=" + encodeURIComponent(pad))).omzet || {};
+            if (tok !== sessieId || !actief) return;
+            if (s.fase === "klaar") { kapot = false; doos.replaceChildren(maakEl(true)); return; }
+            if (s.fase === "fout") return fout("Omzetten lukte niet.");
+            balk.style.width = (s.procent || 0) + "%"; regel.textContent = `Omzetten… ${s.procent || 0}%`;
+          } catch (e) { /* volgende seconde opnieuw */ }
+          setTimeout(tik, 1000);
+        };
+        setTimeout(tik, 1000);
+      });
+      doos.replaceChildren(el("div", { class: "kfout" }, regel, knop, meter));
+    };
+
+    doos.append(maakEl(false));
+    vul(podium, doos);
+  }
+
+  function bindKnipBalk(balk) {
+    balk.addEventListener("pointerdown", (e) => {
+      if (!videoEl || !isFinite(videoEl.duration) || videoEl.duration <= 0) return;
+      const gVan = e.target.closest("#b-knip-van");
+      const gTot = e.target.closest("#b-knip-tot");
+      const d = videoEl.duration;
+      const rect = balk.getBoundingClientRect();
+      const tijdBij = (cx) => rect.width ? Math.max(0, Math.min(d, ((cx - rect.left) / rect.width) * d)) : 0;
+      if (!gVan && !gTot) {
+        videoEl.currentTime = tijdBij(e.clientX);
+        werkKnipBalkBij();
+        return;
+      }
+      e.preventDefault();
+      balk.setPointerCapture(e.pointerId);
+      const isVan = !!gVan;
+      const beginStaat = kloon(recept);
+      const beweeg = (m) => {
+        const t = Number(tijdBij(m.clientX).toFixed(3));
+        if (isVan) {
+          const maxVan = (recept.tot != null ? recept.tot : d) - 0.1;
+          recept = { ...recept, van: Math.max(0, Math.min(maxVan, t)) || null };
+          videoEl.currentTime = recept.van || 0;
+        } else {
+          const minTot = (recept.van || 0) + 0.1;
+          const nt = Math.max(minTot, Math.min(d, t));
+          recept = { ...recept, tot: nt >= d - 0.05 ? null : nt };
+          videoEl.currentTime = nt;
+        }
+        werkKnipBalkBij();
+      };
+      const klaar = () => {
+        balk.removeEventListener("pointermove", beweeg);
+        balk.removeEventListener("pointerup", klaar);
+        balk.removeEventListener("pointercancel", klaar);
+        if (!gelijk(beginStaat, recept)) {
+          stapel.push(beginStaat);
+          herstelStapel = [];
+          if (isVan) haalKnipPunt(actiefPad, recept.van || 0);
+        }
+      };
+      balk.addEventListener("pointermove", beweeg);
+      balk.addEventListener("pointerup", klaar);
+      balk.addEventListener("pointercancel", klaar);
+    });
+  }
+
+  function tekenVideoPaneel() {
+    const paneel = api.paneel();
+    const kop = el("div", { class: "bkop" },
+      el("h3", {}, "Video bewerken"),
+      el("button", { class: "knop stil", type: "button", title: "Sluiten (E / Esc)", onclick: () => { verlaat(); api.heropenGroot(); } }, "✕"));
+
+    const knipBalk = el("div", { id: "b-knip", class: "bknip", title: "Sleep de grepen om in te korten" },
+      el("div", { id: "b-knip-bereik", class: "bknip-bereik" }),
+      el("div", { id: "b-knip-kop", class: "bknip-kop" }),
+      el("div", { id: "b-knip-van", class: "bknip-greep", title: "Begintijd" }),
+      el("div", { id: "b-knip-tot", class: "bknip-greep", title: "Eindtijd" }));
+    bindKnipBalk(knipBalk);
+
+    const tijden = el("div", { class: "bknip-tijden" },
+      el("span", { id: "b-tijd-van" }, "Begin: 0:00,0"),
+      el("span", { id: "b-tijd-tot" }, "Eind: –"));
+    const info = el("p", { id: "b-knip-info", class: "bknip-info", hidden: true }, videoKnipTekst);
+
+    const knipKnoppen = el("div", { class: "bknoppen" },
+      el("button", { class: "knop", type: "button", id: "b-van", title: "Begin zetten ([)", onclick: () => { if (videoEl) zetVideoVan(videoEl.currentTime || 0); } }, "[ Begin"),
+      el("button", { class: "knop", type: "button", id: "b-tot", title: "Eind zetten (])", onclick: () => { if (videoEl) zetVideoTot(videoEl.currentTime || 0); } }, "Eind ]"));
+
+    const acties = el("div", { class: "bknoppen" },
+      el("button", { class: "knop", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, "↻ Draaien"),
+      el("button", { class: "knop", type: "button", id: "b-stil", "aria-pressed": String(!!recept.stil), title: "Geluid verwijderen", onclick: wisselStil }, "Geluid uit"));
+
+    const frame = el("button", { class: "knop bknop-breed", type: "button", id: "b-frame", title: "Huidig beeld als foto opslaan", onclick: slaBeeldOp }, "Beeld opslaan");
+    const terug = el("button", { class: "knop bknop-breed", type: "button", id: "b-origineel", onclick: doeOrigineel }, "Terug naar origineel");
+    const hint = el("p", { class: "bhint" }, "Druk [ voor begin en ] voor eind. Wijzigingen worden opgeslagen als je doorgaat.");
+
+    vul(paneel, kop,
+      el("div", { class: "bsectie" }, knipBalk, tijden, knipKnoppen, info),
+      el("div", { class: "bsectie" }, acties, frame, terug),
+      hint);
+    werkPaneelBij();
+    werkKnipBalkBij();
+  }
+
+  // ---------- Paneel & schuifjes ----------
+  function werkPaneelBij() {
+    planConcept();
+    const p = api.paneel();
+    if (!p || p.hidden || !recept) return;
+    if (soort === "foto") {
+      for (const s of SCHUIVEN) {
+        const inp = document.getElementById(s.id);
+        const lbl = document.getElementById(s.id + "-w");
+        if (inp) inp.value = String(recept[s.sleutel]);
+        if (lbl) lbl.textContent = s.fmt(recept[s.sleutel]);
+      }
+    } else {
+      werkVideoVoorbeeldBij();
+    }
+    const orig = document.getElementById("b-origineel");
+    if (orig) {
+      const gewijzigd = !isNeutraal(recept, soort);
+      if (origineelWeg) {
+        orig.disabled = true;
+        orig.title = "Het origineel staat niet meer in de quarantaine";
+      } else {
+        orig.disabled = !kanTerug && !gewijzigd;
+        orig.title = "Terug naar origineel (Shift+R)";
+      }
+    }
+  }
+
+  function zetStap(nieuw) {
+    if (gelijk(nieuw, recept)) return;
+    stapel.push(kloon(recept));
+    herstelStapel = [];
+    recept = nieuw;
+    werkPaneelBij();
+    if (soort === "foto") planTeken();
+  }
+
+  function tekenFotoPaneel() {
+    const paneel = api.paneel();
+    const kop = el("div", { class: "bkop" },
+      el("h3", {}, "Bewerken"),
+      el("button", { class: "knop stil", type: "button", title: "Sluiten (E / Esc)", onclick: () => { verlaat(); api.heropenGroot(); } }, "✕"));
+
+    const schuiven = SCHUIVEN.map((s) => {
+      const waarde = el("span", { class: "bwaarde", id: s.id + "-w" }, s.fmt(recept[s.sleutel]));
+      const inp = el("input", {
+        id: s.id,
+        type: "range",
+        min: String(s.min),
+        max: String(s.max),
+        step: String(s.stap),
+        value: String(recept[s.sleutel]),
+        oninput: () => {
+          if (sleepBegin === null) sleepBegin = kloon(recept);
+          const v = Number(inp.value);
+          recept = { ...recept, [s.sleutel]: v };
+          if (s.sleutel === "hoek") recept.uitsnede = klemUitsnede(sleepBegin.uitsnede, v);
+          if (s.sleutel === "hoek" && snijAan && snijKader && bronImg) {
+            const { rotB, rotH } = doelMaten(recept, false);
+            snijKader = klemKader(snijKader, veiligKader(rotB, rotH, v));
+          }
+          waarde.textContent = s.fmt(v);
+          planTeken();
+        },
+        onchange: () => {
+          if (sleepBegin !== null && !gelijk(sleepBegin, recept)) {
+            stapel.push(sleepBegin);
+            herstelStapel = [];
+          }
+          sleepBegin = null;
+          werkPaneelBij();
+        },
+        ondblclick: () => {
+          sleepBegin = null;
+          zetStap({ ...recept, [s.sleutel]: 0 });
+          planTeken();
+        },
+      });
+      return el("div", { class: "bschuif" },
+        el("label", { for: s.id }, el("span", {}, s.label), waarde),
+        inp);
+    });
+
+    const acties = el("div", { class: "bknoppen" },
+      el("button", { class: "knop", type: "button", id: "b-auto", title: "Automatisch verbeteren (A)", onclick: doeAuto }, "Auto"),
+      el("button", { class: "knop", type: "button", id: "b-snij", "aria-pressed": String(snijAan), title: "Bijsnijden (C)", onclick: () => { if (snijAan) stopSnijden(false); else startSnijden(); } }, "Bijsnijden"),
+      el("button", { class: "knop", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, "↻ Draaien"));
+
+    const snijSectie = snijAan ? el("div", { class: "bsectie", id: "b-snijpaneel" },
+      el("div", { class: "bratioknoppen", role: "group", "aria-label": "Verhouding" },
+        RATIOS.map((rt) => el("button", {
+          class: "knop",
+          type: "button",
+          "data-ratio": rt.key,
+          "aria-pressed": String(snijRatio === rt.key),
+          onclick: () => zetSnijRatio(rt.key),
+        }, rt.label))),
+      el("div", { class: "bknoppen" },
+        el("button", { class: "knop hoofd", type: "button", id: "b-snij-ok", title: "Toepassen (Enter)", onclick: () => stopSnijden(true) }, "Toepassen"),
+        el("button", { class: "knop", type: "button", id: "b-snij-ann", title: "Annuleren (Esc)", onclick: () => stopSnijden(false) }, "Annuleren"))) : null;
+
+    const terug = el("button", {
+      class: "knop bknop-breed",
+      type: "button",
+      id: "b-origineel",
+      onclick: doeOrigineel,
+    }, "Terug naar origineel");
+
+    const hint = el("p", { class: "bhint" }, snijAan
+      ? "Sleep het kader of de grepen. Enter bevestigt, Esc annuleert."
+      : "Houd \\ ingedrukt voor het origineel. Dubbelklik op een schuif voor 0. Wijzigingen worden opgeslagen als je doorgaat.");
+
+    vul(paneel, kop, el("div", { class: "bsectie" }, schuiven), el("div", { class: "bsectie" }, acties, terug), snijSectie, hint);
+    werkPaneelBij();
+  }
+
+  function startSnijden() {
+    if (soort !== "foto" || !bronImg || !recept) return;
+    snijAan = true;
+    snijRatio = "vrij";
+    const { rotB, rotH } = doelMaten(recept, false);
+    const grens = veiligKader(rotB, rotH, recept.hoek);
+    snijKader = recept.uitsnede ? klemKader(recept.uitsnede, grens) : { ...grens };
+    tekenFotoPaneel();
+    tekenNu();
+  }
+
+  function stopSnijden(bewaar) {
+    if (!snijAan) return;
+    const nieuwKader = snijKader ? { ...snijKader } : null;
+    snijAan = false;
+    snijKader = null;
+    if (bewaar && nieuwKader) {
+      const { rotB, rotH } = doelMaten(recept, false);
+      const g = veiligKader(rotB, rotH, recept.hoek);
+      const vol = nieuwKader.w > g.w - 0.001 && nieuwKader.h > g.h - 0.001;      // hele beeld: geen uitsnede nodig
+      zetStap({ ...recept, uitsnede: vol ? null : nieuwKader });
+    }
+    tekenFotoPaneel();
+    tekenNu();
+  }
+
+  function zetSnijRatio(key) {
+    if (!snijAan || !bronImg || !recept) return;
+    snijRatio = key;
+    const { rotB, rotH } = doelMaten(recept, false);
+    const grens = veiligKader(rotB, rotH, recept.hoek);
+    if (key !== "vrij") snijKader = klemKader(kaderMetRatio(key, rotB, rotH, grens), grens);
+    tekenFotoPaneel();
+    tekenNu();
+  }
+
+  function doeAuto() {
+    if (soort !== "foto") return;
+    const a = berekenAuto();
+    if (!a) return;
+    zetStap({ ...recept, belichting: a.belichting, contrast: a.contrast, warmte: a.warmte });
+  }
+
+  function doeDraai() {
+    if (!recept) return;
+    const nieuwDraai = (recept.draai + 90) % 360;
+    if (snijAan && snijKader) snijKader = draaiUitsnede(snijKader);
+    const nieuw = soort === "foto"
+      ? { ...recept, draai: nieuwDraai, uitsnede: draaiUitsnede(recept.uitsnede) }
+      : { ...recept, draai: nieuwDraai };
+    zetStap(nieuw);
+  }
+
+  async function doeOrigineel() {
+    if (!recept || origineelWeg) return;
+    if (kanTerug) {
+      const oudPad = actiefPad;
+      const knop = document.getElementById("b-origineel");
+      if (knop) knop.disabled = true;
+      try {
+        const r = await API.post("/api/kijk/bewerk/herstel", { pad: oudPad });
+        actiefPad = r.pad;
+        recept = neutraal(soort);
+        geladenRecept = kloon(recept);
+        kanTerug = false;
+        stapel = [];
+        herstelStapel = [];
+        sleepBegin = null;
+        api.verversPlaatje(r.pad, oudPad);
+        videoKnipTekst = "";
+        werkPaneelBij();
+        if (soort === "foto") planTeken();
+        api.toast("Teruggezet naar origineel");
+      } catch (e) {
+        api.toast(e.message || "Terugzetten lukte niet.");
+        werkPaneelBij();
+      }
+      return;
+    }
+    zetStap(neutraal(soort));
+  }
+
+  function doeOngedaanStap() {
+    if (sleepBegin !== null) {
+      herstelStapel.push(kloon(recept));
+      recept = sleepBegin;
+      sleepBegin = null;
+      werkPaneelBij();
+      planTeken();
+      return true;
+    }
+    if (!stapel.length) return false;
+    herstelStapel.push(kloon(recept));
+    recept = stapel.pop();
+    werkPaneelBij();
+    if (soort === "foto") planTeken();
+    return true;
+  }
+
+  function doeOpnieuwStap() {
+    if (!herstelStapel.length) return false;
+    stapel.push(kloon(recept));
+    recept = herstelStapel.pop();
+    werkPaneelBij();
+    if (soort === "foto") planTeken();
+    return true;
+  }
+
+  // ---------- Wachtrij-status pollen ----------
+  function toonStand(wacht) {
+    const d = api && api.stand ? api.stand() : null;
+    if (!d) return;
+    const totaal = (wacht || 0) + inVlucht;
+    if (totaal > 0) {
+      d.textContent = `Opslaan: ${totaal}`;
+      d.hidden = false;
+    } else {
+      d.hidden = true;
+    }
+  }
+
+  async function peilStand() {
+    clearTimeout(standTimer);
+    standTimer = 0;
+    try {
+      const s = await API.get("/api/kijk/bewerk/stand");
+      laatstWacht = s.wacht || 0;
+      const vanaf = hoogsteNr;                        // goed en fout lopen door elkaar: allebei vanaf hetzelfde punt
+      for (const c of s.klaar || []) {
+        if (c.nr <= vanaf) continue;
+        hoogsteNr = Math.max(hoogsteNr, c.nr);
+        if (actief && actiefPad && c.oud === actiefPad && c.pad !== c.oud) actiefPad = c.pad;
+        api.verversPlaatje(c.pad, c.oud);
+      }
+      for (const f of s.fouten || []) {
+        if (f.nr <= vanaf) continue;
+        hoogsteNr = Math.max(hoogsteNr, f.nr);
+        api.toast("Opslaan mislukt: " + (f.fout || "onbekende fout"));
+      }
+      toonStand(laatstWacht);
+      if (laatstWacht > 0 || inVlucht > 0) {
+        standTimer = setTimeout(peilStand, 700);
+      }
+    } catch (e) {
+      if (inVlucht > 0 || laatstWacht > 0) {
+        standTimer = setTimeout(peilStand, 1200);
+      }
+    }
+  }
+
+  // ---------- Publieke interface ----------
+  function init(opties) {
+    api = opties;
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "\\" && toonOrigineel) {
+        toonOrigineel = false;
+        planTeken();
+      }
+    });
+    window.addEventListener("blur", () => {
+      if (toonOrigineel) {
+        toonOrigineel = false;
+        planTeken();
+      }
+    });
+  }
+
+  async function open(it) {
+    if (!api || !it) return;
+    const tok = ++sessieId;
+    actief = true;
+    actiefPad = it.pad;
+    soort = it.video ? "video" : "foto";
+    recept = null;
+    geladenRecept = null;
+    kanTerug = false;
+    origineelWeg = false;
+    toonOrigineel = false;
+    snijAan = false;
+    snijKader = null;
+    stapel = [];
+    herstelStapel = [];
+    sleepBegin = null;
+    bronImg = null;
+    doek = null;
+    doekBox = null;
+    kaderLaag = null;
+    kaderEl = null;
+    origLabel = null;
+
+    api.knop().setAttribute("aria-pressed", "true");
+    const paneel = api.paneel();
+    paneel.hidden = false;
+    vul(paneel, el("p", { class: "bhint" }, "Bezig met laden…"));
+
+    try {
+      const info = await API.get("/api/kijk/bewerk/recept?pad=" + encodeURIComponent(it.pad));
+      if (tok !== sessieId || !actief) return;
+      soort = info.soort;
+      recept = kloon(info.recept);
+      geladenRecept = kloon(info.recept);
+      kanTerug = !!info.kan_terug;
+      origineelWeg = !!info.origineel_weg;
+      if (soort === "foto") {
+        tekenFotoPaneel();
+        const img = await laadBronAfbeelding(it.pad);
+        if (tok !== sessieId || !actief) return;
+        bronImg = img;
+        bouwDoek();
+        laadVolgendeVooruit();
+      } else {
+        videoKnipTekst = "";
+        tekenVideoPaneel();
+        bouwVideoPodium(it.pad, tok);
+        if (recept.van > 0) haalKnipPunt(it.pad, recept.van);
+      }
+    } catch (e) {
+      if (tok !== sessieId) return;
+      api.toast(e.message || "Dit type kun je niet bewerken");
+      sluit();
+    }
+  }
+
+  // Foto is weggegooid of al teruggezet: niets meer opslaan
+  function vergeet(pad) {
+    if (actief && pad === actiefPad) geladenRecept = kloon(recept);
+  }
+
+  function sluit() {
+    sessieId++;
+    actief = false;
+    clearTimeout(conceptTimer); conceptTimer = 0; conceptLaatst = null;
+    const oudGl = gl;
+    soort = null;
+    actiefPad = null;
+    recept = null;
+    geladenRecept = null;
+    toonOrigineel = false;
+    snijAan = false;
+    snijKader = null;
+    bronImg = null;
+    doek = null;
+    doekBox = null;
+    kaderLaag = null;
+    kaderEl = null;
+    origLabel = null;
+    videoEl = null;
+    videoKnipTekst = "";
+    stopVideoLus();
+    gl = null; glProg = null; glTex = null; glLoc = null;
+    const los = oudGl && oudGl.getExtension("WEBGL_lose_context");
+    if (los) los.loseContext();                      // de browser staat maar zo'n 16 tekenvlakken tegelijk toe
+    if (rafTeken) { cancelAnimationFrame(rafTeken); rafTeken = 0; }
+    if (api) {
+      api.paneel().hidden = true;
+      vul(api.paneel());
+      api.knop().setAttribute("aria-pressed", "false");
+    }
+  }
+
+  function verlaat() {
+    if (!actief) return;
+    const pad = actiefPad;
+    const huidig = kloon(recept);
+    const geladen = kloon(geladenRecept);
+    const moetOpslaan = pad && huidig && geladen && !gelijk(huidig, geladen);
+    const hadConcept = conceptLaatst !== null;
+    sluit();
+    if (!moetOpslaan && hadConcept) stuurConcept(pad, null);
+    if (moetOpslaan) {
+      inVlucht++;
+      toonStand(laatstWacht);
+      API.post("/api/kijk/bewerk/opslaan", { pad, recept: huidig, nr: ++berichtNr })
+        .then(() => { inVlucht = Math.max(0, inVlucht - 1); peilStand(); })
+        .catch((e) => {
+          inVlucht = Math.max(0, inVlucht - 1);
+          toonStand(laatstWacht);
+          api.toast("Opslaan mislukt: " + (e.message || "onbekende fout"));
+        });
+    }
+  }
+
+  function toets(e) {
+    if (!actief) return false;
+    const k = e.key;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      if (k === "z" || k === "Z") {
+        if (doeOngedaanStap()) { e.preventDefault(); return true; }
+        return false; // laat kijken.js maakOngedaan() uitvoeren
+      }
+      if (k === "y" || k === "Y") {
+        if (doeOpnieuwStap()) { e.preventDefault(); return true; }
+        return false;
+      }
+      return false;
+    }
+    if (e.altKey) return false;
+    if (k === "\\") {
+      e.preventDefault();
+      if (!e.repeat && !toonOrigineel) { toonOrigineel = true; planTeken(); }
+      return true;
+    }
+    if (e.shiftKey && (k === "R" || k === "r")) {
+      e.preventDefault();
+      doeOrigineel();
+      return true;
+    }
+    if (e.shiftKey) return false;
+    const kl = k.toLowerCase();
+    if (snijAan) {
+      if (k === "Enter") { e.preventDefault(); stopSnijden(true); return true; }
+      if (k === "Escape") { e.preventDefault(); stopSnijden(false); return true; }
+    }
+    if (kl === "c" && soort === "foto") { e.preventDefault(); if (!snijAan) startSnijden(); return true; }
+    if (kl === "a" && soort === "foto") { e.preventDefault(); doeAuto(); return true; }
+    if (k === "[" && soort === "video" && videoEl) { e.preventDefault(); zetVideoVan(videoEl.currentTime || 0); return true; }
+    if (k === "]" && soort === "video" && videoEl) { e.preventDefault(); zetVideoTot(videoEl.currentTime || 0); return true; }
+    if (kl === "r") { e.preventDefault(); doeDraai(); return true; }
+    if (kl === "e" || k === "Escape") {
+      e.preventDefault();
+      verlaat();
+      api.heropenGroot();
+      return true;
+    }
+    return false;
+  }
+
+  function herschaal() {
+    if (!actief) return;
+    if (soort === "foto") planTeken();
+    else if (soort === "video") pasVideoDraaiToe();
+  }
+
+  return {
+    init,
+    open,
+    sluit,
+    verlaat,
+    vergeet,
+    toets,
+    herschaal,
+    peilStand,
+    get actief() { return actief; },
+    get recept() { return kloon(recept); },
+  };
+})();
