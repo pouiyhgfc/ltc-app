@@ -1,0 +1,152 @@
+/* Bewerkmodus in LTC Foto's: gebruikt uitsluitend kleurvariabelen uit thema.css. */
+
+/* ---- statusbadge in bovenbalk ---- */
+.bstand {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--vlak2);
+  border: 1px solid var(--lijn);
+  color: var(--accent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bstand[hidden] { display: none; }
+
+/* ---- rechter paneel ---- */
+.bpaneel {
+  width: 280px;
+  flex: none;
+  background: var(--zijbalk);
+  border-left: 1px solid var(--lijn);
+  color: var(--tekst);
+  padding: 12px 14px;
+  overflow-y: auto;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bpaneel[hidden] { display: none; }
+.kgroot.vol .bpaneel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9;
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+}
+
+.bkop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bkop h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.bsectie {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lijn);
+}
+
+.bschuif {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bschuif label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--tekst);
+  font-size: 13px;
+}
+.bschuif .bwaarde {
+  color: var(--zacht);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  min-width: 44px;
+  text-align: right;
+}
+.bschuif input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+
+.bknoppen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bknoppen .knop {
+  flex: 1 1 auto;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.bknop-breed {
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.bhint {
+  margin: 0;
+  color: var(--zacht);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* ---- live doek in #podium ---- */
+.bdoekwrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+.bdoek {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.boriglabel {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(20, 19, 18, 0.88);
+  border: 1px solid var(--lijn);
+  color: var(--tekst);
+  font-size: 12px;
+  pointer-events: none;
+  z-index: 6;
+}
+.boriglabel[hidden] { display: none; }
+
+/* ---- compact & smal venster (125%/150% schaal, 560x480) ---- */
+@media (max-width: 760px) {
+  .bpaneel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9;
+    width: min(260px, 88vw);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+  }
+}

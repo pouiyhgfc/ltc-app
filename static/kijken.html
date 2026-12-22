@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="/static/gedeeld.css">
 <link rel="stylesheet" href="/static/thema.css">
 <link rel="stylesheet" href="/static/kijken.css">
+<link rel="stylesheet" href="/static/bewerken.css">
 </head>
 <body class="kijk">
 <div class="kijkapp" id="kijkapp">
@@ -30,8 +31,10 @@
     </div>
     <div class="kboven-midden">
       <span id="teller" class="kteller"></span>
+      <span id="b-stand" class="bstand" aria-live="polite" hidden></span>
     </div>
     <div class="kboven-rechts">
+      <button id="bewerkknop" class="knop" type="button" aria-pressed="false" title="Bewerken (E)"><span aria-hidden="true">✎</span> <span class="klabel">Bewerken</span></button>
       <button id="weg" class="knop" type="button" title="Weggooien (Delete)"><span aria-hidden="true">🗑</span> <span class="klabel">Weggooien</span></button>
       <button id="infoknop" class="knop" type="button" aria-pressed="false" title="Gegevens tonen / verbergen (I)"><span aria-hidden="true">ℹ</span> <span class="klabel">Info</span></button>
       <button id="draaiknop" class="knop" type="button" title="90° draaien (R)"><span aria-hidden="true">↻</span> <span class="klabel">Draaien</span></button>
@@ -44,6 +47,7 @@
   <div class="kgrootmidden">
     <div id="podium" class="kpodium"></div>
     <aside id="info" class="kinfo" aria-label="Bestandsgegevens" hidden></aside>
+    <aside id="bewerkpaneel" class="bpaneel" aria-label="Bewerken" hidden></aside>
   </div>
   <div id="zoombadge" class="kzoombadge" aria-live="polite" hidden></div>
   <div id="strip" class="kstrip" aria-label="Filmstrip"></div>
@@ -76,5 +80,6 @@
   </form>
 </dialog>
 <script src="/static/gedeeld.js"></script>
+<script src="/static/bewerken.js"></script>
 <script src="/static/kijken.js"></script>
 </body></html>
