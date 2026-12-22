@@ -9,7 +9,21 @@
 - **Werkwijze & checks:** per taak eerst falende tests in `tests/kijk_ui_test.py`, dan bouwen, dan `node --check static/bewerken.js static/kijken.js` en `tests/kijk_ui_test.py` groen, kleine commit per taak; bruikbaar op 125%–150% en `560×480`.
 
 ### Uitslag & niet gedaan / twijfel
-*(wordt ingevuld aan het eind van de fase)*
+- **Tests (op `bewerkmodus-scherm`, vanaf `origin/bewerkmodus` `6434b85`):**
+  - `node --check static/bewerken.js static/kijken.js`: **exit 0**.
+  - `tests/kijk_ui_test.py` (met lokale Playwright `PYTHONPATH` + `C:\Users\Idrie\fotobeheer\.venv\Scripts\python.exe`): **kijkroute geslaagd; paginafouten: geen** (grote map 310 foto's geladen in 1,15 s).
+  - Nieuw geteste flows (elk eerst falend bevestigd, daarna groen):
+    - **Taak 5 (`test_bewerk_foto`):** paneel openen met `E`, WebGL2-pixelcontrole belichting +1 binnen ±3 van `kern.render.pas_toe`, `\` ingedrukt = origineel, `→` zonder wijziging = 0 POSTs, `→` met wijziging bij 2 s vertraagde render < 0,3 s, bestand gewijzigd + origineel in `Bewerkt-origineel`, `Ctrl+Z` buiten paneel herstelt origineel, HEIC→`.jpg` werkt `items`/raster bij, smal venster `560×480` zonder fouten.
+    - **Taak 6 (`test_bewerk_bijsnijden`):** `C` opent `#b-kader`, `Esc` annuleert, linkerhelft geeft `200×200` rood, `1:1` geeft vierkant, linkerkwart (`100×200` rood) + `R` geeft liggend `200×100` rood; `#b-kader` klemt tijdens rechtzetten mee op het veilige kader.
+    - **Taak 7 (`test_bewerk_video`):** `[` op `5,3 s` toont `0:04,0` (dichtstbijzijnde knippunt), `]` op `8,0 s`, `#b-stil` aan, opgeslagen duur `4,0 ± 0,2 s` zonder audiostroom, `#b-frame` voegt nieuwe foto toe in lijst en `Ctrl+Z` haalt hem weg.
+- **Bug tijdens bouwen opgelost:** `kloon()` in `static/bewerken.js` voegde onterecht `uitsnede: null` toe aan video-recepten, wat `kern/render.py::schoon()` met HTTP 400 weigerde; hersteld door `uitsnede` alleen te klonen als de sleutel bestaat.
+- **Commits op `bewerkmodus-scherm`:** `2b315ca` (plan), `26198cd` (Taak 5), `d585402` (Taak 6), `af0fb43` (Taak 7), gevolgd door deze verslagcommit.
+- **Niet gedaan / twijfel:**
+  - HEVC-omzetten met `bewerk: true` in de bewerkmodus is gebouwd volgens het plan, maar niet apart met een tweede HEVC-clip in `test_bewerk_video` doorlopen naast de bestaande HEVC-omzettest in `test_videos`.
+  - De 2D-canvas fallback bij ontbrekende WebGL2 / `webglcontextlost` is gebouwd met dezelfde `kader()`- en kleurformules, maar niet apart gesimuleerd in `kijk_ui_test.py`.
+  - Serverbestanden (`kern/`, `app.py`, `kijken.pyw`, `acties/`), `static/schermen.js`, `static/gedeeld.*` en `static/thema.css` zijn ongemoeid gelaten; `pytest` en `tests/ui_test.py` zijn niet opnieuw gedraaid omdat alleen het kijkstand-scherm gewijzigd is.
+  - `static/bewerken.js` is gegroeid door het bundelen van foto, snijstand en video in één bestand (volgens de toegestane bestandslijst); alles zit netjes in secties.
+  - Let op: eerder per ongeluk in de aparte repo `pouiyhgfc/ltc-galerij` gepushte branch `feat/E-02-editorscherm` staat los van deze opdracht.
 
 ## Kijkstand 3 — LTC Foto's soepeler en handiger (`kijkstand-3`)
 
