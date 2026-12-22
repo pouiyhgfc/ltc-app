@@ -138,6 +138,6 @@ def test_kijken_sluiten_maakt_bewerkingen_af(monkeypatch, tmp_path):
     monkeypatch.setattr("kern.uitvoer.kopieer_naar", lambda p: None)
     monkeypatch.setattr(venster, "al_open", lambda p: False)
     monkeypatch.setattr(venster, "eigen_taakbalk_id", lambda *a: None)
-    monkeypatch.setattr(bewerken, "wacht_klaar", lambda s: volgorde.append("wacht") or True)
+    monkeypatch.setattr(bewerken, "sluit_af", lambda s: volgorde.append("wacht") or True)
     m.main(["--log", str(tmp_path / "l.log")])
     assert volgorde == ["dicht", "wacht", "stop"]

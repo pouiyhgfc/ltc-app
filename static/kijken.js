@@ -242,6 +242,7 @@ async function weggooi(paden) {
     const r = await API.post("/api/bib/weggooien", { paden });
     if (!r.gedaan) { toast("Niets weggegooid."); return; }
     const weg = new Set(paden), oud = index;
+    for (const p of paden) Bewerk.vergeet(p);
     dagen = dagen.map((d) => ({ ...d, items: d.items.filter((it) => !weg.has(it.pad)) })).filter((d) => d.items.length);
     items = dagen.flatMap((d) => d.items);
     for (const p of paden) sel.delete(p);
@@ -259,7 +260,7 @@ async function maakOngedaan() {
   zetActieBezig(true);
   try {
     const r = await API.post("/api/bib/ongedaan", {});
-    if (r.geannuleerd) { toast("Bewerking geannuleerd"); Bewerk.peilStand(); return; }
+    if (r.geannuleerd) { toast("Bewerking geannuleerd"); Bewerk.peilStand(); if (groot()) toonGroot(index); return; }
     toast(`${r.teruggezet || 0} teruggezet`);
     if (!r.teruggezet) return;
     globaleVersie = ++versieTeller;
@@ -294,6 +295,7 @@ function verversPlaatje(pad, oudPad) {
   if (groot() && items[index] && items[index].pad === pad && !Bewerk.actief) {
     const img = $("podium").querySelector("img.kbeeld");
     if (img) img.src = bestandUrl(pad);
+    else if (items[index].video) toonGroot(index);
   }
 }
 

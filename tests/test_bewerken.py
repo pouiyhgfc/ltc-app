@@ -371,3 +371,14 @@ def test_fout_komt_in_stand(cfg):
     p = os.path.join(cfg["bibliotheek"], "stuk.jpg"); open(p, "wb").write(b"geen foto")
     bw.zet_in_rij(cfg, p, {"belichting": 0.1}, cfg["log"])
     assert bw.wacht_klaar(60) and bw.stand()["fouten"][-1]["pad"] == p and open(p, "rb").read() == b"geen foto"
+
+
+def test_venster_sluiten_slaat_tussenstand_op(cfg):
+    p = foto(cfg)
+    bw._CONCEPT.update(nr=0, werk=None)
+    bw.concept(cfg, p, {"contrast": 0.2}, cfg["log"], nr=5)
+    bw.concept(cfg, p, {"contrast": 0.1}, cfg["log"], nr=4)               # ingehaald bericht telt niet
+    assert bw.sluit_af(60) and bw.zoek(cfg, p)["recept"]["contrast"] == 0.2
+    bw.concept(cfg, p, {"contrast": 0.9}, cfg["log"], nr=6)
+    bw.vrij(p)                                                             # weggegooid of hersteld
+    assert bw.sluit_af(60) and bw.zoek(cfg, p)["recept"]["contrast"] == 0.2

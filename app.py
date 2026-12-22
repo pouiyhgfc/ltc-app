@@ -246,15 +246,18 @@ def maak_handler(app):
             if code == 206:
                 self.send_header("Content-Range", f"bytes {van}-{tot}/{n}")
             self.end_headers()
-            with open(pad, "rb") as f:
-                f.seek(van)
-                over = tot - van + 1
-                while over > 0:
-                    b = f.read(min(1 << 20, over))
-                    if not b:
-                        break
-                    self.wfile.write(b)
-                    over -= len(b)
+            while van <= tot:                                # 22 dec: per blok openen; een wachtende videospeler houdt het
+                with open(pad, "rb") as f:                   # bestand anders vast en dan kan Windows het niet vervangen
+                    if os.fstat(f.fileno()).st_size != n:
+                        break                                # ondertussen vervangen: nooit twee versies door elkaar sturen
+                    f.seek(van)
+                    b = f.read(min(1 << 20, tot - van + 1))
+                if not b:
+                    break
+                self.wfile.write(b)
+                van += len(b)
+            if van <= tot:
+                self.close_connection = True
 
         def _kijk_get(self, p, q):
             if p == "/api/kijk/bewerk/stand":
@@ -297,7 +300,7 @@ def maak_handler(app):
                 return self._json(bewerken.huidig(ctx.cfg, pad))
             if p == "/api/kijk/bewerk/bron":
                 if bewerken._eis(pad) == "foto":
-                    return self._stream(bewerken.bron_jpeg(ctx.cfg, pad), "image/jpeg")
+                    return self._bestand(bewerken.bron_jpeg(ctx.cfg, pad), "image/jpeg")
                 return self._stream(*kijken.bron(ctx.cfg, bewerken.bron_pad(ctx.cfg, pad)))
             if p == "/api/kijk/bewerk/knip":
                 return self._json({"t": render.knippunt(bewerken.bron_pad(ctx.cfg, pad), float(q.get("t", ["0"])[0]))})
@@ -305,10 +308,14 @@ def maak_handler(app):
 
         def _bewerk_post(self, p, pad, body):
             if p == "/api/kijk/bewerk/opslaan":
-                bewerken.zet_in_rij(ctx.cfg, pad, body.get("recept"), ctx.log)
+                bewerken.zet_in_rij(ctx.cfg, pad, body.get("recept"), ctx.log, naam=body["pad"], nr=body.get("nr"))
+                return self._json({"ok": True})
+            if p == "/api/kijk/bewerk/concept":              # tussenstand: alleen gebruikt als het venster dichtgaat
+                bewerken.concept(ctx.cfg, pad, body.get("recept"), ctx.log, body.get("nr"))
                 return self._json({"ok": True})
             if p == "/api/kijk/bewerk/herstel":
-                return self._json(bewerken.herstel(ctx.cfg, bewerken.vrij(pad), ctx.log))
+                uit = bewerken.herstel(ctx.cfg, bewerken.vrij(pad), ctx.log)["pad"]
+                return self._json({"pad": os.path.join(os.path.dirname(body["pad"]), os.path.basename(uit))})
             if p == "/api/kijk/bewerk/frame":
                 return self._json(bewerken.frame(ctx.cfg, pad, body.get("t"), ctx.log, ctx.tijdzone_trips()))
             return self._json({"fout": "onbekend adres"}, 404)

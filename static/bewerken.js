@@ -86,6 +86,25 @@ window.Bewerk = (() => {
   let laatstWacht = 0;
   let standTimer = 0;
 
+  // Tussenstand naar de server, zodat het venster sluiten midden in een bewerking niets kost
+  let berichtNr = Date.now();
+  let conceptTimer = 0;
+  let conceptLaatst = null;
+  function planConcept() {
+    if (conceptTimer || !actief || !recept || !geladenRecept) return;
+    conceptTimer = setTimeout(() => {
+      conceptTimer = 0;
+      if (!actief || !recept || !geladenRecept) return;
+      const nieuw = gelijk(recept, geladenRecept) ? null : JSON.stringify(recept);
+      if (nieuw === conceptLaatst) return;
+      conceptLaatst = nieuw;
+      stuurConcept(actiefPad, nieuw && kloon(recept));
+    }, 400);
+  }
+  function stuurConcept(pad, r) {
+    API.post("/api/kijk/bewerk/concept", { pad, recept: r, nr: ++berichtNr }).catch(() => {});
+  }
+
   const kloon = (r) => {
     if (!r) return null;
     const k = { ...r };
@@ -122,6 +141,13 @@ window.Bewerk = (() => {
   function veiligKader(rotB, rotH, hoek) {
     const g = kader(rotB, rotH, { uitsnede: null, hoek });
     return { x: g.x / rotB, y: g.y / rotH, w: g.w / rotB, h: g.h / rotH };
+  }
+
+  // Bestaande uitsnede binnen het rechtgezette beeld houden: nooit zwarte hoeken
+  function klemUitsnede(u, hoek) {
+    if (!u || !bronImg) return u;
+    const { rotB, rotH } = doelMaten({ ...recept, hoek }, false);
+    return klemKader(u, veiligKader(rotB, rotH, hoek));
   }
 
   function klemKader(u, grens) {
@@ -431,6 +457,7 @@ void main() {
   }
 
   function planTeken() {
+    planConcept();
     if (!rafTeken) rafTeken = requestAnimationFrame(tekenNu);
   }
 
@@ -492,7 +519,7 @@ void main() {
     });
   }
 
-  function bouwDoek() {
+  function bouwDoek(zonderGL = false) {
     const podium = api.podium();
     const canvas = el("canvas", { id: "b-doek", class: "bdoek" });
     const grepen = ["nw", "n", "ne", "e", "se", "s", "sw", "w"].map((g) => el("div", { class: "bgreep", "data-greep": g }));
@@ -504,7 +531,7 @@ void main() {
     const box = el("div", { class: "bsnijlaag" }, canvas, laag);
     const label = el("span", { class: "boriglabel", hidden: true }, "Origineel");
     const wrap = el("div", { class: "bdoekwrap" }, box, label);
-    gl = null; glProg = null; glTex = null; glLoc = null; glKapot = false;
+    gl = null; glProg = null; glTex = null; glLoc = null; glKapot = zonderGL;
     doek = canvas;
     doekBox = box;
     kaderLaag = laag;
@@ -512,19 +539,11 @@ void main() {
     origLabel = label;
     bindSnijSlepen(laag, kd);
 
-    canvas.addEventListener("webglcontextlost", (e) => {
-      e.preventDefault();
-      glKapot = true;
-      gl = null;
-      planTeken();
-    });
-    canvas.addEventListener("webglcontextrestored", () => {
-      glKapot = false;
-      if (initGL(canvas)) uploadBronNaarGL();
-      planTeken();
+    canvas.addEventListener("webglcontextlost", () => {
+      if (doek === canvas) bouwDoek(true);            // alleen het doek van nu; een doek van een vorige foto telt niet
     });
 
-    initGL(canvas);
+    if (!zonderGL && !initGL(canvas)) return bouwDoek(true);   // een doek met kapotte WebGL kan geen 2D meer
     uploadBronNaarGL();
     vul(podium, wrap);
     tekenNu();
@@ -588,6 +607,7 @@ void main() {
 
   function werkKnipBalkBij() {
     if (soort !== "video" || !recept) return;
+    planConcept();
     const d = videoEl && isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0;
     const van = recept.van || 0;
     const tot = recept.tot != null ? recept.tot : d;
@@ -863,6 +883,7 @@ void main() {
 
   // ---------- Paneel & schuifjes ----------
   function werkPaneelBij() {
+    planConcept();
     const p = api.paneel();
     if (!p || p.hidden || !recept) return;
     if (soort === "foto") {
@@ -916,6 +937,7 @@ void main() {
           if (sleepBegin === null) sleepBegin = kloon(recept);
           const v = Number(inp.value);
           recept = { ...recept, [s.sleutel]: v };
+          if (s.sleutel === "hoek") recept.uitsnede = klemUitsnede(sleepBegin.uitsnede, v);
           if (s.sleutel === "hoek" && snijAan && snijKader && bronImg) {
             const { rotB, rotH } = doelMaten(recept, false);
             snijKader = klemKader(snijKader, veiligKader(rotB, rotH, v));
@@ -934,6 +956,7 @@ void main() {
         ondblclick: () => {
           sleepBegin = null;
           zetStap({ ...recept, [s.sleutel]: 0 });
+          planTeken();
         },
       });
       return el("div", { class: "bschuif" },
@@ -991,7 +1014,9 @@ void main() {
     snijAan = false;
     snijKader = null;
     if (bewaar && nieuwKader) {
-      const vol = nieuwKader.x < 0.001 && nieuwKader.y < 0.001 && nieuwKader.w > 0.999 && nieuwKader.h > 0.999;
+      const { rotB, rotH } = doelMaten(recept, false);
+      const g = veiligKader(rotB, rotH, recept.hoek);
+      const vol = nieuwKader.w > g.w - 0.001 && nieuwKader.h > g.h - 0.001;      // hele beeld: geen uitsnede nodig
       zetStap({ ...recept, uitsnede: vol ? null : nieuwKader });
     }
     tekenFotoPaneel();
@@ -1099,15 +1124,16 @@ void main() {
     try {
       const s = await API.get("/api/kijk/bewerk/stand");
       laatstWacht = s.wacht || 0;
+      const vanaf = hoogsteNr;                        // goed en fout lopen door elkaar: allebei vanaf hetzelfde punt
       for (const c of s.klaar || []) {
-        if (c.nr <= hoogsteNr) continue;
-        hoogsteNr = c.nr;
+        if (c.nr <= vanaf) continue;
+        hoogsteNr = Math.max(hoogsteNr, c.nr);
         if (actief && actiefPad && c.oud === actiefPad && c.pad !== c.oud) actiefPad = c.pad;
         api.verversPlaatje(c.pad, c.oud);
       }
       for (const f of s.fouten || []) {
-        if (f.nr <= hoogsteNr) continue;
-        hoogsteNr = f.nr;
+        if (f.nr <= vanaf) continue;
+        hoogsteNr = Math.max(hoogsteNr, f.nr);
         api.toast("Opslaan mislukt: " + (f.fout || "onbekende fout"));
       }
       toonStand(laatstWacht);
@@ -1194,9 +1220,16 @@ void main() {
     }
   }
 
+  // Foto is weggegooid of al teruggezet: niets meer opslaan
+  function vergeet(pad) {
+    if (actief && pad === actiefPad) geladenRecept = kloon(recept);
+  }
+
   function sluit() {
     sessieId++;
     actief = false;
+    clearTimeout(conceptTimer); conceptTimer = 0; conceptLaatst = null;
+    const oudGl = gl;
     soort = null;
     actiefPad = null;
     recept = null;
@@ -1214,6 +1247,8 @@ void main() {
     videoKnipTekst = "";
     stopVideoLus();
     gl = null; glProg = null; glTex = null; glLoc = null;
+    const los = oudGl && oudGl.getExtension("WEBGL_lose_context");
+    if (los) los.loseContext();                      // de browser staat maar zo'n 16 tekenvlakken tegelijk toe
     if (rafTeken) { cancelAnimationFrame(rafTeken); rafTeken = 0; }
     if (api) {
       api.paneel().hidden = true;
@@ -1228,11 +1263,13 @@ void main() {
     const huidig = kloon(recept);
     const geladen = kloon(geladenRecept);
     const moetOpslaan = pad && huidig && geladen && !gelijk(huidig, geladen);
+    const hadConcept = conceptLaatst !== null;
     sluit();
+    if (!moetOpslaan && hadConcept) stuurConcept(pad, null);
     if (moetOpslaan) {
       inVlucht++;
       toonStand(laatstWacht);
-      API.post("/api/kijk/bewerk/opslaan", { pad, recept: huidig })
+      API.post("/api/kijk/bewerk/opslaan", { pad, recept: huidig, nr: ++berichtNr })
         .then(() => { inVlucht = Math.max(0, inVlucht - 1); peilStand(); })
         .catch((e) => {
           inVlucht = Math.max(0, inVlucht - 1);
@@ -1298,6 +1335,7 @@ void main() {
     open,
     sluit,
     verlaat,
+    vergeet,
     toets,
     herschaal,
     peilStand,

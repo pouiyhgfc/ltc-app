@@ -59,7 +59,7 @@ def main(argv=None):
     api._venster = webview.create_window(TITEL, url, width=1280, height=820, min_size=(560, 480), js_api=api)
     webview.start(icon=os.path.join(HIER, "static", "ltc.ico"))
     from kern import bewerken
-    if not bewerken.wacht_klaar(300):                    # 22 dec: eerst de laatste bewerkingen afmaken
+    if not bewerken.sluit_af(300):                    # 22 dec: eerst de laatste bewerkingen afmaken
         print("Niet alle bewerkingen waren op tijd klaar; de originelen zijn ongewijzigd.")
     srv.shutdown()
     srv.server_close()

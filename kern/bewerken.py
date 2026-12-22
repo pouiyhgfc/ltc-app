@@ -252,11 +252,12 @@ def frame(cfg, pad, sec, log, trips=()):
 # ---- wachtrij: → wacht nooit ----
 
 _COND = threading.Condition()
-_RIJ = OrderedDict()                                         # sleutel -> (cfg, pad, recept, log)
+_RIJ = OrderedDict()                                         # sleutel -> (cfg, pad, recept, log, naam)
 _BEZIG = {}                                                  # hooguit één: sleutel -> recept
 _KLAAR, _FOUTEN = deque(maxlen=50), deque(maxlen=50)
 _HERNOEMD = {}                                               # a.heic -> a.jpg, voor vragen met de oude naam
 _TELLER = [0]
+_CONCEPT = {"nr": 0, "werk": None}
 _DRAAD = [None]
 
 
@@ -271,12 +272,41 @@ def volg(pad):
     return pad
 
 
-def zet_in_rij(cfg, pad, recept, log):
+def _nieuwer(nr):
+    """Berichten van het scherm kunnen elkaar inhalen: een oude tussenstand telt niet meer."""
+    if nr is not None:
+        if nr <= _CONCEPT["nr"]:
+            return False
+        _CONCEPT["nr"] = nr
+    return True
+
+
+def concept(cfg, pad, recept, log, nr=None):
+    """Tussenstand van de foto waar je mee bezig bent. Wordt pas opgeslagen als het venster dichtgaat (sluit_af)."""
+    r = None if recept is None else schoon(recept, _eis(pad) == "video")
+    with _COND:
+        if _nieuwer(nr):
+            _CONCEPT["werk"] = None if r is None else (cfg, pad, r, log)
+
+
+def sluit_af(sec):
+    with _COND:
+        w, _CONCEPT["werk"] = _CONCEPT["werk"], None
+    if w:
+        with contextlib.suppress(ValueError):                 # foto intussen weg
+            zet_in_rij(w[0], volg(w[1]), w[2], w[3])
+    return wacht_klaar(sec)
+
+
+def zet_in_rij(cfg, pad, recept, log, naam=None, nr=None):
+    """`naam`: het pad zoals het scherm het schrijft; zo komt het ook terug in stand()."""
     pad = kijken.in_bib(cfg, pad)
     r = schoon(recept, _eis(pad) == "video")
     with _COND:
+        _nieuwer(nr)
+        _CONCEPT["werk"] = None
         _RIJ.pop(_k(pad), None)                               # nieuwste telt
-        _RIJ[_k(pad)] = (cfg, pad, r, log)
+        _RIJ[_k(pad)] = (cfg, pad, r, log, naam or pad)
         if not (_DRAAD[0] and _DRAAD[0].is_alive()):
             _DRAAD[0] = threading.Thread(target=_werk, daemon=True, name="bewerken")
             _DRAAD[0].start()
@@ -300,7 +330,7 @@ def _werk_een():
             _COND.wait(20)
         if not _RIJ:
             return False
-        k, (cfg, pad, r, log) = _RIJ.popitem(last=False)
+        k, (cfg, pad, r, log, naam) = _RIJ.popitem(last=False)
         _BEZIG[k] = r
     uit = fout = None
     try:
@@ -314,9 +344,9 @@ def _werk_een():
         if fout is None:
             if _k(uit) != _k(pad):
                 _HERNOEMD[_k(pad)] = uit
-            _KLAAR.append({"nr": _TELLER[0], "oud": pad, "pad": uit})
+            _KLAAR.append({"nr": _TELLER[0], "oud": naam, "pad": os.path.join(os.path.dirname(naam), os.path.basename(uit))})
         else:
-            _FOUTEN.append({"nr": _TELLER[0], "pad": pad, "fout": fout})
+            _FOUTEN.append({"nr": _TELLER[0], "pad": naam, "fout": fout})
         _BEZIG.clear()
         _COND.notify_all()
     return True
@@ -336,6 +366,8 @@ def vrij(pad, sec=300):
     """Wat voor deze foto wacht vervalt, wat loopt wordt afgewacht. Geeft het pad van nu."""
     with _COND:
         _RIJ.pop(_k(pad), None)
+        if _CONCEPT["werk"] and _k(_CONCEPT["werk"][1]) == _k(pad):
+            _CONCEPT["werk"] = None
         _COND.wait_for(lambda: _k(pad) not in _BEZIG, sec)
     return volg(pad)
 

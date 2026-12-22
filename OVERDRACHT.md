@@ -54,3 +54,10 @@ Bibliotheek: verdwenen map blijft op "Laden…" · Nieuwe trip niet ongedaan te 
 - Galerij-check (`galerij-check.bat`): 8267 items, op 97 na alles op laptop (rest: vandaag + download-video's).
 - Scripts opgeschoond naar `_archief/2026-12-12 opgeschoond` (niets gewist). Tests: 123 groen.
 - Kinderziektes open: tweede server op dezelfde poort (Windows) -> melding bouwen; hash-cache op pad i.p.v. naam+grootte; import-hashes niet gecached; datums uit naam in bestand schrijven (449+ WhatsApp) vóór "Naar telefoon".
+
+## Bewerkmodus LTC Foto's (22 dec 2026)
+- Plan en besluiten: `docs/superpowers/plans/2026-12-22-bewerkmodus.md`. Code: `kern/render.py` (beeld), `kern/bewerken.py` (opslaan, Ctrl+Z, wachtrij), `static/bewerken.js` (scherm).
+- De formule in `render.pas_toe`/`kader` en in `bewerken.js` moet gelijk blijven.
+- Een foto wordt herkend aan inhoud (sha). Schrijft iets buiten `media.schrijf_tags` in een bewerkte foto, dan raakt het recept los; het origineel blijft in de quarantaine.
+- Videobestanden worden per blok geopend (`_stream`), anders kan Windows een open video niet vervangen.
+- Nog doen op de laptop: map met kopieën testen, daarna een proef Naar telefoon.

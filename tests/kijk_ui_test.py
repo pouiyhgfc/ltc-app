@@ -444,6 +444,78 @@ def test_bewerk_video(page, cfg):
     expect(page.locator("#groot")).to_be_hidden()
 
 
+def test_bewerk_lastig(page, cfg):
+    """Gevallen uit de eindcontrole (22 dec): weggooien, sluiten, fouten, zwarte hoeken en veel foto's achter elkaar."""
+    from kern import bewerken as bw
+    m = os.path.join(cfg["bibliotheek"], "2026", "Lastig")
+    os.makedirs(m, exist_ok=True)
+    for i in range(24):
+        Image.new("RGB", (900, 600), (250, 250, 255 - i)).save(os.path.join(m, f"l{i:02d}.jpg"))
+    page.reload()
+    page.locator('.kmap[title="2026/Lastig"]').click()
+    page.locator('.kfoto[data-pad$="l00.jpg"]').click()
+    klaar = lambda: page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+    page.keyboard.press("e"); klaar()
+
+    # sluiten midden in een bewerking: de tussenstand is bekend bij de server en wordt dan alsnog opgeslagen
+    zet_schuif(page, "#b-contrast", 0.4)
+    page.wait_for_function("() => true"); page.wait_for_timeout(700)
+    assert bw._CONCEPT["werk"][2]["contrast"] == 0.4 and bw.stand()["wacht"] == 0
+    page.keyboard.press("Control+z"); page.wait_for_timeout(700)
+    assert bw._CONCEPT["werk"] is None
+
+    # rechtzetten na bijsnijden: uitsnede schuift mee, geen zwarte hoeken
+    page.keyboard.press("c"); page.locator('[data-ratio="1:1"]').click()
+    sleep_greep(page, "nw", 0, 0)
+    page.locator('[data-ratio="vrij"]').click(); sleep_greep(page, "nw", 0, 0)
+    k = page.locator("#b-kader").bounding_box(); sleep_greep(page, "e", k["x"] + k["width"] * 0.6, k["y"] + k["height"] / 2)
+    page.keyboard.press("Enter")
+    zet_schuif(page, "#b-hoek", 20); page.wait_for_timeout(150)
+    p0 = os.path.join(m, "l00.jpg")
+    page.keyboard.press("ArrowRight")
+    assert bw.wacht_klaar(30)
+    with Image.open(p0) as im:
+        assert np.asarray(im.convert("L")).min() > 200, "zwarte hoek"
+    page.keyboard.press("ArrowRight"); klaar()
+
+    # een fout blijft niet onzichtbaar als een andere foto daarna wel lukt
+    pads = {i: page.locator(f'.kfoto[data-pad$="l{i:02d}.jpg"]').get_attribute("data-pad") for i in (1, 2)}
+    echt = render.maak
+
+    def maak(cfg_, bron, *a):
+        if bron.endswith("l01.jpg"):
+            raise RuntimeError("nagebootste fout")
+        return echt(cfg_, bron, *a)
+    render.maak = maak
+    page.evaluate("""async (p) => { for (const pad of [p[1], p[2]]) await API.post("/api/kijk/bewerk/opslaan", { pad, recept: { contrast: 0.3 } }); }""", {str(k): v for k, v in pads.items()})
+    assert bw.wacht_klaar(30)
+    render.maak = echt
+    page.evaluate("Bewerk.peilStand()")
+    expect(page.locator("#toast")).to_contain_text("Opslaan mislukt", timeout=5000)
+
+    # weggooien met een open bewerking: geen foutmelding en niets komt terug
+    zet_schuif(page, "#b-contrast", 0.5)
+    weg = page.evaluate("document.querySelector('#strip button.aan').dataset.pad")
+    page.keyboard.press("Delete")
+    expect(page.locator("#toast")).to_contain_text("Weggegooid", timeout=5000)
+    page.wait_for_timeout(900)
+    assert "mislukt" not in page.locator("#toast").inner_text() and not os.path.exists(weg) and bw.stand()["wacht"] == 0
+
+    # 20 foto's achter elkaar: het snelle voorbeeld (WebGL) blijft werken
+    if not page.evaluate("Bewerk.actief"):
+        page.keyboard.press("e")
+    klaar()
+    for _ in range(20):
+        page.keyboard.press("ArrowRight"); page.wait_for_timeout(60)
+    klaar(); page.wait_for_timeout(300)
+    assert page.evaluate("!!document.getElementById('b-doek').getContext('webgl2')"), "teruggevallen op 2D"
+    for naam, maat in (("foto", (1280, 820)), ("klein", (560, 480))):
+        page.set_viewport_size({"width": maat[0], "height": maat[1]}); page.wait_for_timeout(250)
+        page.screenshot(path=os.path.join(tempfile.gettempdir(), f"bewerk-{naam}.png"))
+    page.set_viewport_size({"width": 1280, "height": 820})
+    page.keyboard.press("Escape"); page.keyboard.press("Escape")
+
+
 def test_weggooien_en_map(page, cfg):
     page.wait_for_function("() => document.querySelectorAll('.kfoto').length > 0")
     jpg = page.locator('.kfoto[data-pad$=".jpg"], .kfoto[data-pad$=".jpeg"]').first
@@ -594,6 +666,7 @@ def route(pw, poort):
     test_bewerk_foto(page, cfg)
     test_bewerk_bijsnijden(page, cfg)
     test_bewerk_video(page, cfg)
+    test_bewerk_lastig(page, cfg)
     test_weggooien_en_map(page, cfg)
     test_grote_map(page)
     test_smal_venster(page)

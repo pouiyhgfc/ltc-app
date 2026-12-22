@@ -224,3 +224,18 @@ def test_bewerk_video_knip_en_frame(server):
     assert get(b + "bron?pad=" + q(v), {"Range": "bytes=0-9"})[0] == 206
     code, js = post(b + "frame", {"pad": v, "t": 0})
     assert code == 200 and os.path.exists(js["pad"])
+
+
+def test_stream_houdt_bestand_niet_vast(server):
+    """22 dec: een video die openstaat moet op Windows te vervangen zijn; tijdens het wachten staat het bestand dus niet open."""
+    import socket, time
+    cfg, maak = server
+    p = os.path.join(cfg["bibliotheek"], "2026", "groot.mp4"); open(p, "wb").write(b"x" * 60_000_000)
+    url, _ = maak(True)
+    s = socket.create_connection(("127.0.0.1", int(url.rsplit(":", 1)[1])))
+    s.sendall(f"GET /api/kijk/bestand?pad={q(p)} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode())
+    s.recv(1000); time.sleep(0.5)                                           # speler leest niet verder: server wacht
+    if os.path.isdir("/proc/self/fd"):
+        assert p not in [os.path.realpath(f"/proc/self/fd/{f}") for f in os.listdir("/proc/self/fd")]
+    os.replace(p, p + ".oud"); s.close()
+    assert len(get(url + "/api/kijk/bestand?pad=" + q(p + ".oud"))[2]) == 60_000_000 if os.path.exists(p + ".oud") else True
