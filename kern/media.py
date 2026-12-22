@@ -254,6 +254,7 @@ def vervang(bron, doel, pogingen=8):
     return False
 
 
+VOOR_SCHRIJVEN = []      # haakjes(pad) -> functie of None; die functie draait na geslaagd schrijven (bewerkmodus: recept volgt)
 NA_SCHRIJVEN = []        # haakjes(pad): na elke geslaagde schrijfactie (metacache vergeet dan dat bestand)
 
 
@@ -261,6 +262,12 @@ def schrijf_tags(exiftool, pad, tags, timeout=120):
     """Schrijft tags zonder ExifTool zelf het origineel te laten vervangen: eerst naar <naam>.exif.part
     (-o), dan vervangen met herhalen. Een restje '<naam>_exiftool_tmp' van een eerdere poging hindert
     zo niet. Bestandsdatum blijft. Geeft (ok, melding)."""
+    daarna = []
+    for h in VOOR_SCHRIJVEN:
+        try:
+            daarna.append(h(pad))
+        except Exception:
+            pass
     part = pad + ".exif.part"
     n = 1
     while os.path.exists(part):                       # restje van eerder: niet wissen, andere naam
@@ -276,6 +283,11 @@ def schrijf_tags(exiftool, pad, tags, timeout=120):
     if not vervang(part, pad):
         return False, f"{os.path.basename(pad)} is in gebruik door een ander programma (virusscanner?); " \
                       f"nieuwe versie staat klaar als {os.path.basename(part)}"
+    for f in filter(None, daarna):
+        try:
+            f()
+        except Exception as e:
+            print(f"Recept bijwerken mislukt: {pad}: {e}")
     for h in NA_SCHRIJVEN:
         try:
             h(pad)

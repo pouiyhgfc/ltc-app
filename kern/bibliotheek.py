@@ -1,12 +1,21 @@
 """Bibliotheek-scherm: mappen bekijken (per dag gegroepeerd), foto's verplaatsen, weggooien naar quarantaine en ongedaan maken."""
-import os, re
+import functools, os, re, threading
 from kern import media, metacache
 from kern.bestanden import binnen_bibliotheek, lees_json, schrijf_json_atomair, veilig_verplaatsen
 
 BATCHES = "bibliotheek_batches.json"
 MAX_BATCHES = 50
+SLOT = threading.RLock()                             # 22 dec: verplaatsen, Ctrl+Z en de bewerkwachtrij nooit door elkaar
 BESCHERMD = ("albums", "screenshots & app-afbeeldingen")
 _ONGELDIG_NAAM = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def _met_slot(f):
+    @functools.wraps(f)
+    def g(*a, **k):
+        with SLOT:
+            return f(*a, **k)
+    return g
 
 
 def boom(bib):
@@ -86,6 +95,7 @@ def _in_bib(cfg, pad):
     return p
 
 
+@_met_slot
 def _bewaar_batch(cfg, batch):
     if not batch:
         return
@@ -94,6 +104,7 @@ def _bewaar_batch(cfg, batch):
     schrijf_json_atomair(pad, alle[-MAX_BATCHES:])
 
 
+@_met_slot
 def verplaats(cfg, paden, doel_rel, log):
     """Verplaats een selectie naar een map in de bibliotheek; onthoudt de batch voor ongedaan maken."""
     doel = binnen_bibliotheek(cfg, doel_rel)
@@ -113,6 +124,7 @@ def verplaats(cfg, paden, doel_rel, log):
 WEGGEGOOID = "Weggegooid"
 
 
+@_met_slot
 def weggooien(cfg, paden, log):
     """17 dec: Delete in Bibliotheek. Naar <quarantaine>/Weggegooid/<zelfde mappen>; nooit wissen.
     Zelfde batch als verplaats(), dus ongedaan() (Ctrl+Z) zet het terug."""
@@ -195,6 +207,7 @@ def _verplaats_map_bestanden(cfg, bron_pad, doel_pad, log):
     return len(batch)
 
 
+@_met_slot
 def hernoem_map(cfg, bron_rel, nieuwe_naam, log, trips=None):
     """Hernoem een map binnen de bibliotheek via veilig_verplaatsen en één batch (Ctrl+Z zet terug)."""
     bron_pad, bron_norm = _mag_map(cfg, bron_rel)
@@ -212,6 +225,7 @@ def hernoem_map(cfg, bron_rel, nieuwe_naam, log, trips=None):
     return {"van": bron_norm, "naar": doel_norm, "gedaan": gedaan, "tripmap": _is_tripmap(trips, bron_norm)}
 
 
+@_met_slot
 def voeg_samen(cfg, bron_rel, doel_rel, log, trips=None):
     """Voeg bronmap samen met doelmap via veilig_verplaatsen (zonder overschrijven) en één batch."""
     bron_pad, bron_norm = _mag_map(cfg, bron_rel)
@@ -227,6 +241,7 @@ def voeg_samen(cfg, bron_rel, doel_rel, log, trips=None):
     return {"van": bron_norm, "naar": doel_norm, "gedaan": gedaan, "tripmap": _is_tripmap(trips, bron_norm)}
 
 
+@_met_slot
 def map_weggooien(cfg, rel, log, trips=None):
     """19 dec: een map (met submappen) weggooien: elk bestand naar <quarantaine>/Weggegooid/<map>, daarna de lege
     mappen weg. Nooit wissen; één batch, dus Ctrl+Z zet alles terug. Een lege map verdwijnt gewoon."""
@@ -248,6 +263,7 @@ def map_weggooien(cfg, rel, log, trips=None):
     return {"map": bron_norm, "gedaan": gedaan, "tripmap": _is_tripmap(trips, bron_norm)}
 
 
+@_met_slot
 def ongedaan(cfg, log):
     """Laatste verplaatsing terugzetten (alleen wat nog op de doelplek staat en waarvan de oude plek vrij is)."""
     pad = os.path.join(cfg["werkmap"], BATCHES)
@@ -257,6 +273,13 @@ def ongedaan(cfg, log):
     terug, over = 0, 0
     opruimen = set()
     for st in reversed(alle[-1]):
+        if st.get("soort") == "bewerk":               # 22 dec: vorige versie terug, bewerkte versie naar quarantaine
+            from kern.bewerken import zet_terug
+            if zet_terug(cfg, st, log):
+                terug += 1
+            else:
+                over += 1
+            continue
         if st.get("soort") == "meta":                 # 17 dec: aangepaste versie naar quarantaine, origineel terug
             if os.path.exists(st["pad"]) and os.path.exists(st["kopie"]):
                 rel = os.path.relpath(os.path.dirname(st["pad"]), os.path.realpath(cfg["bibliotheek"]))

@@ -56,7 +56,9 @@ def overzicht(cfg):
         if os.path.isdir(p):
             info = _tel_map(p)
             if info["aantal"]:
-                mappen.append({"naam": naam, "rel": naam, **info})
+                mappen.append({"naam": naam, "rel": naam, **info,
+                               **({"let_op": "Leeg je deze map, dan kun je bewerkte foto's niet meer terugzetten naar het origineel."}
+                                  if naam == "Bewerkt-origineel" else {})})
         elif os.path.isfile(p):
             try:
                 st = os.stat(p)

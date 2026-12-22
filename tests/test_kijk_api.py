@@ -152,3 +152,75 @@ def test_miniatuur_en_bestand_mogen_in_cache(server):
     url, _ = maak(True)
     assert "max-age" in get(url + "/api/thumb?pad=" + q(p))[1].get("Cache-Control", "")
     assert "max-age" in get(url + "/api/kijk/bestand?pad=" + q(p))[1].get("Cache-Control", "")
+
+
+# ---- 22 dec: bewerkmodus ----
+
+def _bewerk_server(server):
+    from kern import bewerken as bw
+    cfg, maak = server
+    bw._RIJ.clear(); bw._KLAAR.clear(); bw._FOUTEN.clear(); bw._HERNOEMD.clear()
+    p = os.path.join(cfg["bibliotheek"], "2026", "a.jpg"); Image.new("RGB", (2400, 1200), (100, 100, 100)).save(p)
+    return bw, cfg, maak(True)[0], p
+
+
+def test_bewerk_opslaan_direct_en_bron_vanaf_origineel(server, monkeypatch):
+    import io, time
+    from kern import render
+    bw, cfg, url, p = _bewerk_server(server)
+    echt = render.maak
+    monkeypatch.setattr(render, "maak", lambda *a: (time.sleep(1), echt(*a)))
+    b = url + "/api/kijk/bewerk/"
+    r = json.loads(get(b + "recept?pad=" + q(p))[2])
+    assert r["soort"] == "foto" and r["kan_terug"] is False and r["recept"]["belichting"] == 0
+    t = time.time()
+    assert post(b + "opslaan", {"pad": p, "recept": {"belichting": 1}}) == (200, {"ok": True}) and time.time() - t < 0.3
+    assert json.loads(get(b + "stand")[2])["wacht"] == 1 and json.loads(get(b + "recept?pad=" + q(p))[2])["recept"]["belichting"] == 1
+    assert bw.wacht_klaar(60)
+    s = json.loads(get(b + "stand")[2])
+    assert s["klaar"][-1]["pad"] == p and not s["fouten"]
+    with Image.open(p) as im:
+        assert abs(im.getpixel((9, 9))[0] - 200) <= 2
+    code, h, data = get(b + "bron?pad=" + q(p))
+    im = Image.open(io.BytesIO(data))
+    assert code == 200 and h["Content-Type"] == "image/jpeg" and im.size == (1600, 800) and abs(im.getpixel((9, 9))[0] - 100) <= 2
+    assert post(b + "herstel", {"pad": p})[1] == {"pad": p}
+    assert post(url + "/api/bib/ongedaan", {})[1]["teruggezet"] == 1 and bw.zoek(cfg, p)["recept"]
+
+
+def test_bewerk_ongedaan_en_weggooien_met_wachtrij(server, monkeypatch):
+    import time
+    from kern import render
+    bw, cfg, url, p = _bewerk_server(server)
+    p2 = p.replace("a.jpg", "b.jpg"); shutil.copy(p, p2)
+    echt = render.maak
+    monkeypatch.setattr(render, "maak", lambda *a: (time.sleep(0.6), echt(*a)))
+    for x in (p, p2):
+        post(url + "/api/kijk/bewerk/opslaan", {"pad": x, "recept": {"belichting": 1}}); time.sleep(0.2)
+    assert post(url + "/api/bib/ongedaan", {})[1]["geannuleerd"] == p2
+    assert post(url + "/api/bib/weggooien", {"paden": [p]})[1]["gedaan"] == 1        # wacht eerst op het opslaan
+    assert not os.path.exists(p) and not bw.stand()["fouten"] and bw.stand()["wacht"] == 0
+
+
+def test_bewerk_weigert(server, tmp_path):
+    _, cfg, url, p = _bewerk_server(server)
+    geheim = tmp_path / "geheim.jpg"; Image.new("RGB", (4, 4)).save(geheim)
+    for r in ("recept", "bron", "knip"):
+        assert get(f"{url}/api/kijk/bewerk/{r}?pad=" + q(str(geheim)))[0] == 403
+    for r in ("opslaan", "herstel", "frame"):
+        assert post(f"{url}/api/kijk/bewerk/{r}", {"pad": str(geheim), "recept": {}, "t": 1})[0] == 403
+    code, js = post(url + "/api/kijk/bewerk/opslaan", {"pad": p, "recept": {"raar": 1}})
+    assert code == 400 and "recept" in js["fout"]
+    x = os.path.join(cfg["bibliotheek"], "2026", "x.mkv"); open(x, "wb").write(b"x")
+    assert get(url + "/api/kijk/bewerk/recept?pad=" + q(x))[0] == 400
+
+
+def test_bewerk_video_knip_en_frame(server):
+    _, cfg, url, p = _bewerk_server(server)
+    v = os.path.join(cfg["bibliotheek"], "2026", "v.mp4"); shutil.copy(os.path.join(HIER, "sjabloon.mp4"), v)
+    b = url + "/api/kijk/bewerk/"
+    assert json.loads(get(b + "recept?pad=" + q(v))[2])["soort"] == "video"
+    assert json.loads(get(b + "knip?t=0.1&pad=" + q(v))[2]) == {"t": 0.0}
+    assert get(b + "bron?pad=" + q(v), {"Range": "bytes=0-9"})[0] == 206
+    code, js = post(b + "frame", {"pad": v, "t": 0})
+    assert code == 200 and os.path.exists(js["pad"])
