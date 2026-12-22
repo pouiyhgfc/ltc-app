@@ -300,6 +300,87 @@ def test_bewerk_foto(page, cfg):
     page.set_viewport_size({"width": 1280, "height": 820})
 
 
+def sleep_greep(page, greep, doel_x, doel_y):
+    gb = page.locator(f'[data-greep="{greep}"]').bounding_box()
+    page.mouse.move(gb["x"] + gb["width"] / 2, gb["y"] + gb["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(doel_x, doel_y, steps=8)
+    page.mouse.up()
+
+
+def test_bewerk_bijsnijden(page, cfg):
+    page.locator('.kmap[title="2026"]').click()
+    foto = page.locator('.kfoto[data-pad$="snij-foto.jpg"]')
+    expect(foto).to_have_count(1, timeout=15000)
+    pad = foto.get_attribute("data-pad")
+    foto.click()
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+
+    # Esc annuleert de uitsnede
+    page.keyboard.press("c")
+    expect(page.locator("#b-kader")).to_be_visible(timeout=5000)
+    db = page.locator("#b-doek").bounding_box()
+    sleep_greep(page, "e", db["x"] + db["width"] / 2, db["y"] + db["height"] / 2)
+    page.keyboard.press("Escape")
+    expect(page.locator("#b-kader")).to_be_hidden()
+    assert page.evaluate("() => Bewerk.recept.uitsnede") is None, "Esc had uitsnede moeten annuleren"
+
+    # Linkerhelft kiezen -> breedte ~200 px, rood
+    page.keyboard.press("c")
+    expect(page.locator("#b-kader")).to_be_visible()
+    db = page.locator("#b-doek").bounding_box()
+    sleep_greep(page, "e", db["x"] + db["width"] / 2, db["y"] + db["height"] / 2)
+    page.keyboard.press("Enter")
+    expect(page.locator("#b-kader")).to_be_hidden()
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    assert bewerken.wacht_klaar(30)
+    page.wait_for_timeout(850)
+    with Image.open(pad) as im:
+        w, h = im.size
+        gem = np.asarray(im.convert("RGB")).mean(axis=(0, 1))
+    assert abs(w - 200) <= 2 and abs(h - 200) <= 2, (w, h)
+    assert gem[0] > 180 and gem[2] < 90, gem
+
+    # 1:1 verhouding -> vierkant
+    page.keyboard.press("e")
+    expect(page.locator("#b-origineel")).to_be_enabled(timeout=10000)
+    page.locator("#b-origineel").click()
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width >= 390; }", timeout=10000)
+    page.keyboard.press("c")
+    page.locator('[data-ratio="1:1"]').click()
+    page.keyboard.press("Enter")
+    page.keyboard.press("e")
+    assert bewerken.wacht_klaar(30)
+    page.wait_for_timeout(850)
+    with Image.open(pad) as im:
+        w, h = im.size
+    assert abs(w - h) <= 2, (w, h)
+
+    # Linkerkwart (rood, staand 100x200) uitsnijden + 90° draaien -> liggend 200x100 én nog steeds rood
+    page.keyboard.press("e")
+    expect(page.locator("#b-origineel")).to_be_enabled(timeout=10000)
+    page.locator("#b-origineel").click()
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width >= 390; }", timeout=10000)
+    page.keyboard.press("c")
+    db = page.locator("#b-doek").bounding_box()
+    sleep_greep(page, "e", db["x"] + db["width"] * 0.25, db["y"] + db["height"] / 2)
+    page.keyboard.press("Enter")
+    page.keyboard.press("r")
+    page.keyboard.press("e")
+    assert bewerken.wacht_klaar(30)
+    page.wait_for_timeout(850)
+    with Image.open(pad) as im:
+        w, h = im.size
+        gem = np.asarray(im.convert("RGB")).mean(axis=(0, 1))
+    assert w > h and abs(w - 200) <= 2 and abs(h - 100) <= 2, (w, h)
+    assert gem[0] > 180 and gem[2] < 90, gem
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+
+
 def test_weggooien_en_map(page, cfg):
     page.wait_for_function("() => document.querySelectorAll('.kfoto').length > 0")
     jpg = page.locator('.kfoto[data-pad$=".jpg"], .kfoto[data-pad$=".jpeg"]').first
@@ -448,6 +529,7 @@ def route(pw, poort):
     test_groot_zoom_en_extras(page)
     test_videos(page)
     test_bewerk_foto(page, cfg)
+    test_bewerk_bijsnijden(page, cfg)
     test_weggooien_en_map(page, cfg)
     test_grote_map(page)
     test_smal_venster(page)
