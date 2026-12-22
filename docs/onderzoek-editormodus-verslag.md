@@ -274,3 +274,24 @@ Uitgebreide tabel met licenties, onderhoud en groottes staat in [docs/referentie
    `Cropper.js` mag volgens de licentie en is bewezen stabiel, maar is één lokaal JS-bestandje extra in `static/`.
 5. **Auto-verbeteren direct in v1?**  
    Een simpele automatische contrast-/witbalans-knop (histogram stretch + zachte verzadiging) is ~20 regels code. Liever meteen in v1 of pas later?
+
+---
+
+## 9. Besluiten en controle door Claude (22 dec 2026)
+
+**Keuzes van Idries:**
+- Opslaan: **vervangen**; het origineel gaat naar de quarantaine (`Bewerkt-origineel/`). Dat is model (d).
+- HEIC: opslaan **als JPEG**.
+- Video inkorten: **standaard verliesvrij** (op het sleutelbeeld). Frame-precies knippen komt later.
+- **Automatisch verbeteren** zit al in v1.
+
+**Keuzes van Claude:**
+- `Bewerkt-origineel` wordt een aparte submap van de quarantaine. Het Quarantaine-scherm meldt dat je "Terug naar origineel" kwijt bent als je die submap leegt.
+- Voor bijsnijden komt **Cropper.js** (MIT) als lokaal bestand in `static/`, met bronvermelding.
+
+**Gecontroleerd en klopt:** Naar telefoon zoekt bij `oud_bekend` (`acties/alle.py`, `_bekend`) ook in de quarantaine. Daardoor wordt de oude telefoonversie veilig vervangen: eerst gaat `.ltcnieuw` erop, pas daarna gaat de oude weg. De routes onder `/api/kijk/` vallen niet onder `KIJK_MAG`.
+
+**Gat dat in het bouwplan moet worden opgelost:**
+1. **Verliesvrij draaien kan dezelfde bestandsgrootte opleveren.** Dat geldt voor de EXIF-`Orientation` en voor video met `-display_rotation -c copy`. Naar telefoon vergelijkt naam + grootte, ziet dan geen verschil en zet de gedraaide versie niet over. Oplossing: na elke opslag controleren of de grootte veranderd is. Zo niet, dan een klein XMP-veld bijschrijven (bijv. `XMP-xmp:MetadataDate`) zodat de grootte wel verandert. Hiervoor komt een test.
+2. **HEIC naar JPEG verandert de naam** (`.heic` wordt `.jpg`). Het recept, de batch voor Ctrl+Z en "Terug naar origineel" moeten die naamwissel aankunnen. De nieuwe `.jpg` moet een vrije naam krijgen (`bestanden.vrije_naam`), zodat er niets wordt overschreven. Op de telefoon wordt de oude `.heic` alleen weggehaald omdat de laptop hem kent (de uitzondering van 17 dec, na proef + Uitvoeren). Dit wordt gecontroleerd met een proef met de telefoon.
+3. **Wordt de mtime teruggezet, dan moeten de caches het bestand expliciet vergeten.** Het gaat om `media.NA_SCHRIJVEN`, `thumbs/` en `werkmap/kijken/`. Hiervoor komt een test met een gelijke grootte en mtime.
