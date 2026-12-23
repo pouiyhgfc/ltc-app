@@ -42,6 +42,33 @@ const kort = (p) => {
   const s = (p || "").replace(/\\/g, "/"), i = s.lastIndexOf("/Fotobibliotheek/");
   return i >= 0 ? s.slice(i + "/Fotobibliotheek/".length) : s.split("/").slice(-2).join("/");
 };
+// 23 dec: leesbare mapnaam (zonder dubbel jaar of YYYY-MM voorvoegsel) en periode-omschrijving voor mappenkoppen.
+function mapLabel(rel) {
+  if (!rel) return "";
+  if (/^\d{4}$/.test(rel)) return "Losse foto's";
+  const seg = rel.split("/").pop();
+  return seg.replace(/^\d{4}(?:-\d{2})?\s+/, "") || seg;
+}
+function periodeTekst(dagen, items) {
+  const lijst = Array.isArray(items) ? items : [];
+  const v = lijst.filter((x) => x.video).length, f = lijst.length - v;
+  const aantal = !lijst.length ? "Lege map"
+    : (v && f) ? `${lijst.length} foto's en video's`
+    : v ? (v === 1 ? "1 video" : `${v} video's`)
+    : (f === 1 ? "1 foto" : `${f} foto's`);
+  const datums = (Array.isArray(dagen) ? dagen : []).map((d) => d.dag).filter(Boolean).sort();
+  if (!datums.length) return aantal;
+  const maakD = (s) => new Date(s + "T12:00:00");
+  const d1 = maakD(datums[0]), d2 = maakD(datums[datums.length - 1]);
+  const maand = (d) => d.toLocaleDateString("nl-NL", { month: "long" });
+  const vol = (d) => d.toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" });
+  if (datums[0] === datums[datums.length - 1]) return `${aantal}, ${vol(d1)}`;
+  if (d1.getFullYear() === d2.getFullYear()) {
+    if (d1.getMonth() === d2.getMonth()) return `${aantal}, ${d1.getDate()} tot ${d2.getDate()} ${maand(d2)} ${d2.getFullYear()}`;
+    return `${aantal}, ${d1.getDate()} ${maand(d1)} tot ${d2.getDate()} ${maand(d2)} ${d2.getFullYear()}`;
+  }
+  return `${aantal}, ${vol(d1)} tot ${vol(d2)}`;
+}
 
 // ---------- vaste zones (17 dec, zie static/UI-LEESMIJ.md) ----------
 /** Schermkop: titel + uitleg (max. 2 regels). Direct in <main> blijft hij bovenaan staan bij scrollen.

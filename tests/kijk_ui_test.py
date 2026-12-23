@@ -91,6 +91,7 @@ def test_mappen_en_raster(page):
     page.reload()
     expect(page.locator(".kfoto").first).to_be_visible(timeout=15000)
     expect(page.locator('.kmap.aan[title="2026"]')).to_have_count(1)
+    page.screenshot(path=os.path.join(SHOTS, "kijk-raster.png"))
     page.screenshot(path=os.path.join(TMP, "kijk_raster.png"))
 
 

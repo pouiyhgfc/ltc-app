@@ -101,7 +101,7 @@ function tekenMappen() {
       type: "button", title: b.rel, onclick: () => openMap(b.rel),
     },
     el("span", { style: `padding-left:${Math.max(0, b.rel.split("/").length - 2) * 12}px` },
-      b.rel.includes("/") ? b.rel.split("/").pop() : "Losse foto's"),
+      mapLabel(b.rel)),
     el("span", { class: "n" }, String(b.n))))];
   }));
 }
@@ -177,9 +177,13 @@ function rasterKop() {
       class: "knop", type: "button", id: "maat-" + m, "aria-pressed": String(rasterMaat === m),
       title: `Miniaturen ${m.toUpperCase()}`, onclick: () => zetRasterMaat(m),
     }, m.toUpperCase())));
-  return el("div", { class: "krasterkop" }, el("strong", {}, open), maten,
-    beschermd(open) ? null : el("button", { class: "knop", type: "button", id: "mapweg",
-      "aria-label": "Map weggooien", title: "Deze map weggooien (naar de quarantaine)", onclick: vraagMapWeg }, icoon("weg", 18), "Map weggooien"));
+  return el("div", { class: "krasterkop" },
+    el("div", { class: "krasterkop-tekst" },
+      el("h1", { title: open }, mapLabel(open)),
+      el("div", { class: "kmapmeta" }, periodeTekst(dagen, items))),
+    el("div", { class: "krasterkop-acties" }, maten,
+      beschermd(open) ? null : el("button", { class: "knop", type: "button", id: "mapweg",
+        "aria-label": "Map weggooien", title: "Deze map weggooien (naar de quarantaine)", onclick: vraagMapWeg }, icoon("weg", 18), "Map weggooien")));
 }
 
 function tekenRaster() {
@@ -724,8 +728,8 @@ function toonGroot(i) {
   $("draaiknop").hidden = !!it.video || wasBewerk;
   vul($("podium"), el("div", { class: "klader", "aria-label": "Laden" }), it.video ? maakVideo(it) : maakFoto(it));
   $("teller").textContent = `${i + 1} van ${items.length}`;
-  $("mappad").textContent = open || "";
-  $("mappad").title = it.naam;
+  $("mappad").textContent = open ? (open.includes("/") ? mapLabel(open) : open) : "";
+  $("mappad").title = open ? `${open} — ${it.naam}` : it.naam;
   tekenStrip();
   if (infoOpen) tekenInfo();
   if (diaAan) planVolgendeDia();
