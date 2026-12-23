@@ -11,7 +11,66 @@
 - **Taak 6 (Afronden):** `xfail` bij `test_geen_emoji` in `tests/test_ontwerp.py` verwijderen, dode CSS opruimen, schermafbeeldingen van alle schermen in `screenshots/` (incl. 560 px en 125%–150%), alle checks (`node --check`, `test_ontwerp.py`, `ui_test.py`, `kijk_ui_test.py`) groen en verslag afronden.
 
 ### Uitslag & niet gedaan / twijfel
-*(wordt ingevuld aan het eind van de fase)*
+- **Tests (op `ontwerp-schermen`, vanaf `origin/ontwerp` `bb7fcac`):**
+  - `node --check static/bewerken.js static/gedeeld.js static/kijken.js static/schermen.js`: **exit 0** (alle vier).
+  - `pytest tests/test_ontwerp.py -q` (zonder `xfail` op `test_geen_emoji`): **5 passed in 0.06s**.
+  - `tests/ui_test.py` (demo op poort 18900): **route geslaagd; paginafouten: geen** (incl. nieuwe check op `"Laatst bekeken"` met `"Filipijnen (Davao)"` en 5 miniaturen).
+  - `tests/kijk_ui_test.py` (demo op poort 18920): **kijkroute geslaagd; paginafouten: geen** (grote map 310 foto's, 6 dagen geladen in 1,78 s; `content-visibility=auto`; filmstrip hergebruikt).
+  - Aanvullend screenshot-/overflow-script (buiten repo, demo op poort 18910): `paginafouten=geen`, en geen horizontale overflow (`scrollWidth <= clientWidth + 1`):
+    - `smal-560-start`: `scroll=410, client=410` (ok)
+    - `smal-560-bibliotheek`: `scroll=410, client=410` (ok)
+    - `schaal-150-start` (`853×546`): `scroll=673, client=673` (ok)
+  - Controle op `static/*.css`: **0 treffers** voor `backdrop-filter`; `prefers-reduced-motion: reduce` zet in zowel `gedeeld.css` als `kijken.css` zowel `transition` als `animation` uit.
+- **Testwijzigingen (geen enkele controle afgezwakt):**
+  - `tests/kijk_ui_test.py`:
+    - Na scrollwiel-zoom in `test_groot_zoom_en_extras` toets `0` + wachten op `scale(1)` toegevoegd vóór `ArrowRight`, omdat `#podium` nu schermvullend is en ingezoomd eerst pant.
+    - Controle op `#panelenknop` / `Tab` toegevoegd (onthouden bij volgende foto en weer tonen).
+    - Controle op overlap bij bijsnijden toegevoegd (`#b-kader` rechts ≤ `#bewerkpaneel` links + 2 px).
+    - Vóór `kijk-560.png` gewacht op `expect(page.locator("#b-belichting")).to_be_visible()` zodat het geladen paneel wordt vastgelegd.
+    - Schermafbeeldingen vastgelegd in `screenshots/` (`kijk-raster.png`, `kijk-foto.png`, `kijk-bewerken.png`, `kijk-snijden.png`, `kijk-video-bewerk.png`, `kijk-560.png`).
+  - `tests/ui_test.py`:
+    - Tekstchecks in `.bibbalk` bijgewerkt van `"geselecteerd"` naar `"gekozen"`.
+    - Na `Escape` wordt nu gecontroleerd dat `.bibbalk` verborgen is én dat `.bibmeta` het totaalaantal (`str(voor)`) toont.
+    - Delete-met-focus-op-select klikt nu eerst `fotos.nth(0)` en focust daarna `.bibbalk select` (omdat de balk alleen zichtbaar is bij een keuze).
+    - `Ongedaan maken` wordt nu aangeklikt in `.bibkop` in plaats van `.bibbalk`.
+    - `#bibmeta` na `Escape`: controle dat `.bibbalk` verborgen is, en na klik op `fotos.nth(1)` zichtbaar en enabled.
+    - Nieuwe controle toegevoegd op Start na Bibliotheek-bezoek: `.laatst-bekeken` zichtbaar met `"Filipijnen (Davao)"` en 5 `.laatst-foto img` elementen.
+  - `tests/test_ontwerp.py`:
+    - `@pytest.mark.xfail(...)` boven `test_geen_emoji` weggehaald; test slaagt nu gewoon.
+- **Schermafbeeldingen (in `screenshots/`, niet in git):**
+  - `screenshots/1-start-werkt.png`
+  - `screenshots/2-importeren.png`
+  - `screenshots/3-vangnet.png`
+  - `screenshots/4-bibliotheek.png`
+  - `screenshots/4b-trips-half.png`
+  - `screenshots/4c-gegevens-aanpassen.png`
+  - `screenshots/5-start-geen-telefoon.png`
+  - `screenshots/kijk-raster.png`
+  - `screenshots/kijk-foto.png`
+  - `screenshots/kijk-bewerken.png`
+  - `screenshots/kijk-snijden.png`
+  - `screenshots/kijk-video-bewerk.png`
+  - `screenshots/kijk-560.png`
+  - `screenshots/scherm-onderhoud-lampjes.png`
+  - `screenshots/scherm-nakijken.png`
+  - `screenshots/scherm-datums.png`
+  - `screenshots/scherm-locaties.png`
+  - `screenshots/scherm-quarantaine.png`
+  - `screenshots/scherm-logboek.png`
+  - `screenshots/smal-560-start.png`
+  - `screenshots/smal-560-bibliotheek.png`
+  - `screenshots/schaal-150-start.png`
+- **Tijdens bouwen opgeloste punten:**
+  - `static/kijken.js`: `clearTimeout(voorlaadTimer)` verplaatst vóór `await API.post(...)` in `weggooi()` en `maakOngedaan()`, plus `tok !== tikken`-check en `img.dataset.pad` in `verversPlaatje`, zodat er geen `HTTP 403`/`500`-consolefouten meer optreden na weggooien of HEIC→JPG.
+  - `static/schermen.js` (`openMeta`): `change`-handlers op `plaats`/`land` zetten een zojuist leeggemaakt veld niet meer terug op een verouderde `laatst`-suggestie (race die in `ui_test.py` de `Kaohsiung`-hint liet time-outen).
+  - `static/app.css`: `.bibbalk` kreeg `width: max-content` (enkelregelige zwevende balk op desktop), en in `static/gedeeld.css` is de tegelopmaak beperkt tot `.getallen .getal` zodat `<td class="getal">` in `table.trips` gewone tabeltekst blijft.
+- **Commits op `ontwerp-schermen` (vanaf `origin/ontwerp` `bb7fcac`):** `bd0884f` (plan), `2bc8b75` (Taak 1), `f372991` (Taak 2), `a755684` (Taak 3), `4488199` (Taak 4), `20caada` (Taak 5), `3c3bf69` (Taak 6), gevolgd door deze verslagcommit.
+- **Niet gedaan / twijfel:**
+  - `mapLabel()` stript `YYYY/` en `YYYY-MM ` (zoals in het plan), waardoor een dagmap als `2026-10-15 Taipei` zijn dagvoorvoegsel behoudt; de volledige naam staat altijd in de tooltip (`title`).
+  - `static/bewerken.js`: beeldformules (shader, `kader`, `teken2D`) en opslaan/wachtrij zijn ongemoeid gelaten. `ActieFlow`-stappen en knoptoestanden in `static/gedeeld.js` zijn ongemoeid gelaten.
+  - Geen ontbrekende iconen: alle gebruikte iconen bestaan in `static/iconen.svg` en zijn monokleurig (`currentColor`).
+  - Bij een tussentijdse run van `ui_test.py` op Windows trad eenmalig een 90 s-timeout op in `doorloop()`; twee aansluitende volledige runs slaagden direct zonder fouten.
+  - Alleen bestanden binnen de toegestane lijst zijn gewijzigd (`static/*`, `tests/ui_test.py`, `tests/kijk_ui_test.py`, `tests/test_ontwerp.py`, `docs/antigravity-verslag.md`); `*.py` in hoofdmap, `kern/`, `acties/` en `C:\Users\Idrie\fotobeheer` zijn ongemoeid gelaten.
 
 ## Bewerkmodus — scherm voor foto's en video's (`bewerkmodus-scherm`)
 
