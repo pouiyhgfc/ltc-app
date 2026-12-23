@@ -88,6 +88,19 @@ Onder **Onderhoud** (standaard ingeklapt links in het menu) staan hulpmiddelen d
 
 ---
 
+## LTC Foto's: zoeken
+Druk op **/** of **Ctrl + F**, of klik bovenin op de zoekbalk. Hij zoekt in je hele bibliotheek.
+- **Plaats:** wijk, stad, streek of land, ook in het Engels: `kioto`, `okinawa`, `hong kong`.
+- **Datum:** `oktober 2025`, `15 oktober`, `10 tot 15 oktober`, `zomer`, `weekend`, `vorige maand`, `'s avonds`.
+- **Soort en app:** `video`, `whatsapp`, `snapchat`, `screenshots`, `drone`. **Toestel:** `redmi`.
+- **Map of bestandsnaam:** `stage`, `wa0012`.
+- **Combineren:** `japan video november`. **Weglaten:** `taiwan zonder whatsapp`.
+- **`zonder locatie`** laat de foto's zien die nog geen plaats hebben.
+
+Onder de balk zie je hoe hij je opdracht begreep; klik op een kruisje om dat stuk weg te halen. **Ook tonen** voegt foto's zonder
+locatie toe die op dezelfde dagen zijn gemaakt of ontvangen (stippellijn). **Esc** wist en brengt je terug naar je map.
+Zoeken verandert niets aan je foto's. Het zoekbestand (`data/zoek.sqlite`) mag weg: het wordt vanzelf opnieuw gemaakt.
+
 ## LTC Foto's: foto's en video's bewerken
 
 Open een foto of video en druk op **E** (of op **Bewerken**). Je ziet meteen wat je verandert. Ga je met **→** of **←** verder, dan wordt je bewerking op de achtergrond opgeslagen. Verander je niets, dan gebeurt er ook niets.

@@ -9,7 +9,7 @@ sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
-from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render
+from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
@@ -189,6 +189,11 @@ def _opwarmen(app, stop):
         print(f"Opwarmen: gestopt door fout ({type(e).__name__}: {e})")
 
 
+def _zoeken_bijwerken(app, stop):
+    _zachte_thread()
+    zoeken.achtergrond(app.ctx.cfg, app.ctx.trips, stop, lambda: time.time() - _LAATST_GEVRAAGD[0] < 3)
+
+
 def maak_handler(app):
     ctx = app.ctx
 
@@ -349,6 +354,12 @@ def maak_handler(app):
                     from kern.overzicht import overzicht
                     t = app.taken.status() or {}
                     return self._json(overzicht(ctx, f"{t.get('id')}:{t.get('fase')}"))
+                if p == "/api/zoek":                        # 23 dec: zoeken in de hele bibliotheek (alleen lezen)
+                    return self._json(zoeken.zoek(ctx.cfg, ctx.trips(), q.get("q", [""])[0][:200], ruim="ruim" in q, oudste="oudste" in q))
+                if p == "/api/zoek/over":                   # plaats en toestel voor het infopaneel
+                    return self._json(zoeken.over(ctx.cfg, ctx.trips(), q.get("pad", [""])[0]))
+                if p == "/api/zoek/begin":
+                    return self._json(zoeken.begin(ctx.cfg, ctx.trips()))
                 if p == "/api/bib/boom":
                     return self._json(bibliotheek.boom(ctx.cfg["bibliotheek"]))
                 if p == "/api/bib/map":
@@ -400,6 +411,7 @@ def maak_handler(app):
             if not self._host_ok() or self.headers.get("X-Fotobeheer") != "1":
                 return self._json({"fout": "geweigerd"}, 403)
             p = urlparse(self.path).path
+            zoeken.verouderd(ctx.cfg)                      # er kan iets verplaatst of weggegooid worden: straks opnieuw kijken
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n) or b"{}") if n else {}
@@ -513,7 +525,10 @@ def start(cfg, poort=None, browser=True, kijken=False):
             break
         except OSError:
             continue
+    zoeken.koppel(cfg)                                   # 23 dec: na Gegevens aanpassen leest zoeken die foto opnieuw
     app.opwarm_stop = threading.Event()
+    if kijken and not os.environ.get("LTC_GEEN_OPWARMEN"):   # zoekbestand bijwerken; toestel lezen wacht zolang je bladert
+        threading.Thread(target=_zoeken_bijwerken, args=(app, app.opwarm_stop), daemon=True, name="zoeken").start()
     if not kijken and not os.environ.get("LTC_GEEN_OPWARMEN"):   # kijkstand: alleen miniaturen op verzoek             # tests zetten dit; ook in --demo wel opwarmen
         threading.Thread(target=_opwarmen, args=(app, app.opwarm_stop), daemon=True, name="opwarmen").start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"

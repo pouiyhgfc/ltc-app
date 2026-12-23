@@ -45,6 +45,7 @@ const _maatInit = opslag.lees("maat", "m");
 const _volInit = opslag.lees("vol", null);
 const _jarenInit = opslag.lees("jaren_dicht", []);
 
+let bron = "", oudsteEerst = opslag.lees("zoek_oudste", false) === true, voorZoeken = null;   // bron: wat er in het raster staat (map of zoekopdracht)
 let boom = [], open = null, items = [], dagen = [], index = -1, sel = new Set(), bezig = false;
 let rasterMaat = ["s", "m", "l"].includes(_maatInit) ? _maatInit : "m";
 let ingeklapt = new Set(Array.isArray(_jarenInit) ? _jarenInit : []);
@@ -81,18 +82,16 @@ function schakelJaar(j) {
 }
 
 function tekenMappen() {
-  const z = $("zoek").value.trim().toLowerCase();
   const perJaar = new Map();
   for (const b of boom) {
-    if (z && !b.rel.toLowerCase().includes(z)) continue;
     const jaar = b.rel.split("/")[0];
     if (!perJaar.has(jaar)) perJaar.set(jaar, []);
     perJaar.get(jaar).push(b);
   }
   const jaren = [...perJaar.keys()].sort().reverse();
-  if (!jaren.length) { vul($("mappen"), legeStaat("zoek", "Geen mappen gevonden.", 36)); return; }
+  if (!jaren.length) { vul($("mappen"), legeStaat("map", "Nog geen mappen.", 36)); return; }
   vul($("mappen"), jaren.flatMap((j) => {
-    const dicht = !z && ingeklapt.has(j);
+    const dicht = ingeklapt.has(j);
     const kop = el("button", { class: "kjaarknop", type: "button", "aria-expanded": String(!dicht), onclick: () => schakelJaar(j) },
       el("span", { class: "kpijl" }, icoon("omlaag", 14)), el("span", { class: "kjaar" }, j));
     if (dicht) return [kop];
@@ -107,7 +106,8 @@ function tekenMappen() {
 }
 
 async function openMap(rel, naTonen) {
-  open = rel; sel = new Set();
+  Zoek.sluit(false);
+  open = bron = rel; sel = new Set();
   if (ingeklapt.delete(rel.split("/")[0])) opslag.schrijf("jaren_dicht", [...ingeklapt]);
   tekenMappen();
   opslag.schrijf("map", rel);
@@ -170,8 +170,24 @@ function vindRijBuur(knoppen, idx, richting) {
   return beste;
 }
 
+// 23 dec: zoeken. Zelfde raster en groot beeld als een map; `open` is dan leeg en elke foto weet zijn eigen map.
+function toonZoekresultaat(r, naam) {
+  const zelfde = bron === naam && items.length === r.aantal && !r.bezig;
+  bron = naam; sel = new Set();
+  dagen = r.dagen.map((d) => ({ ...d, items: d.items.map((it) => ({ ...it, dag: d.dag })) }));
+  items = dagen.flatMap((d) => d.items);
+  tekenRaster();
+  if (!zelfde) $("raster").scrollTop = 0;
+}
+
+function zetOudsteEerst() {
+  oudsteEerst = !oudsteEerst;
+  opslag.schrijf("zoek_oudste", oudsteEerst);
+  Zoek.herlaad();
+}
+
 function rasterKop() {
-  if (!open) return null;
+  if (!open && !Zoek.actief) return null;
   const maten = el("div", { class: "kmaten", role: "group", "aria-label": "Grootte van miniaturen" },
     ["s", "m", "l"].map((m) => el("button", {
       class: "knop", type: "button", id: "maat-" + m, "aria-pressed": String(rasterMaat === m),
@@ -179,24 +195,25 @@ function rasterKop() {
     }, m.toUpperCase())));
   return el("div", { class: "krasterkop" },
     el("div", { class: "krasterkop-tekst" },
-      el("h1", { title: open }, mapLabel(open)),
-      el("div", { class: "kmapmeta" }, periodeTekst(dagen, items))),
-    el("div", { class: "krasterkop-acties" }, maten,
-      beschermd(open) ? null : el("button", { class: "knop", type: "button", id: "mapweg",
+      el("h1", { title: open || "" }, open ? mapLabel(open) : "Zoekresultaat"),
+      el("div", { class: "kmapmeta" }, open || items.length ? periodeTekst(dagen, items) : "0 foto's")),
+    el("div", { class: "krasterkop-acties" },
+      open ? null : el("button", { class: "knop", type: "button", id: "zoekvolgorde", title: "Volgorde omdraaien", onclick: zetOudsteEerst }, icoon("wissel", 18), oudsteEerst ? "Oudste eerst" : "Nieuwste eerst"), maten,
+      !open || beschermd(open) ? null : el("button", { class: "knop", type: "button", id: "mapweg",
         "aria-label": "Map weggooien", title: "Deze map weggooien (naar de quarantaine)", onclick: vraagMapWeg }, icoon("weg", 18), "Map weggooien")));
 }
 
 function tekenRaster() {
   $("raster").dataset.maat = rasterMaat;
   let pos = 0;
-  vul($("raster"), rasterKop(), ...(items.length ? dagen.map((d) => el("section", { class: "kdagblok" },
+  vul($("raster"), rasterKop(), ...(Zoek.actief ? Zoek.kop(items.length) : []), ...(items.length ? dagen.map((d) => el("section", { class: "kdagblok" },
     el("div", { class: "kdag" }, `${dagTekst(d.dag)} · ${d.items.length}`),
     el("div", { class: "kgrid" }, d.items.map((it) => {
       const i = pos++;
-      return el("button", { class: "kfoto" + (it.video ? " video" : "") + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, "data-i": String(i), title: it.naam },
+      return el("button", { class: "kfoto" + (it.video ? " video" : "") + (it.vermoed ? " vermoed" : "") + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, "data-i": String(i), title: it.plek ? `${it.naam} · ${it.plek}` : it.naam },
         kijkThumb(it.pad, it.naam));            // het afspeelteken zit al in de miniatuur
     }))))
-    : [legeStaat("leeg", "Deze map is leeg.", 88)]));
+    : Zoek.actief ? [] : [legeStaat("leeg", "Deze map is leeg.", 88)]));
 }
 
 function klikRasterFoto(e) {
@@ -210,6 +227,7 @@ function klikRasterFoto(e) {
     return;
   }
   kiesEnkeleFoto(knop, it.pad);
+  Zoek.onthoud();
   toonGroot(i);
 }
 
@@ -247,11 +265,11 @@ async function weggooi(paden) {
     const r = await API.post("/api/bib/weggooien", { paden });
     if (!r.gedaan) { toast("Niets weggegooid."); return; }
     const weg = new Set(paden), oud = index;
+    for (const it of items) if (weg.has(it.pad)) { const b = boom.find((x) => x.rel === (it.map || open)); if (b) b.n = Math.max(0, b.n - 1); }
     for (const p of paden) Bewerk.vergeet(p);
     dagen = dagen.map((d) => ({ ...d, items: d.items.filter((it) => !weg.has(it.pad)) })).filter((d) => d.items.length);
     items = dagen.flatMap((d) => d.items);
     for (const p of paden) sel.delete(p);
-    const b = boom.find((x) => x.rel === open); if (b) b.n = Math.max(0, b.n - r.gedaan);
     tekenMappen(); tekenRaster();
     delete $("strip").dataset.map;
     if (groot()) { if (items.length) toonGroot(Math.min(oud, items.length - 1)); else sluitGroot(); }
@@ -274,8 +292,9 @@ async function maakOngedaan() {
     const wasGroot = groot(), oud = index;
     try { boom = await API.get("/api/bib/boom"); } catch (e) { /* oude aantallen laten staan */ }
     delete $("strip").dataset.map;
-    if (open) await openMap(open, () => { if (wasGroot && items.length) toonGroot(Math.min(oud, items.length - 1)); else if (wasGroot) sluitGroot(); });
-    else tekenMappen();
+    const weer = () => { if (wasGroot && items.length) toonGroot(Math.min(oud, items.length - 1)); else if (wasGroot) sluitGroot(); };
+    if (open) await openMap(open, weer);
+    else { tekenMappen(); if (Zoek.actief) await Zoek.herlaad(weer); }
   } catch (e) { toast(e.message || "Terugzetten lukte niet."); }
   finally { zetActieBezig(false); }
 }
@@ -428,23 +447,30 @@ function pasBeeld(stil = true) {
 }
 
 // ---------- extra's: info, draaien, strip, diavoorstelling, help ----------
+const overFoto = new Map();
 function tekenInfo() {
   const paneel = $("info");
   paneel.hidden = !infoOpen;
   if (!infoOpen) return;
   const it = items[index];
   if (!it) { vul(paneel, legeStaat("info", "Geen bestand gekozen.", 32)); return; }
+  const over = overFoto.get(it.pad) || {};
+  if (!overFoto.has(it.pad)) {                                        // plaats en toestel uit het zoekbestand; één keer per foto
+    overFoto.set(it.pad, {});
+    API.get("/api/zoek/over?pad=" + encodeURIComponent(it.pad)).then((d) => { overFoto.set(it.pad, d); if (infoOpen && items[index] === it) tekenInfo(); }).catch(() => {});
+  }
   const img = $("podium").querySelector("img.kbeeld"), vid = $("podium").querySelector("video");
   const afm = img && img.naturalWidth ? `${img.naturalWidth} × ${img.naturalHeight} px`
     : (vid && vid.videoWidth ? `${vid.videoWidth} × ${vid.videoHeight} px` : "Bezig met laden…");
   const rijen = [
     ["Naam", it.naam],
     ["Datum", dagTekst(it.dag) + (it.tijd ? ` · ${it.tijd}` : "")],
-    ["Map", open || "–"],
+    ["Map", it.map || open || "–"],
+    ["Plaats", over.plek || null], ["Toestel", over.toestel || null],
     it.gps && it.gps.length === 2 ? ["GPS", `${Number(it.gps[0]).toFixed(5)}, ${Number(it.gps[1]).toFixed(5)}`] : null,
     ["Afmeting", afm],
     ["Video", it.video ? "Ja" : "Nee"],
-  ].filter(Boolean);
+  ].filter((x) => x && x[1] != null);
   vul(paneel,
     el("div", { class: "kinfo-kop" }, el("h3", {}, "Gegevens"),
       el("button", { class: "knop stil krond", type: "button", "aria-label": "Sluiten", title: "Sluiten (I)", onclick: () => schakelInfo(false) }, icoon("sluit", 18))),
@@ -721,6 +747,7 @@ function toonGroot(i) {
   const wasBewerk = Bewerk.actief;
   if (wasBewerk) Bewerk.verlaat();
   index = i; const it = items[i];
+  if (!(overFoto.get(it.pad) || {}).af) overFoto.delete(it.pad);        // toestel was nog niet ingelezen: opnieuw vragen
   $("groot").hidden = false;
   clearTimeout(zoomBadgeTimer); $("zoombadge").hidden = true;
   tikken++;
@@ -728,8 +755,9 @@ function toonGroot(i) {
   $("draaiknop").hidden = !!it.video || wasBewerk;
   vul($("podium"), el("div", { class: "klader", "aria-label": "Laden" }), it.video ? maakVideo(it) : maakFoto(it));
   $("teller").textContent = `${i + 1} van ${items.length}`;
-  $("mappad").textContent = open ? (open.includes("/") ? mapLabel(open) : open) : "";
-  $("mappad").title = open ? `${open} — ${it.naam}` : it.naam;
+  const inMap = it.map || open || "";
+  $("mappad").textContent = inMap.includes("/") ? mapLabel(inMap) : inMap;
+  $("mappad").title = inMap ? `${inMap} — ${it.naam}` : it.naam;
   tekenStrip();
   if (infoOpen) tekenInfo();
   if (diaAan) planVolgendeDia();
@@ -739,8 +767,8 @@ function toonGroot(i) {
 
 function tekenStrip() {
   const strip = $("strip");
-  if (strip.dataset.map !== open || strip.childElementCount !== items.length) {
-    strip.dataset.map = open;
+  if (strip.dataset.map !== bron || strip.childElementCount !== items.length) {
+    strip.dataset.map = bron;
     vul(strip, items.map((it, j) => el("button", { type: "button", "data-i": String(j), "data-pad": it.pad, title: it.naam }, kijkThumb(it.pad, it.naam))));
   }
   const oud = strip.querySelector("button.aan");
@@ -769,6 +797,9 @@ function sluitGroot() {
 
 // ---------- koppelingen & toetsenbord ----------
 function verwerkToets(e) {
+  if (!groot() && !document.querySelector("dialog[open]") && ((e.key === "/" && !(e.target && e.target.tagName === "INPUT")) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f"))) {
+    e.preventDefault(); Zoek.focus(); return;
+  }
   if (e.target && e.target.tagName === "INPUT" && e.target.type !== "range") return;
   if (document.querySelector("dialog[open]")) {
     if (e.key === "?" && $("helpdialoog").open) { e.preventDefault(); $("helpdialoog").close(); }
@@ -782,6 +813,7 @@ function verwerkToets(e) {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (!groot()) {
     if (k === "Escape" && $("kijkapp").classList.contains("mappen-open")) { e.preventDefault(); zetZijbalk(false); return; }
+    if (k === "Escape" && Zoek.actief) { e.preventDefault(); Zoek.sluit(true); return; }
     if ((k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown") && beweegRasterFocus(k)) { e.preventDefault(); return; }
     if (k === "Delete") {
       let paden = [...sel];
@@ -826,7 +858,6 @@ $("verkenner").addEventListener("click", async () => {
   catch (e) { toast(e.message || "Openen in Verkenner lukte niet."); }
   finally { k.disabled = false; }
 });
-$("zoek").addEventListener("input", tekenMappen);
 $("weg").addEventListener("click", () => { if (items[index]) weggooi([items[index].pad]); });
 $("infoknop").addEventListener("click", () => schakelInfo());
 $("bewerkknop").addEventListener("click", () => {
@@ -852,6 +883,20 @@ window.addEventListener("resize", () => { if (groot()) { if (Bewerk.actief) Bewe
 if (window.ResizeObserver) new ResizeObserver(() => { if (groot()) { if (Bewerk.actief) Bewerk.herschaal(); else pasBeeld(); } }).observe($("podium"));
 document.addEventListener("keydown", verwerkToets);
 
+Zoek.init({
+  toast, opslag,
+  isGroot: groot,
+  oudste: () => oudsteEerst,
+  toonResultaat: toonZoekresultaat,
+  begint: () => { if (open) voorZoeken = { map: open, y: $("raster").scrollTop }; open = null; sel = new Set(); tekenMappen(); },
+  terug: () => {                                                       // Esc of leeg veld: terug naar de map en plek van voor het zoeken
+    const v = voorZoeken; voorZoeken = null;
+    if (v && boom.some((b) => b.rel === v.map)) { openMap(v.map, () => { $("raster").scrollTop = v.y; }); return; }
+    bron = ""; items = []; dagen = [];
+    vul($("raster"), legeStaat("leeg", "Kies links een map of zoek hierboven.", 88));
+  },
+});
+
 Bewerk.init({
   groot: () => $("groot"),
   podium: () => $("podium"),
@@ -866,10 +911,10 @@ Bewerk.init({
   volgendItem: () => items[index + 1],
   heropenGroot: () => { if (groot() && items[index]) toonGroot(index); },
   herlaadMap: async (behoudPad) => {
-    if (!open) return;
+    if (!open && !Zoek.actief) return;
     globaleVersie = ++versieTeller;
     delete $("strip").dataset.map;
-    await openMap(open, () => {
+    await (open ? (f) => openMap(open, f) : Zoek.herlaad)(() => {
       const idx = behoudPad ? items.findIndex((it) => it.pad === behoudPad) : -1;
       if (idx >= 0) index = idx;
       if (groot() && items[index]) {

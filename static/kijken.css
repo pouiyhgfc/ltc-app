@@ -23,9 +23,28 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 
 /* ---- mappenlijst (stijl A) ---- */
 .kmappen { background: var(--zijbalk); border-right: 1px solid var(--lijn); display: flex; flex-direction: column; min-height: 0; padding: var(--a5) 14px var(--a5); gap: var(--a2); }
-.kzoekvak { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: var(--a2); padding: 0 var(--a3); border-radius: var(--r); background: var(--vlak); color: var(--zacht); }
+.kzoekbalk { position: relative; z-index: 5; flex: none; padding: var(--a4) clamp(20px, 3vw, 40px) 0; }
+.kzoekvak { display: flex; align-items: center; gap: 10px; min-height: 46px; max-width: 720px; padding: 0 var(--a2) 0 var(--a4); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow var(--snel); border-radius: var(--r); background: var(--vlak); color: var(--zacht); }
 .kzoekvak input { min-width: 0; flex: 1; padding: 0; border: 0; outline: 0; background: transparent; color: var(--tekst); font: 400 15px var(--romp); }
 .kzoekvak input::placeholder { color: var(--zacht); opacity: 1; }
+.kzoekvak:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent); }
+.kwis { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; border: 0; border-radius: 50%; background: transparent; color: var(--zacht); cursor: pointer; }
+.kwis:hover { background: var(--hover); color: var(--tekst); }
+.kwis[hidden] { visibility: hidden; }
+.kzoekpaneel { position: absolute; left: clamp(20px, 3vw, 40px); right: clamp(20px, 3vw, 40px); top: calc(100% + var(--a2)); max-width: 720px; box-sizing: border-box; max-height: min(560px, calc(100vh - 110px)); overflow-y: auto; padding: var(--a4) 20px 20px; border-radius: var(--r3); background: var(--vlak); box-shadow: var(--schaduw2), var(--zweefrand); }
+.kzoekpaneel[hidden] { display: none; }
+.kzoekpaneel h2 { margin: var(--a4) 0 var(--a2); font: 500 var(--t2) var(--romp); color: var(--zacht); }
+.kchips { display: flex; flex-wrap: wrap; gap: var(--a2); }
+.kchip { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 var(--a3); border: 1px solid var(--lijn); border-radius: 17px; background: transparent; color: var(--tekst); font: 400 14px var(--romp); cursor: pointer; transition: background var(--snel), border-color var(--snel); }
+.kchip:hover { background: var(--hover); }
+.kchip:focus-visible, .klink:focus-visible, .kwis:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kchip .n { color: var(--zacht); font-size: var(--t2); font-variant-numeric: tabular-nums; }
+.kchip.aan { background: var(--aan); border-color: color-mix(in srgb, var(--accent) 55%, var(--lijn)); }
+.kchip.niet { border-color: var(--rood); }
+.kchip.onbekend { border-style: dashed; color: var(--zacht); }
+.kzoekregel { margin: var(--a3) 0 0; color: var(--zacht); font-size: 14px; line-height: 1.5; }
+.kzoekpaneel > .kzoekregel:first-child { margin-top: 0; }
+.klink { padding: 0; border: 0; background: transparent; color: var(--tekst); font: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; cursor: pointer; }
 .klijst { overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 .kjaarknop { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; text-align: left; background: transparent; border: 0; margin: var(--a3) 0 2px; padding: 0 var(--a3); border-radius: var(--r); color: var(--zacht); font: 500 var(--t2) var(--romp); cursor: pointer; transition: background var(--snel), color var(--snel); }
 .kjaarknop:hover { background: var(--hover); color: var(--tekst); }
@@ -61,6 +80,7 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 .kfoto:hover img { transform: scale(1.03); }
 .kfoto.sel { box-shadow: inset 0 0 0 3px var(--accent); }
 .kfoto.sel img { opacity: .92; }
+.kfoto.vermoed:not(.sel)::after { content: ""; position: absolute; inset: 0; border: 2px dashed rgba(255, 255, 255, .75); border-radius: inherit; pointer-events: none; }
 .kleegstaat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--a3); padding: 48px 20px; color: var(--zacht); text-align: center; }
 .kleegstaat .kico { opacity: .8; }
 .kleegstaat p { margin: 0; font-size: var(--t3); }
@@ -201,5 +221,6 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--lijn); bo
   .kgroot:not([hidden]) ~ .ktoast { top: 112px; bottom: auto; }
   .vvol { width: 58px; }
   .kraster { padding: var(--a4); }
+  .kzoekbalk { padding: var(--a3) var(--a4) 0; } .kzoekpaneel { left: var(--a4); right: var(--a4); }
   .krasterkop-tekst h1 { font-size: var(--t5); }
 }

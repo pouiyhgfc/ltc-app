@@ -21,6 +21,7 @@ Voor wie (mens of AI) aan `static/` verder bouwt. Lees dit, dan hoef je de rest 
 | `index.html` | geraamte: zijbalk (`#nav-hoofd`, `<details id="onderhoud">`, `#lampen`) + `<main id="scherm">` |
 | `gedeeld.js` | `API`, `el`, `vul`, `claim`, lampjes, bouwstenen (`Kop`, `Statusregel`, `kortbaar`), `ActieFlow`, panelen (`DatumsPaneel`, `TwijfelPaneel`, `TripsPaneel`, `LogboekPaneel`, `QuarantainePaneel`), `openPaneel` |
 | `schermen.js` | `SCHERMEN`-register, navigatie `gaNaar`, schermen (`StartScherm`, `StappenScherm`, `BibliotheekScherm`), App herstarten |
+| `zoeken.js` | `Zoek`: zoekbalk, snelkeuzes en resultaatkop van LTC Foto's; `kijken.js` tekent het raster (`bron` = map of zoekopdracht) |
 | `gedeeld.css` | gedeelde onderdelen, zone-maten (`--werkbalk-h`, `--status-h`, `--status-h-kort`) en zone-klassen |
 | `app.css` | indeling zijbalk, sticky schermkop, Start, horizontale stappenbalk, Bibliotheek en smalle schermen (`<= 559px`) |
 | `thema.css` | kleuren, letters en vaste maten van het ontwerp (23 dec): `--a1..6` afstanden, `--r1/--r/--r3/--r-rond` hoeken, `--t1..6` tekst, `--snel/--midden/--rustig` + `--curve` beweging, `--zweef` panelen over een foto |

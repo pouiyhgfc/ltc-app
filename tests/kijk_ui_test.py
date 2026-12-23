@@ -29,6 +29,20 @@ def maak_grote_map(bib):
         shutil.copyfile(bron, os.path.join(doel, f"IMG_202506{dag:02d}_10{minuut:02d}00.jpg"))
 
 
+def maak_zoekmap(bib):
+    """23 dec: foto's met een echte plek, om op te zoeken."""
+    import testdata
+    doel = os.path.join(bib, "2024", "Zoektest")
+    os.makedirs(doel, exist_ok=True)
+    for i, (naam, plek) in enumerate((("IMG_20241028_101500.jpg", (35.039, 135.729)), ("IMG_20241028_203000.jpg", (35.012, 135.768)),
+                                      ("IMG-20241028-WA0007.jpg", None), ("IMG_20241103_120000.jpg", (35.659, 139.7005)),
+                                      ("IMG_20241015_090000.jpg", (25.109, 121.845)))):
+        p = os.path.join(doel, naam)
+        testdata.plaatje(700 + i).save(p, quality=80)
+        if plek:
+            testdata.exif(p, f"-GPSLatitude={plek[0]}", "-GPSLatitudeRef=N", f"-GPSLongitude={plek[1]}", "-GPSLongitudeRef=E", "-Make=Xiaomi", "-Model=Redmi Note 15")
+
+
 def server(poort):
     root = tempfile.mkdtemp()
     cfg = laad_config(demo.maak_demo(os.path.join(root, "d"), opnieuw=True))
@@ -54,6 +68,7 @@ def server(poort):
     weg = os.path.join(cfg["bibliotheek"], "2022", "Weggooitest", "sub")
     os.makedirs(weg); Image.new("RGB", (64, 48)).save(os.path.join(weg, "w.jpg"))
     maak_grote_map(cfg["bibliotheek"])
+    maak_zoekmap(cfg["bibliotheek"])
     a, srv = appmod.start(cfg, poort=poort, browser=False, kijken=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{srv.server_address[1]}", srv, cfg
@@ -98,6 +113,98 @@ def test_mappen_en_raster(page):
     expect(page.locator('.kmap.aan[title="2026"]')).to_have_count(1)
     page.screenshot(path=os.path.join(SHOTS, "kijk-raster.png"))
     page.screenshot(path=os.path.join(TMP, "kijk_raster.png"))
+
+
+def test_zoeken(page, cfg):
+    """Zoeken: snelkeuzes, begrepen termen met kruisjes, ruimer zoeken, bekijken, weggooien + Ctrl+Z, en terug naar de map."""
+    map_voor = page.locator(".kmap.aan").get_attribute("title")
+    for _ in range(120):                                  # inlezen op de achtergrond afwachten
+        b = page.evaluate("async () => (await fetch('/api/zoek/begin')).json()")
+        if not b["bezig"] and any("Redmi" in t[0] for t in b["toestellen"]):
+            break
+        page.wait_for_timeout(500)
+    assert any("Redmi" in t[0] for t in b["toestellen"]), b
+    page.keyboard.press("/")
+    expect(page.locator("#zoekpaneel")).to_be_visible()
+    expect(page.locator("#zoekpaneel")).to_contain_text("Japan")
+    page.wait_for_timeout(300)
+    page.screenshot(path=os.path.join(SHOTS, "kijk-zoekpaneel.png"))
+    page.locator("#zoekpaneel .kchip", has_text="Kyoto").click()
+    expect(page.locator("#raster .kfoto")).to_have_count(2)
+    expect(page.locator("#zoekpaneel")).to_be_hidden()
+    expect(page.locator("#zoektermen .kchip")).to_have_text(["Kyoto"])
+    assert page.locator(".kmap.aan").count() == 0
+    # foto zonder locatie van dezelfde dag: pas erbij als je dat vraagt
+    page.locator("#zoekruim .klink").click()
+    expect(page.locator("#raster .kfoto")).to_have_count(3)
+    expect(page.locator("#raster .kfoto.vermoed")).to_have_count(1)
+    page.screenshot(path=os.path.join(SHOTS, "kijk-zoeken.png"))
+    # typen: laatste woord wordt afgemaakt; kruisje haalt precies dat stuk weg
+    page.locator("#zoek").fill("japan zonder video novem")
+    expect(page.locator("#zoektermen .kchip")).to_have_text(["Japan", "Niet: video's", "november"])
+    expect(page.locator("#raster .kfoto")).to_have_count(1)
+    page.locator("#zoektermen .kchip", has_text="november").click()
+    expect(page.locator("#raster .kfoto")).to_have_count(3)
+    assert page.locator("#zoek").input_value() == "japan zonder video"
+    # onbekend woord en tikfout
+    page.locator("#zoek").fill("kyto strand ")
+    expect(page.locator("#zoektermen .kchip.onbekend")).to_have_count(2)
+    expect(page.locator("#raster .kleegstaat")).to_be_visible()
+    page.locator(".klink", has_text="Kyoto").click()
+    expect(page.locator("#raster .kfoto")).to_have_count(2)
+    # bekijken: eigen map en plaats in het infopaneel, bladeren binnen het resultaat
+    page.locator("#zoek").fill("japan")
+    expect(page.locator("#raster .kfoto")).to_have_count(3)
+    page.locator("#raster .kfoto").first.click()
+    expect(page.locator("#teller")).to_have_text("1 van 3")
+    expect(page.locator("#mappad")).to_have_text("Zoektest")
+    page.keyboard.press("i")
+    expect(page.locator("#info")).to_contain_text("Shibuya")
+    expect(page.locator("#info")).to_contain_text("Redmi")
+    page.keyboard.press("i")
+    # weggooien en Ctrl+Z vanuit een zoekresultaat
+    n_map = page.locator('.kmap[title="2024/Zoektest"] .n')
+    voor = int(n_map.inner_text())
+    page.keyboard.press("Delete")
+    expect(page.locator("#teller")).to_have_text("1 van 2")
+    expect(n_map).to_have_text(str(voor - 1))
+    page.wait_for_timeout(300)
+    page.keyboard.press("Control+z")
+    expect(page.locator("#teller")).to_have_text("1 van 3", timeout=10000)
+    expect(n_map).to_have_text(str(voor))
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+    # volgorde omdraaien
+    eerste = page.locator("#raster .kfoto").first.get_attribute("data-pad")
+    page.locator("#zoekvolgorde").click()
+    expect(page.locator("#raster .kfoto").last).to_have_attribute("data-pad", eerste)
+    page.locator("#zoekvolgorde").click()
+    # Esc: terug naar de map van voor het zoeken; laatst gezocht wordt onthouden
+    page.keyboard.press("Control+f")
+    page.keyboard.press("Escape")
+    expect(page.locator(f'.kmap.aan[title="{map_voor}"]')).to_have_count(1)
+    expect(page.locator("#raster .kfoto").first).to_be_visible()
+    assert page.locator("#zoek").input_value() == ""
+    page.locator("#zoek").blur()
+    page.locator("#zoek").focus()
+    expect(page.locator("#zoekpaneel section").first).to_contain_text("japan")
+    page.locator("#zoek").blur()
+    # zoeken en dan een map kiezen: zoekveld leeg, map open
+    page.locator("#zoek").fill("japan")
+    expect(page.locator("#raster .kfoto")).to_have_count(3)
+    page.locator(f'.kmap[title="{map_voor}"]').click()
+    expect(page.locator(f'.kmap.aan[title="{map_voor}"]')).to_have_count(1)
+    assert page.locator("#zoek").input_value() == "" and page.locator("#zoektermen").count() == 0
+    # smal venster: zoekbalk past
+    page.set_viewport_size({"width": 560, "height": 700})
+    page.locator("#zoek").fill("japan video taiwan oktober ")
+    page.wait_for_timeout(500)
+    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "zoeken past niet op 560 px"
+    page.screenshot(path=os.path.join(TMP, "kijk_zoek_smal.png"))
+    page.set_viewport_size({"width": 1280, "height": 820})
+    page.locator("#zoekwis").click()
+    page.locator("#zoek").blur()
+    expect(page.locator(f'.kmap.aan[title="{map_voor}"]')).to_have_count(1)
 
 
 def test_groot_zoom_en_extras(page):
@@ -694,6 +801,7 @@ def route(pw, poort):
     page.on("pageerror", lambda e: fouten.append(str(e)))
     page.goto(base + "/")
     test_mappen_en_raster(page)
+    test_zoeken(page, cfg)
     test_groot_zoom_en_extras(page)
     test_videos(page)
     test_bewerk_foto(page, cfg)

@@ -1,0 +1,17 @@
+# Bekende plekken die niet (goed) in GeoNames staan: naam|andere naam;lat;lon;km;land. Vul gerust aan (daarna app opnieuw openen).
+Jiufen|Chiufen;25.1092;121.8447;2.5;TW
+Shifen;25.0430;121.7760;3;TW
+Ximending;25.0421;121.5077;0.8;TW
+Beitou;25.1370;121.5080;2.5;TW
+Yangmingshan;25.1550;121.5480;5;TW
+Maokong;24.9680;121.5880;2;TW
+Taroko;24.1580;121.6220;15;TW
+Kenting;21.9480;120.7800;10;TW
+Alishan;23.5110;120.8050;8;TW
+Sun Moon Lake|Zonnemaanmeer;23.8570;120.9160;6;TW
+Shibuya;35.6590;139.7005;1.8;JP
+Shinjuku;35.6910;139.7000;1.8;JP
+Harajuku;35.6702;139.7027;0.8;JP
+Ginza;35.6717;139.7650;0.9;JP
+Fuji|Mount Fuji|Fujisan;35.3606;138.7274;25;JP
+Mount Apo|Apo;6.9870;125.2710;10;PH

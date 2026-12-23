@@ -30,3 +30,11 @@ Onderzocht voor de bewerkmodus in LTC Foto's (vanilla JS + pywebview, offline, z
 - **Phosphor Icons** (`phosphor-icons/core` 2.1.1), MIT, 6 diktes als losse SVG. Gekozen voor de knoppen.
 - **Inter** en **Source Serif 4** (via Fontsource 5.3.2), OFL-1.1. Gekozen; lokaal in `static/`.
 - **open-claude-ui** (`Caho1/open-claude-ui`), MIT volgens de repo, maar gemaakt door de Claude-desktopapp te ontleden, en vooral React/Tailwind. Niet gebruiken.
+
+## Zoeken (23 dec 2026)
+
+- **GeoNames** cities1000 via **geonamescache** (MIT; data CC BY 4.0) + streeknamen uit `rg_cities1000.csv` van **reverse_geocoder** 1.5.1 (pakket LGPL, alleen de GeoNames-data gebruikt, geen code). Samen `kern/plekken.csv.gz`, gemaakt met `tools/maak_plekken.py`.
+- Taiwan staat er mager in (89 plaatsen), daarom `kern/plekken_eigen.txt` met o.a. Jiufen, Shifen en Kenting. Aanvullen mag.
+- **Immich** (AGPL): alleen het idee en de meettabel van modellen gebruikt, geen code. https://docs.immich.app/features/searching
+- Ronde 2: **SigLIP 2** (Google), snelle versie ViT-B-16: in de tabel van Immich 75,3% voor Nederlands bij 5,8 ms per opdracht; de zwaarste 80,1% bij 107,7 ms. Draaien met **onnxruntime** (MIT). Licentie van het model nog controleren bij het downloaden.
+- Ronde 3: **RapidOCR** (Apache 2.0), werkt offline met onnxruntime.
