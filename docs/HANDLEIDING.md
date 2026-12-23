@@ -97,6 +97,15 @@ Druk op **/** of **Ctrl + F**, of klik bovenin op de zoekbalk. Hij zoekt in je h
 - **Combineren:** `japan video november`. **Weglaten:** `taiwan zonder whatsapp`.
 - **`zonder locatie`** laat de foto's zien die nog geen plaats hebben.
 
+- **Wat er op de foto staat:** `strand`, `rode auto`, `eten kyoto`. Beste foto's eerst, met daaronder **Misschien**.
+- **Tekst en getallen op de foto:** `2580`, `12,50`, `boardingpass`, `台北`. Onder de foto staat welke regel hij vond.
+- **Letterlijk in de tekst:** tussen aanhalingstekens, `"2025"`. Zonder aanhalingstekens is dat het jaar.
+- **`strand zonder mensen`** laat foto's weg waar duidelijk mensen op staan. Aantallen (`2 honden`) kan hij niet betrouwbaar tellen.
+
+Het bekijken en lezen van je foto's gebeurt op de achtergrond zolang LTC Foto's open is en de laptop aan de lader zit. Sluit je de app,
+dan gaat hij de volgende keer verder. In het zoekveld zie je hoe ver hij is, met **Pauze**. Nieuwe laptop: eerst eenmalig
+`zoeken-beeld-installeren.bat` (ongeveer 1 GB).
+
 Onder de balk zie je hoe hij je opdracht begreep; klik op een kruisje om dat stuk weg te halen. **Ook tonen** voegt foto's zonder
 locatie toe die op dezelfde dagen zijn gemaakt of ontvangen (stippellijn). **Esc** wist en brengt je terug naar je map.
 Zoeken verandert niets aan je foto's. Het zoekbestand (`data/zoek.sqlite`) mag weg: het wordt vanzelf opnieuw gemaakt.

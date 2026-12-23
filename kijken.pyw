@@ -61,6 +61,8 @@ def main(argv=None):
     from kern import bewerken
     if not bewerken.sluit_af(300):                    # 22 dec: eerst de laatste bewerkingen afmaken
         print("Niet alle bewerkingen waren op tijd klaar; de originelen zijn ongewijzigd.")
+    from kern import beeld
+    beeld.sluit_alles()                               # 23 dec: inlezen stopt; gaat de volgende keer verder
     srv.shutdown()
     srv.server_close()
     return None

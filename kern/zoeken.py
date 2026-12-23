@@ -4,11 +4,11 @@ Eigen zoekbestand <werkmap>/zoek.sqlite (mag altijd weg, wordt opnieuw gemaakt),
   basis   datum, tijd, GPS: uit de metadata-cache (metacache), dus snel;
   extra   toestel, zelf ingevulde plaats en land, afmeting: één keer met ExifTool op de achtergrond.
 Een zoekopdracht wordt in termen geknipt (plaats, datum, soort, app, toestel, map, naam). Zelfde soort = of, andere
-soort = en. Wat hij niet kent komt terug in 'rest' (ronde 2: zoeken op wat er in beeld staat)."""
+soort = en. Wat hij niet kent gaat naar kern/beeld.py: staat het op de foto, of als tekst erin?"""
 import difflib, json, os, re, sqlite3, threading, time
 from collections import Counter
 from datetime import date, timedelta
-from kern import media, metacache, plaatsen, plekken
+from kern import beeld, media, metacache, plaatsen, plekken
 
 NAAM = "zoek.sqlite"
 VERSIE = 1                                         # ophogen als de basisgegevens anders berekend worden
@@ -227,10 +227,20 @@ def achtergrond(cfg, trips, stop, wacht_als=lambda: False):
         st["bezig"] = None
 
 
+def bekijken(cfg, trips, stop, wacht_als=lambda: False):
+    """Na achtergrond(): laat beeld_werker de foto's bekijken en lezen. Loopt zolang LTC Foto's open is."""
+    while not stop.is_set():                                     # elke 10 min kijken of er nieuwe bij zijn
+        try:
+            beeld.lees_in(cfg, rijen(cfg, trips())["rijen"], stop, wacht_als)
+        except Exception as e:
+            print(f"Foto's bekijken gestopt ({type(e).__name__}: {e})", flush=True)
+        stop.wait(600)
+
+
 # ---------- rijen in het geheugen ----------
 class Rij:
     __slots__ = ("pad", "naam", "map", "video", "dag", "tijd", "klok", "gps", "plek", "cc", "namen", "hoofd", "mapwoorden", "toestel", "app",
-                 "naamwoorden", "eigen", "af")
+                 "naamwoorden", "eigen", "af", "sleutel")
 
 
 def _leeg():
@@ -282,9 +292,10 @@ def _mapwoorden(rel):
 
 
 def _maak_rij(bib, t):
-    pad, dag, tijd, klok, la, lo, x = t
+    pad, dag, tijd, klok, la, lo, x, g, m = t
     r = Rij()
     r.pad, r.naam, r.dag, r.tijd, r.klok = pad, os.path.basename(pad), dag, tijd, klok or ""
+    r.sleutel = beeld.sleutel(pad, g, m)
     r.map = os.path.relpath(os.path.dirname(pad), bib).replace("\\", "/")
     r.video = os.path.splitext(pad)[1].lower() in media.VIDEO
     r.gps = [la, lo] if la is not None else None
@@ -320,7 +331,7 @@ def rijen(cfg, trips):
                 klaar, van = bijwerken(cfg, trips, direct=DIRECT)
                 c = _verbind(cfg)
                 try:
-                    ruw = c.execute("SELECT pad,dag,tijd,klok,la,lo,x FROM foto").fetchall()
+                    ruw = c.execute("SELECT pad,dag,tijd,klok,la,lo,x,g,m FROM foto").fetchall()
                 finally:
                     c.close()
                 break
@@ -347,7 +358,8 @@ def verouderd(cfg):
 def over(cfg, trips, pad):
     k = metacache._sleutel(pad)
     r = next((r for r in rijen(cfg, trips)["rijen"] if metacache._sleutel(r.pad) == k), None)
-    return {"plek": r.plek, "toestel": r.toestel, "map": r.map, "af": r.af} if r else {}
+    return {"plek": r.plek, "toestel": r.toestel, "map": r.map, "af": r.af,
+            "tekst": " · ".join(beeld.teksten(cfg).get(r.sleutel, ("",))[0].split("\n"))[:240]} if r else {}
 
 
 def _vocab(st):
@@ -409,6 +421,9 @@ def _datum_term(w, i, ruw, nu):
             label = f"{van}{f' t/m {tot}' if tot != van else ''} {MAAND_NL[mnd - 1]}" + (f" {jaar}" if jaar else "")
             return (j + (1 if jaar else 0) - i, "dag", label,
                     lambda r: bool(r.dag) and int(r.dag[5:7]) == mnd and van <= int(r.dag[8:]) <= tot and (not jaar or int(r.dag[:4]) == jaar))
+    if a == "dag" and i + 1 < n and re.fullmatch(r"\d{1,2}", w[i + 1]) and 1 <= int(w[i + 1]) <= 31:
+        dg = f"{int(w[i + 1]):02d}"
+        return 2, "dag", f"de {int(dg)}e van de maand", lambda r: bool(r.dag) and r.dag[8:] == dg
     if re.fullmatch(r"(?:19|20)\d\d", a):
         if i + 2 < n and w[i + 1] in ("tot", "t/m", "tm") and re.fullmatch(r"(?:19|20)\d\d", w[i + 2]):
             return 3, "jaar", f"{a} t/m {w[i + 2]}", _dagfilter(a + "-01-01", w[i + 2] + "-12-31")
@@ -471,22 +486,25 @@ def _woord_term(k, st, vocab):
     return v[2], v[1], _plek_term(k)
 
 
-def ontleed(tekst, st, nu=None):
+def ontleed(tekst, st, nu=None, namen_afmaken=True):
     """-> (termen, rest). Term: {soort, label, van, tot, niet, test, alt}; van/tot = plek in de tekst (voor het kruisje)."""
     nu = nu or date.today()
     vocab = _vocab(st)
-    stuk = [(m.start(), m.end(), m.group()) for m in re.finditer(r"[^\s,;\"]+", tekst)]
+    stuk = [(m.start(), m.end(), m[1] or m.group(), bool(m[1])) for m in re.finditer(r'"([^"]+)"|(?:\d+,\d+|[^\s,;"])+', tekst)]
     ruw = [s[2].strip("()[]?!.:") for s in stuk]
     w = [r.lower() if r.lower() in ("t/m",) else norm(r) for r in ruw]
     termen, rest, i, niet, niet_van = [], [], 0, False, None
 
-    def term(n, soort, label, test, alt=()):
+    def term(n, soort, label, test, alt=(), treft=None):
         nonlocal i, niet, niet_van
         termen.append({"soort": soort, "label": label, "van": niet_van if niet and niet_van is not None else stuk[i][0],
-                       "tot": stuk[i + n - 1][1], "niet": niet, "test": test, "alt": list(alt)})
+                       "tot": stuk[i + n - 1][1], "niet": niet, "test": test, "alt": list(alt), "treft": treft})
         i += n; niet, niet_van = False, None
     while i < len(w):
         a = w[i]
+        if stuk[i][3]:                                                   # tussen aanhalingstekens: letterlijk in de tekst op de foto
+            treft = _in_tekst(ruw[i], st)
+            term(1, "tekst", f"tekst: {ruw[i]}", lambda r, t=treft: r.sleutel in t, treft=treft); continue
         if not a:
             i += 1; continue
         if a in ("geen", "zonder", "niet", "met") and i + 1 < len(w) and w[i + 1] in ("locatie", "plaats", "gps", "locaties", "plek"):
@@ -498,7 +516,11 @@ def ontleed(tekst, st, nu=None):
             niet, niet_van = True, stuk[i][0]; ruw[i] = ruw[i][1:]; w[i] = a = norm(ruw[i])
         d = _datum_term(w, i, ruw, nu)
         if d:
-            term(*d); continue
+            alt = [{"tekst": f'"{ruw[i]}"', "van": stuk[i][0], "tot": stuk[i][1]}] if d[1] == "jaar" and d[0] == 1 and _in_tekst(ruw[i], st) else []
+            term(*d, alt); continue
+        if re.fullmatch(r"[2-9]", a) and i + 1 < len(w) and re.match(r"[^\W\d]{3}", w[i + 1]) and w[i + 1] not in SOORT:   # '2 honden': tellen kan niet
+            tel = (stuk[i][0], stuk[i][1]); i += 1
+            rest.append({"woord": ruw[i - 1], "van": tel[0], "tot": tel[1], "tip": None, "plaats": False, "tel": True, "niet": False}); continue
         if a in SOORT:
             vid = SOORT[a] == "video"
             term(1, "soort", "video's" if vid else "foto's", lambda r, v=vid: r.video == v); continue
@@ -517,11 +539,18 @@ def ontleed(tekst, st, nu=None):
             gevonden = (1,) + t if t else None
         if gevonden:
             term(*gevonden); continue
+        if re.search(r"\d", a):
+            t = _getal_term(ruw[i], st)
+            alt = [{"tekst": f"dag {int(a)}", "van": stuk[i][0], "tot": stuk[i][1]}] if re.fullmatch(r"\d{1,2}", a) and 1 <= int(a) <= 31 else []
+            if t:
+                term(1, *t[:3], alt, t[3]); continue
+            rest.append({"woord": ruw[i], "van": stuk[i][0], "tot": stuk[i][1], "tip": alt[0]["tekst"] if alt else None, "plaats": False, "getal": True, "niet": niet})
+            niet, niet_van = False, None; i += 1; continue
         t = _naam_term(a, ruw[i], st)
         if t:
             term(1, *t); continue
         kand = _afmaken(a, vocab) if i == len(w) - 1 and not tekst[-1:].isspace() and len(a) >= 3 else []
-        if kand:
+        if kand and (namen_afmaken or kand[0][2] in ("datum", "vast")):
             k = kand[0]
             alt = [{"tekst": x[1], "van": stuk[i][0], "tot": stuk[i][1]} for x in kand[1:4]]
             t = _datum_term([k[0]], 0, [k[0]], nu) if k[2] == "datum" else None
@@ -534,20 +563,32 @@ def ontleed(tekst, st, nu=None):
                 term(1, *_woord_term(k[0], st, vocab), alt)
             continue
         n, stad = next(((n, x) for n in range(min(4, len(w) - i), 0, -1) for x in [plekken.bekend(" ".join(w[i:i + n]))] if x), (1, None))
-        tip = _tip(a, vocab) if n == 1 else None                          # stad: bestaat, maar geen foto's daar
-        rest.append({"woord": stad or ruw[i], "van": stuk[i][0], "tot": stuk[i + n - 1][1], "tip": tip, "plaats": bool(stad)})
+        tip = kand[0][1] if kand else _tip(a, vocab) if n == 1 else None                          # stad: bestaat, maar geen foto's daar
+        rest.append({"woord": stad or ruw[i], "van": stuk[i][0], "tot": stuk[i + n - 1][1], "tip": tip, "plaats": bool(stad), "kan": bool(kand),
+                     "niet": niet})
         niet, niet_van = False, None
         i += n
     return termen, rest
 
 
+def _in_tekst(q, st):
+    """{sleutel: 1 of 2} van foto's waar dit getal of deze woorden in de tekst staan."""
+    if re.search(r"\d", q) and not re.search(r"[^\W\d]", q):
+        return {k: n for k, (_, p) in (st.get("tekst") or {}).items() if (n := beeld.getal_past(q, p))}
+    return {k: 2 for k, (_, p) in (st.get("tekst") or {}).items() if beeld.woorden_passen(q, p)}
+
+
+def _getal_term(ruw, st):
+    """Getal of code: in de tekst op de foto, en vanaf 4 tekens ook als stuk van de bestandsnaam (20251015, WA0012)."""
+    z, treft = ruw.lower(), _in_tekst(ruw, st)
+    naam = len(z) >= 4 and any(z in r.naam.lower() for r in st["rijen"])
+    if not naam and not treft:
+        return None
+    return "getal", ruw, lambda r: r.sleutel in treft or (naam and z in r.naam.lower()), treft
+
+
 def _naam_term(a, ruw, st):
-    """In de bestandsnaam. Met cijfers: elk stuk van de naam (20251015, WA0012); alleen letters: begin van een woord."""
-    if re.search(r"\d", a):
-        z = ruw.lower()
-        if len(z) < 4 or not any(z in r.naam.lower() for r in st["rijen"]):
-            return None
-        return "naam", ruw, lambda r: z in r.naam.lower()
+    """In de bestandsnaam: een heel woord."""
     if len(a) < 3 or not any(a == x for r in st["rijen"] for x in r.naamwoorden):
         return None
     return "naam", ruw, lambda r: a in r.naamwoorden
@@ -605,27 +646,77 @@ def _ruim(alle, termen):
     return _filter(rest, [t for t in termen if t not in plek])
 
 
-def zoek(cfg, trips, tekst, ruim=False, oudste=False, nu=None):
+def _past(cfg, st, zin):
+    """{sleutel: (score, seconde, in tekst)} voor woorden die geen gegeven zijn: op de foto te zien, of als tekst erin."""
+    uit = {k: (x, sec, False) for k, (x, sec) in beeld.scores(cfg, zin).items()}
+    for k in _in_tekst(zin, st):
+        uit[k] = (max(uit.get(k, (beeld.MISSCHIEN,))[0], beeld.MISSCHIEN) + .06, None, True)
+    return uit
+
+
+def zoek(cfg, trips, tekst, ruim=False, oudste=False, nu=None, volgorde=None):
     t0 = time.perf_counter()
     st = rijen(cfg, trips)
-    termen, rest = ontleed(tekst, st, nu)
-    raak = _filter(st["rijen"], termen) if termen else []
+    ziet = beeld.actief(cfg)
+    st["tekst"] = beeld.teksten(cfg) if ziet else {}
+
+    def zin(rest, niet=False):
+        return " ".join(tekst[x["van"]:x["tot"]] for x in rest if not x.get("getal") and not x.get("tel") and bool(x["niet"]) == niet)
+    termen, rest = ontleed(tekst, st, nu, namen_afmaken=not ziet)
+    past = _past(cfg, st, zin(rest)) if ziet and zin(rest) else {}
+    if ziet and any(x.get("kan") for x in rest) and not any(x[0] >= beeld.ZEKER for x in past.values()):
+        termen, rest = ontleed(tekst, st, nu)                    # 'kaoh' lijkt nergens op: toch afmaken tot Kaohsiung
+        past = _past(cfg, st, zin(rest)) if zin(rest) else {}
+    basis = _filter(st["rijen"], termen) if termen else st["rijen"] if past else []
+    kan_ruim = [r for r in _ruim(st["rijen"], termen)] if termen else []
+    weg = {k for k, x in _past(cfg, st, zin(rest, True)).items() if x[0] >= beeld.ZEKER * .85} if ziet and zin(rest, True) else set()
+    if past or weg:                                              # deze woorden zijn nu begrepen: gewone chips
+        begrepen = [x for x in rest if not x.get("getal") and not x.get("tel") and (weg if x["niet"] else past)]
+        rest = [x for x in rest if x not in begrepen]
+        termen += [{"soort": "beeld", "label": tekst[x["van"]:x["tot"]], "van": x["van"], "tot": x["tot"], "niet": x["niet"], "treft": None,
+                    "alt": [{"tekst": x["tip"], "van": x["van"], "tot": x["tot"]}] if x.get("kan") else []} for x in begrepen]
+        termen.sort(key=lambda x: x["van"])
+    raak = [r for r in basis if (not past or r.sleutel in past) and r.sleutel not in weg]
     al = {id(r) for r in raak}
-    extra_rij = [r for r in _ruim(st["rijen"], termen) if id(r) not in al] if termen else []
+    extra_rij = [r for r in kan_ruim if id(r) not in al and (not past or r.sleutel in past) and r.sleutel not in weg]
     vermoed = {id(r) for r in extra_rij} if ruim else set()
     lijst = raak + extra_rij if ruim else raak
-    lijst = sorted((r for r in lijst if r.klok), key=lambda r: (r.klok, r.naam.lower()), reverse=not oudste) + \
-        sorted((r for r in lijst if not r.klok), key=lambda r: r.naam.lower())
-    dagen = []
-    for r in lijst:
-        if not dagen or dagen[-1]["dag"] != r.dag:
-            dagen.append({"dag": r.dag, "items": []})
-        it = {"naam": r.naam, "pad": r.pad, "video": r.video, "tijd": r.tijd, "gps": r.gps, "map": r.map, "plek": r.plek, "toestel": r.toestel}
+    teksten = [t["treft"] for t in termen if t.get("treft") and not t["niet"]]
+    volgorde = volgorde or ("oud" if oudste else "best")
+
+    def item(r):
+        it = {"naam": r.naam, "pad": r.pad, "video": r.video, "dag": r.dag, "tijd": r.tijd, "gps": r.gps, "map": r.map, "plek": r.plek, "toestel": r.toestel}
         if id(r) in vermoed:
             it["vermoed"] = True
-        dagen[-1]["items"].append(it)
-    return {"q": tekst, "termen": [{k: v for k, v in t.items() if k != "test"} for t in termen], "rest": rest, "dagen": dagen,
-            "aantal": len(lijst), "ruim": len(extra_rij), "bezig": _bezig(st), "ms": round((time.perf_counter() - t0) * 1000)}
+        x = past.get(r.sleutel)
+        if (x and x[2]) or any(r.sleutel in t for t in teksten):
+            it["waarom"] = beeld.stukje(st["tekst"][r.sleutel][0], zin_alles)
+        elif x and x[1] is not None:
+            it["sec"] = x[1]
+        return it
+    zin_alles = " ".join(tekst[t["van"]:t["tot"]].strip('"') for t in termen if t["soort"] in ("beeld", "tekst", "getal"))
+    dagen = []
+    if past:                                                     # zeker eerst; wat er misschien op lijkt krijgt een eigen kopje
+        lijst.sort(key=lambda r: -past[r.sleutel][0])
+        zeker = [r for r in lijst if past[r.sleutel][0] >= beeld.ZEKER]
+        lijst = zeker + [r for r in lijst if past[r.sleutel][0] < beeld.ZEKER][:beeld.MAX_MISSCHIEN]
+        if volgorde == "best":
+            dagen = [{"dag": None, "kop": k, "items": [item(r) for r in x]} for k, x in (("Past goed", zeker), ("Misschien", lijst[len(zeker):])) if x]
+    elif teksten and volgorde == "best":                         # precies dit getal vóór een deel van een getal, en vóór bestandsnamen
+        rang = {id(r): max((t.get(r.sleutel, 0) for t in teksten), default=0) for r in lijst}
+        lijst.sort(key=lambda r: r.klok, reverse=True); lijst.sort(key=lambda r: -rang[id(r)])
+        dagen = [{"dag": None, "kop": k, "items": [item(r) for r in lijst if (rang[id(r)] > 0) == j]} for k, j in (("In de tekst op de foto", True), ("In de bestandsnaam", False))]
+        dagen = [d for d in dagen if d["items"]]
+    if not dagen:
+        lijst = sorted((r for r in lijst if r.klok), key=lambda r: (r.klok, r.naam.lower()), reverse=volgorde != "oud") + \
+            sorted((r for r in lijst if not r.klok), key=lambda r: r.naam.lower())
+        for r in lijst:
+            if not dagen or dagen[-1]["dag"] != r.dag:
+                dagen.append({"dag": r.dag, "items": []})
+            dagen[-1]["items"].append(item(r))
+    return {"q": tekst, "termen": [{k: v for k, v in t.items() if k not in ("test", "treft")} for t in termen], "rest": rest, "dagen": dagen,
+            "aantal": len(lijst), "ruim": len(extra_rij), "bezig": _bezig(st), "beeld": beeld.stand(cfg), "ziet": ziet,
+            "best": bool(past or teksten), "ms": round((time.perf_counter() - t0) * 1000)}
 
 
 def _bezig(st):
@@ -637,10 +728,11 @@ def begin(cfg, trips):
     """Voor het lege zoekveld: wat er in de bibliotheek zit, om op te klikken."""
     st = rijen(cfg, trips)
     r = st["rijen"]
+    beeld.voorladen(cfg)
 
     def top(waarden, n):
         return [[k, a] for k, a in Counter(x for x in waarden if x).most_common(n)]
-    return {"totaal": len(r), "zonder_locatie": sum(1 for x in r if x.gps is None and not x.eigen), "bezig": _bezig(st),
+    return {"totaal": len(r), "zonder_locatie": sum(1 for x in r if x.gps is None and not x.eigen), "bezig": _bezig(st), "beeld": beeld.stand(cfg), "ziet": beeld.actief(cfg),
             "landen": top((plaatsen.land_naam(x.cc) if x.cc else None for x in r), 12),
             "plaatsen": top((x.hoofd for x in r), 16),
             "jaren": sorted(top((x.dag[:4] if x.dag else None for x in r), 40), reverse=True)[:12],

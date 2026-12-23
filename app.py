@@ -9,7 +9,7 @@ sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
-from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken
+from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken, beeld
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
@@ -192,6 +192,7 @@ def _opwarmen(app, stop):
 def _zoeken_bijwerken(app, stop):
     _zachte_thread()
     zoeken.achtergrond(app.ctx.cfg, app.ctx.trips, stop, lambda: time.time() - _LAATST_GEVRAAGD[0] < 3)
+    zoeken.bekijken(app.ctx.cfg, app.ctx.trips, stop, lambda: time.time() - _LAATST_GEVRAAGD[0] < 3)
 
 
 def maak_handler(app):
@@ -355,7 +356,7 @@ def maak_handler(app):
                     t = app.taken.status() or {}
                     return self._json(overzicht(ctx, f"{t.get('id')}:{t.get('fase')}"))
                 if p == "/api/zoek":                        # 23 dec: zoeken in de hele bibliotheek (alleen lezen)
-                    return self._json(zoeken.zoek(ctx.cfg, ctx.trips(), q.get("q", [""])[0][:200], ruim="ruim" in q, oudste="oudste" in q))
+                    return self._json(zoeken.zoek(ctx.cfg, ctx.trips(), q.get("q", [""])[0][:200], ruim="ruim" in q, volgorde=q.get("volgorde", [None])[0]))
                 if p == "/api/zoek/over":                   # plaats en toestel voor het infopaneel
                     return self._json(zoeken.over(ctx.cfg, ctx.trips(), q.get("pad", [""])[0]))
                 if p == "/api/zoek/begin":
@@ -422,6 +423,9 @@ def maak_handler(app):
                         return self._json({"fout": "geen toegang"}, 403)
                 if app.kijken and p not in KIJK_MAG:       # 19 dec: in LTC Foto's alleen weggooien en Ctrl+Z
                     return self._json({"fout": "alleen kijken"}, 403)
+                if p == "/api/zoek/pauze":                  # inlezen voor zoeken op beeld even stil of verder
+                    beeld.pauzeer(bool(body.get("aan")))
+                    return self._json({"beeld": beeld.stand(ctx.cfg)})
                 if p.startswith("/api/proef/"):
                     return self._json({"id": app.taken.start_proef(p.rsplit("/", 1)[1])})
                 if p == "/api/uitvoeren":
@@ -511,7 +515,7 @@ def videobeeld(pad, maat=1600, threads=2):
     return None
 
 
-KIJK_MAG = {"/api/bib/weggooien", "/api/bib/ongedaan", "/api/bib/map/weggooien"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
+KIJK_MAG = {"/api/zoek/pauze", "/api/bib/weggooien", "/api/bib/ongedaan", "/api/bib/map/weggooien"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
 
 
 def start(cfg, poort=None, browser=True, kijken=False):

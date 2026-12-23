@@ -80,6 +80,7 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 .kfoto:hover img { transform: scale(1.03); }
 .kfoto.sel { box-shadow: inset 0 0 0 3px var(--accent); }
 .kfoto.sel img { opacity: .92; }
+.kwaarom { position: absolute; left: 6px; right: 6px; bottom: 6px; width: fit-content; max-width: calc(100% - 12px); box-sizing: border-box; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .68); color: #fff; font: 400 12px/1.35 var(--romp); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .kfoto.vermoed:not(.sel)::after { content: ""; position: absolute; inset: 0; border: 2px dashed rgba(255, 255, 255, .75); border-radius: inherit; pointer-events: none; }
 .kleegstaat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--a3); padding: 48px 20px; color: var(--zacht); text-align: center; }
 .kleegstaat .kico { opacity: .8; }

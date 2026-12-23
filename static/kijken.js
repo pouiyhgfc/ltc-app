@@ -45,7 +45,7 @@ const _maatInit = opslag.lees("maat", "m");
 const _volInit = opslag.lees("vol", null);
 const _jarenInit = opslag.lees("jaren_dicht", []);
 
-let bron = "", oudsteEerst = opslag.lees("zoek_oudste", false) === true, voorZoeken = null;   // bron: wat er in het raster staat (map of zoekopdracht)
+let bron = "", voorZoeken = null;   // bron: wat er in het raster staat (map of zoekopdracht)
 let boom = [], open = null, items = [], dagen = [], index = -1, sel = new Set(), bezig = false;
 let rasterMaat = ["s", "m", "l"].includes(_maatInit) ? _maatInit : "m";
 let ingeklapt = new Set(Array.isArray(_jarenInit) ? _jarenInit : []);
@@ -174,16 +174,10 @@ function vindRijBuur(knoppen, idx, richting) {
 function toonZoekresultaat(r, naam) {
   const zelfde = bron === naam && items.length === r.aantal && !r.bezig;
   bron = naam; sel = new Set();
-  dagen = r.dagen.map((d) => ({ ...d, items: d.items.map((it) => ({ ...it, dag: d.dag })) }));
+  dagen = r.dagen.map((d) => ({ ...d }));                          // elke foto heeft zijn eigen dag: bij 'Beste eerst' is er geen dagkop
   items = dagen.flatMap((d) => d.items);
   tekenRaster();
   if (!zelfde) $("raster").scrollTop = 0;
-}
-
-function zetOudsteEerst() {
-  oudsteEerst = !oudsteEerst;
-  opslag.schrijf("zoek_oudste", oudsteEerst);
-  Zoek.herlaad();
 }
 
 function rasterKop() {
@@ -198,7 +192,7 @@ function rasterKop() {
       el("h1", { title: open || "" }, open ? mapLabel(open) : "Zoekresultaat"),
       el("div", { class: "kmapmeta" }, open || items.length ? periodeTekst(dagen, items) : "0 foto's")),
     el("div", { class: "krasterkop-acties" },
-      open ? null : el("button", { class: "knop", type: "button", id: "zoekvolgorde", title: "Volgorde omdraaien", onclick: zetOudsteEerst }, icoon("wissel", 18), oudsteEerst ? "Oudste eerst" : "Nieuwste eerst"), maten,
+      open ? null : el("button", { class: "knop", type: "button", id: "zoekvolgorde", title: "Volgorde omdraaien", onclick: Zoek.andereVolgorde }, icoon("wissel", 18), Zoek.volgordeTekst), maten,
       !open || beschermd(open) ? null : el("button", { class: "knop", type: "button", id: "mapweg",
         "aria-label": "Map weggooien", title: "Deze map weggooien (naar de quarantaine)", onclick: vraagMapWeg }, icoon("weg", 18), "Map weggooien")));
 }
@@ -207,11 +201,12 @@ function tekenRaster() {
   $("raster").dataset.maat = rasterMaat;
   let pos = 0;
   vul($("raster"), rasterKop(), ...(Zoek.actief ? Zoek.kop(items.length) : []), ...(items.length ? dagen.map((d) => el("section", { class: "kdagblok" },
-    el("div", { class: "kdag" }, `${dagTekst(d.dag)} · ${d.items.length}`),
+    el("div", { class: "kdag" }, `${d.kop || dagTekst(d.dag)} · ${d.items.length}`),
     el("div", { class: "kgrid" }, d.items.map((it) => {
       const i = pos++;
       return el("button", { class: "kfoto" + (it.video ? " video" : "") + (it.vermoed ? " vermoed" : "") + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, "data-i": String(i), title: it.plek ? `${it.naam} · ${it.plek}` : it.naam },
-        kijkThumb(it.pad, it.naam));            // het afspeelteken zit al in de miniatuur
+        kijkThumb(it.pad, it.naam),             // het afspeelteken zit al in de miniatuur
+        it.waarom ? el("span", { class: "kwaarom", title: it.waarom }, it.waarom) : null);
     }))))
     : Zoek.actief ? [] : [legeStaat("leeg", "Deze map is leeg.", 88)]));
 }
@@ -466,7 +461,7 @@ function tekenInfo() {
     ["Naam", it.naam],
     ["Datum", dagTekst(it.dag) + (it.tijd ? ` · ${it.tijd}` : "")],
     ["Map", it.map || open || "–"],
-    ["Plaats", over.plek || null], ["Toestel", over.toestel || null],
+    ["Plaats", over.plek || null], ["Tekst", over.tekst || null], ["Toestel", over.toestel || null],
     it.gps && it.gps.length === 2 ? ["GPS", `${Number(it.gps[0]).toFixed(5)}, ${Number(it.gps[1]).toFixed(5)}`] : null,
     ["Afmeting", afm],
     ["Video", it.video ? "Ja" : "Nee"],
@@ -886,7 +881,6 @@ document.addEventListener("keydown", verwerkToets);
 Zoek.init({
   toast, opslag,
   isGroot: groot,
-  oudste: () => oudsteEerst,
   toonResultaat: toonZoekresultaat,
   begint: () => { if (open) voorZoeken = { map: open, y: $("raster").scrollTop }; open = null; sel = new Set(); tekenMappen(); },
   terug: () => {                                                       // Esc of leeg veld: terug naar de map en plek van voor het zoeken

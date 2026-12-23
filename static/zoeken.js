@@ -4,9 +4,9 @@
 
 const Zoek = (() => {
   const ICOON = { plaats: "locatie", locatie: "locatie", dag: "datum", jaar: "datum", maand: "datum", weekdag: "datum", periode: "datum",
-    dagdeel: "datum", soort: "speel", app: "tel", toestel: "foto", map: "map", naam: "lijst" };
+    dagdeel: "datum", soort: "speel", app: "tel", toestel: "foto", map: "map", naam: "lijst", beeld: "beeld", getal: "lijst", tekst: "lijst" };
   const veld = document.getElementById("zoek"), paneel = document.getElementById("zoekpaneel"), wis = document.getElementById("zoekwis");
-  let api = null, actief = false, stand = null, ruim = false, beurt = 0, typTimer = 0, bezigTimer = 0;
+  let api = null, actief = false, stand = null, ruim = false, beurt = 0, typTimer = 0, bezigTimer = 0, volgorde = "best";
 
   const aantalTekst = (n) => n.toLocaleString("nl-NL");
   const chip = (attrs, ...kinderen) => el("button", { class: "kchip", type: "button", ...attrs }, ...kinderen);
@@ -17,11 +17,11 @@ const Zoek = (() => {
     clearTimeout(bezigTimer);
     let r;
     try {
-      r = await API.get("/api/zoek?q=" + encodeURIComponent(q) + (ruim ? "&ruim=1" : "") + (api.oudste() ? "&oudste=1" : ""));
+      r = await API.get("/api/zoek?q=" + encodeURIComponent(q) + (ruim ? "&ruim=1" : "") + "&volgorde=" + volgorde);
     } catch (e) { if (mijn === beurt) api.toast(e.message || "Zoeken lukte niet."); return; }
     if (mijn !== beurt || !actief) return;                         // er is intussen verder getypt of een map geopend
     stand = r;
-    api.toonResultaat(r, `zoek:${q}|${ruim}|${api.oudste()}`);
+    api.toonResultaat(r, `zoek:${q}|${ruim}|${volgorde}`);
     if (naTonen) naTonen();
     if (r.bezig) bezigTimer = setTimeout(() => { if (actief && !api.isGroot()) haal(); }, 3000);
   }
@@ -31,8 +31,8 @@ const Zoek = (() => {
     toonPaneel(!veld.value.trim() && document.activeElement === veld);
     clearTimeout(typTimer);
     if (!veld.value.trim()) { if (actief) sluit(true); return; }
-    if (!actief) { actief = true; ruim = false; api.begint(); }
-    typTimer = setTimeout(() => haal(), 200);
+    if (!actief) { actief = true; ruim = false; volgorde = "best"; api.begint(); }
+    typTimer = setTimeout(() => haal(), 280);
   }
 
   function zet(tekst) {
@@ -70,7 +70,13 @@ const Zoek = (() => {
     const alt = stand.termen.flatMap((x) => x.alt);
     if (alt.length) regels.push(el("p", { class: "kzoekregel" }, "Of bedoel je ", alt.flatMap((a, i) => [i ? ", " : "", link(a.tekst, () => zet(knip(a.van, a.tot, a.tekst)))]), "?"));
     for (const x of stand.rest) {
-      regels.push(el("p", { class: "kzoekregel" }, x.plaats ? `Je hebt geen foto's met een locatie in ${x.woord}.` : `‘${x.woord}’ vind ik niet bij plaats, datum, map of naam.`,
+      if (x.tel) { regels.push(el("p", { class: "kzoekregel" }, "Tellen lukt niet betrouwbaar, dus het aantal telt niet mee.")); continue; }
+      if (x.getal) {
+        regels.push(el("p", { class: "kzoekregel" }, `‘${x.woord}’ staat niet in een bestandsnaam${stand.ziet ? " of in tekst op een foto" : ""}.`,
+          x.tip ? [" Zoek je de dag, typ dan ", link(x.tip, () => zet(knip(x.van, x.tot, x.tip))), "."] : ""));
+        continue;
+      }
+      regels.push(el("p", { class: "kzoekregel" }, x.plaats ? `Je hebt geen foto's met een locatie in ${x.woord}.` : `‘${x.woord}’ ${stand.ziet ? "vind ik nergens, ook niet op de foto's zelf." : "vind ik niet bij plaats, datum, map of naam."}`,
         x.tip ? [" Bedoel je ", link(x.tip, () => zet(knip(x.van, x.tot, x.tip))), "?"] : ""));
     }
     if (stand.ruim) {
@@ -80,8 +86,28 @@ const Zoek = (() => {
         link(ruim ? "Verbergen" : "Ook tonen", () => { ruim = !ruim; haal(); })));
     }
     if (stand.bezig) regels.push(el("p", { class: "kzoekregel", id: "zoekbezig" }, `Je foto's worden nog ingelezen: ${Math.floor(100 * stand.bezig.klaar / stand.bezig.totaal)}%.`));
+    if (stand.beeld && (stand.best || stand.rest.length)) regels.push(beeldRegel(stand.beeld));
     return [el("div", { class: "kchips", id: "zoektermen" }, t, onbekend), ...regels,
       aantal ? null : el("div", { class: "kleegstaat" }, icoon("zoek", 48), el("p", {}, stand.bezig ? "Nog niets gevonden." : "Niets gevonden. Haal een woord weg of probeer iets anders."))];
+  }
+
+  // 23 dec: hoe ver is het bekijken van de foto's, met pauze
+  function beeldRegel(b) {
+    const doel = b.fase === "tekst" ? "Tekst op je foto's lezen" : "Je foto's bekijken";
+    const p = el("p", { class: "kzoekregel", id: "zoekbeeld" }, `${doel}: ${aantalTekst(b.klaar)} van ${aantalTekst(b.totaal)}`,
+      b.pauze ? " (gepauzeerd). " : b.accu ? " (wacht tot de laptop aan de lader zit). " : ". ",
+      link(b.pauze ? "Verder" : "Pauze", async () => {
+        const r = await API.post("/api/zoek/pauze", { aan: !b.pauze });
+        if (r.beeld) p.replaceWith(beeldRegel(r.beeld));
+      }));
+    return p;
+  }
+
+  function andereVolgorde() {
+    const rij = stand && stand.best ? ["best", "nieuw", "oud"] : ["nieuw", "oud"];
+    const nu = rij.includes(volgorde) ? volgorde : "nieuw";
+    volgorde = rij[(rij.indexOf(nu) + 1) % rij.length];
+    haal();
   }
 
   const link = (tekst, doe) => el("button", { class: "klink", type: "button", onclick: doe }, tekst);
@@ -100,12 +126,13 @@ const Zoek = (() => {
     const recent = api.opslag.lees("zoek_recent", []);
     const landen = b.landen.slice(0, 8), al = new Set(landen.map((x) => x[0].toLowerCase()));
     vul(paneel,
-      el("p", { class: "kzoekregel" }, "Combineer gerust: ", link("japan video", () => zet("japan video ")), ", ", link("vorige maand", () => zet("vorige maand ")), " of ",
+      el("p", { class: "kzoekregel" }, "Combineer gerust: ", b.ziet ? link("strand japan", () => zet("strand japan ")) : link("japan video", () => zet("japan video ")), ", ", link("vorige maand", () => zet("vorige maand ")), " of ",
         link("taiwan zonder whatsapp", () => zet("taiwan zonder whatsapp ")), "."),
       rij("Laatst gezocht", (Array.isArray(recent) ? recent : []).map((x) => [x]), "zoek"),
       rij("Landen", landen), rij("Plaatsen", b.plaatsen.filter((x) => !al.has(x[0].toLowerCase())).slice(0, 12)),
       rij("Jaren", b.jaren), rij("Soort", [...b.soorten.filter((x) => x[1]), ["zonder locatie", b.zonder_locatie]].filter((x) => x[1])),
       rij("Toestel", b.toestellen.slice(0, 5)),
+      b.beeld ? beeldRegel(b.beeld) : null,
       b.bezig ? el("p", { class: "kzoekregel" }, `Je foto's worden nog ingelezen: ${Math.floor(100 * b.bezig.klaar / b.bezig.totaal)}%.`) : null);
   }
 
@@ -125,6 +152,8 @@ const Zoek = (() => {
     init(a) { api = a; },
     get actief() { return actief; },
     focus() { veld.focus(); veld.select(); },
+    andereVolgorde,
+    get volgordeTekst() { return volgorde === "oud" ? "Oudste eerst" : volgorde === "best" && stand && stand.best ? "Beste eerst" : "Nieuwste eerst"; },
     herlaad: haal, sluit, kop, onthoud,
   };
 })();

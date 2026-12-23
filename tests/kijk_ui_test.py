@@ -207,6 +207,54 @@ def test_zoeken(page, cfg):
     expect(page.locator(f'.kmap.aan[title="{map_voor}"]')).to_have_count(1)
 
 
+def test_zoeken_beeld(page, cfg):
+    """Zoeken op wat er op de foto staat en op tekst: kopjes, reden, volgorde, pauze (met nagebootst model)."""
+    import numpy as np
+    from kern import beeld, beeld_werker, zoeken as zk
+    sl = {r.naam: r.sleutel for r in zk.rijen(cfg, [])["rijen"]}
+    c = beeld_werker.maak_db(beeld._db(cfg))
+    with c:
+        for n, x in (("IMG_20241028_101500.jpg", .14), ("IMG_20241103_120000.jpg", .12), ("IMG_20241015_090000.jpg", .08)):
+            v = np.zeros(768, "f2"); v[0] = x
+            c.execute("INSERT INTO beeld VALUES(?,?,?)", (sl[n], None, v.tobytes()))
+        c.execute("INSERT INTO tekst VALUES(?,?)", (sl["IMG_20241028_203000.jpg"], "Kassa 3\nTotaal 2580 yen"))
+    c.close(); beeld._M.clear()
+    oud = beeld.geinstalleerd, beeld.woordvector, beeld.voorladen, beeld._IN["stand"]
+    een = np.zeros(768, "f4"); een[0] = 1
+    beeld.geinstalleerd, beeld.voorladen = (lambda cfg: True), (lambda cfg: None)
+    beeld.woordvector = lambda cfg, q: een if q == "strand" else een * 0
+    beeld._IN["stand"] = {"fase": "beeld", "klaar": 1200, "totaal": 8952, "accu": False}
+    try:
+        page.locator("#zoek").fill("strand")
+        expect(page.locator(".kdag")).to_have_text(["Past goed · 2", "Misschien · 1"])
+        expect(page.locator("#zoektermen .kchip")).to_have_text(["strand"])
+        expect(page.locator("#zoekvolgorde")).to_have_text("Beste eerst")
+        expect(page.locator("#zoekbeeld")).to_contain_text("1.200 van 8.952")
+        page.locator("#zoekbeeld .klink").click()
+        expect(page.locator("#zoekbeeld")).to_contain_text("gepauzeerd")
+        page.locator("#zoekbeeld .klink").click()
+        expect(page.locator("#zoekbeeld .klink")).to_have_text("Pauze")
+        page.wait_for_timeout(300)
+        page.screenshot(path=os.path.join(SHOTS, "kijk-zoeken-beeld.png"))
+        page.locator("#zoekvolgorde").click()
+        expect(page.locator("#zoekvolgorde")).to_have_text("Nieuwste eerst")
+        expect(page.locator(".kdag")).to_have_count(3)
+        page.locator("#zoek").fill("2580")
+        expect(page.locator(".kwaarom")).to_have_text("Totaal 2580 yen")
+        expect(page.locator(".kdag").first).to_contain_text("oktober")
+        page.locator("#raster .kfoto").first.click()
+        page.keyboard.press("i")
+        expect(page.locator("#info")).to_contain_text("Kassa 3 · Totaal 2580 yen")
+        page.keyboard.press("i")
+        page.keyboard.press("Escape")
+        page.locator("#zoek").fill("2 strand")
+        expect(page.locator(".kzoekregel", has_text="Tellen lukt niet")).to_have_count(1)
+        page.locator("#zoekwis").click()
+        page.locator("#zoek").blur()
+    finally:
+        beeld.geinstalleerd, beeld.woordvector, beeld.voorladen, beeld._IN["stand"] = oud
+
+
 def test_groot_zoom_en_extras(page):
     heic = page.locator('.kfoto[data-pad$="heic-test.heic"]')
     expect(heic).to_have_count(1)
@@ -802,6 +850,7 @@ def route(pw, poort):
     page.goto(base + "/")
     test_mappen_en_raster(page)
     test_zoeken(page, cfg)
+    test_zoeken_beeld(page, cfg)
     test_groot_zoom_en_extras(page)
     test_videos(page)
     test_bewerk_foto(page, cfg)
