@@ -155,7 +155,9 @@ function ActieFlow(c, naam, opties = {}) {
     const v = await API.get("/api/vereisten/" + naam);
     if (!actief()) return false;
     verKop.textContent = naKlaar ? "Voor een volgende ronde" : "Klaar om te starten?";
-    ver.replaceChildren(...v.map((x) => el("li", { class: x.ok ? "ok" : naKlaar ? "rust" : "nee" }, x.tekst)));
+    ver.replaceChildren(...v.map((x) => el("li", { class: x.ok ? "ok" : naKlaar ? "rust" : "nee" },
+      x.ok ? icoon("check", 16) : naKlaar ? el("span", { class: "ver-streep", "aria-hidden": "true" }, "–") : icoon("sluit", 16),
+      el("span", {}, x.tekst))));
     return v.every((x) => x.ok);
   };
   laadVereisten();
@@ -319,8 +321,8 @@ async function TwijfelPaneel(c) {
       el("p", {}, uitleg), extra || null);
     vul(c, el("div", { class: "tw" },
       el("header", { class: "tw-kop" }, el("h2", {}, `Nakijken · geval ${totaal - lijst.length + 1} van ${totaal}`),
-        el("div", { class: "knoppen" }, el("button", { class: "knop stil", "aria-label": "Vorige", onclick: () => { i = (i - 1 + lijst.length) % lijst.length; teken(); } }, "←"),
-          el("button", { class: "knop stil", "aria-label": "Volgende", onclick: () => { i = (i + 1) % lijst.length; teken(); } }, "→"))),
+        el("div", { class: "knoppen" }, el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Vorige", title: "Vorige (←)", onclick: () => { i = (i - 1 + lijst.length) % lijst.length; teken(); } }, icoon("terug", 18)),
+          el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Volgende", title: "Volgende (→)", onclick: () => { i = (i + 1) % lijst.length; teken(); } }, icoon("verder", 18)))),
       el("div", { class: "tw-balk" }, el("div", { style: `width:${Math.round(100 * (totaal - lijst.length) / totaal)}%` })),
       el("div", { class: "tw-waarom" }, g.waarom || g.reden),
       el("div", { class: "tw-paar" }, kaart(g, "nieuw"), kaart(g, "oud")),
@@ -362,8 +364,8 @@ async function TripsPaneel(c) {
       el("td", {}, veld(t, "naam", "text"), t.map ? el("small", { class: "trips-map" }, t.map) : null),
       el("td", {}, veld(t, "van", "date")), el("td", {}, veld(t, "tot", "date")),
       el("td", { class: "getal" }, t.map ? String(t.foto_s) : ""),
-      el("td", {}, t.map ? el("button", { class: "knop stil weghalen", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.zet("info", "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren."); } },
-        el("span", { class: "lang" }, "Weghalen"), el("span", { class: "kort", "aria-hidden": "true" }, "✕")) : null));
+      el("td", {}, t.map ? el("button", { class: "knop stil weghalen", type: "button", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.zet("info", "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren."); } },
+        el("span", { class: "lang" }, "Weghalen"), el("span", { class: "kort", "aria-hidden": "true" }, icoon("sluit", 16))) : null));
     return tr;
   };
   const body = el("tbody");
