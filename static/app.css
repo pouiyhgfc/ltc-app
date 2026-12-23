@@ -1,7 +1,5 @@
-/* LTC-app: zijbalk + schermen. Blauw van de Bannan-lijn (Taipei) uit ontwerp B. */
-:root { --accent: #0070bd; --lijnkleur: #0070bd; --tekst: #14213d; --zacht: #56637a; --lijn: #d9dee7; --vlak: #fff; --zijbalk: #f3f5f8; }
+/* LTC-app: zijbalk + schermen. Kleuren, letters en maten komen uit thema.css. */
 html, body { height: 100%; }
-body { background: #fff; }
 .app { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100vh; }
 .zijbalk { background: var(--zijbalk); border-right: 1px solid var(--lijn); padding: 28px 14px 24px; display: flex; flex-direction: column; gap: 2px; overflow-x: hidden; }
 .zijbalk .merk { font: 500 22px var(--kop); padding: 0 12px 22px; letter-spacing: 0; color: var(--tekst); }

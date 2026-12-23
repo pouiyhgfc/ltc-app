@@ -43,7 +43,6 @@ def test_contrast():
         assert (b + .05) / (a + .05) >= 4.5, (voor, achter)
 
 
-@pytest.mark.xfail(reason="wordt per scherm omgezet (docs/antigravity-ontwerp.md); haal dit weg als alles om is")
 def test_geen_emoji():
     rest = {os.path.basename(p): sorted(set(EMOJI.findall(lees(p)))) for p in TEKST if EMOJI.search(lees(p))}
     assert not rest, rest
