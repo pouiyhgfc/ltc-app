@@ -24,3 +24,9 @@ Onderzocht voor de bewerkmodus in LTC Foto's (vanilla JS + pywebview, offline, z
 - **ExifTool** (al geïnstalleerd) — **Perl Artistic 1.0 / GPL-1+**, actief. Gebruikt als los proces (`-tagsFromFile` via `kern.media.sessie` / `-stay_open`) om datum, tijd, GPS en XMP foutloos mee te kopiëren.
 - **FFmpeg** (via **imageio-ffmpeg 0.8.2**, al geïnstalleerd) — **LGPL/GPL** (afhankelijk van build, alleen als los proces aangeroepen). Verliesvrij knippen (`-c copy`), geluid uit (`-an`), display-matrix rotatie (`-display_rotation`), frame-extractie en hercoderen.
 - **LosslessCut** (`mifi/lossless-cut`) — **GPL-2.0-or-later** (losse Electron-app). **Geen code overnemen**; wel een goed UX- en FFmpeg-voorbeeld (verliesvrij knippen op keyframes, in/uit-punten, duidelijke melding bij keyframe-verschuiving).
+
+## Nieuw ontwerp (23 dec 2026)
+
+- **Phosphor Icons** (`phosphor-icons/core` 2.1.1), MIT, 6 diktes als losse SVG. Gekozen voor de knoppen.
+- **Inter** en **Source Serif 4** (via Fontsource 5.3.2), OFL-1.1. Gekozen; lokaal in `static/`.
+- **open-claude-ui** (`Caho1/open-claude-ui`), MIT volgens de repo, maar gemaakt door de Claude-desktopapp te ontleden, en vooral React/Tailwind. Niet gebruiken.
