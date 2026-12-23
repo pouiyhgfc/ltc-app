@@ -25,7 +25,7 @@ Drie schermen als klikbaar voorbeeld: Start, Bibliotheek, LTC Foto's met bewerkp
 Idries kiest; pas daarna wordt er gebouwd.
 
 ## Fase 2: eigen iconen (Claude)
-Ongeveer 14 iconen op een raster van 24 x 24, lijn 1,75, afgeronde einden, plus één oranje accentvlak: Start, Ophalen, Sorteren, Nakijken, Naar telefoon, Bibliotheek, Trips, Albums, Quarantaine, Back-up, Datums, Bewerken, en twee grotere tekeningen voor "map is leeg" en "alles klaar". De rest komt uit Phosphor. Ze vervangen alle emoji en losse tekens (🗑 📁 ✎ ↻ enz.).
+Ongeveer 14 iconen op een raster van 24 x 24, lijn 1,75, afgeronde einden, één kleur (die van de tekst) met een zachte vulling van 17% in dezelfde tint; geen oranje in iconen: Start, Ophalen, Sorteren, Nakijken, Naar telefoon, Bibliotheek, Trips, Albums, Quarantaine, Back-up, Datums, Bewerken, en twee grotere tekeningen voor "map is leeg" en "alles klaar". De rest komt uit Phosphor. Ze vervangen alle emoji en losse tekens (🗑 📁 ✎ ↻ enz.).
 
 ## Fase 3: fundament (Claude)
 - `static/thema.css`: alle maten op één plek: afstanden 4/8/12/16/24/32, hoeken 6/10/16, drie schaduwen, tekstmaten 12/13/15/18/24/32, tijden 80/150/240 ms en twee bewegingscurves.
@@ -42,3 +42,9 @@ Hele testreeks, laden van een map met 300+ foto's niet langzamer dan nu, veiligh
 
 ## Extra, alleen als Idries het wil
 Licht thema (crème) naast donker.
+
+## Keuze van Idries (23 dec)
+- **Start en Bibliotheek: stijl A.** **Foto bewerken: stijl B** (foto schermvullend, zwevende panelen).
+- Iconen in één kleur. Wit met oranje vindt hij lelijk. Oranje alleen voor de hoofdknop en voor wat gekozen is.
+- Toegevoegd door Claude: knop "Panelen verbergen" in het bewerkscherm, omdat de panelen over de foto liggen.
+- Ontwerp: https://claude.ai/artifact/1Ze3EmkiBNP1SDTy64JM3x (pagina "Gekozen ontwerp").
