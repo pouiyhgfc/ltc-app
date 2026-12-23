@@ -105,10 +105,15 @@ const opStatus = (f) => { FB.luisteraars.push(f); if (FB.status) f(FB.status); r
 const actie = (naam) => FB.acties.find((a) => a.naam === naam) || { naam, titel: naam, uitleg: "" };
 const lamp = (id) => (FB.status ? FB.status.lampjes.find((l) => l.id === id) : null) || {};
 
-function renderLampjes(c) {
+function renderLampjes(c, letop) {
   opStatus((s) => {
-    vul(c, ...s.lampjes.map((l) =>
-      el("span", { class: `lamp lamp-${l.kleur}`, title: `${l.naam}: ${l.tekst}` }, el("i", { "aria-hidden": "true" }), el("b", {}, l.naam), " ", l.tekst)));
+    const rij = (l) => el("span", { class: `lamp lamp-${l.kleur}`, title: `${l.naam}: ${l.tekst}` }, el("i", { "aria-hidden": "true" }), el("b", {}, l.naam), " ", l.tekst);
+    vul(c, ...s.lampjes.map(rij));
+    if (letop) {
+      const waarschuwingen = s.lampjes.filter((l) => l.kleur === "rood" || l.kleur === "oranje");
+      letop.hidden = !waarschuwingen.length;
+      vul(letop, ...waarschuwingen.map((l) => el("span", { class: `lamp-kort lamp-${l.kleur}`, title: `${l.naam}: ${l.tekst}` }, el("i", { "aria-hidden": "true" }), l.naam)));
+    }
   });
 }
 

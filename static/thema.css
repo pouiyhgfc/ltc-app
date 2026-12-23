@@ -48,13 +48,8 @@ h3 { font-family: var(--romp); letter-spacing: 0; }
 .zijbalk button:disabled { color: #5a616c; }
 
 /* Start */
-.telkaart, .telkaart.geen, .telkaart.toestaan, .telkaart.verbonden, .telkaart.fout { background: var(--vlak); border: 1px solid var(--lijn); }
-.telkaart .ico, .telkaart.geen .ico { background: var(--vlak2); color: var(--zacht); }
-.telkaart.toestaan .ico { background: color-mix(in srgb, var(--oranje) 22%, var(--vlak)); color: var(--oranje); }
-.telkaart.verbonden .ico { background: color-mix(in srgb, var(--accent) 20%, var(--vlak)); color: var(--accent); }
-.telkaart.fout { border-color: color-mix(in srgb, var(--rood) 45%, var(--lijn)); }
-.telkaart.fout .ico { background: color-mix(in srgb, var(--rood) 22%, var(--vlak)); color: var(--rood); }
-.kaart { background: var(--vlak); border-color: var(--lijn); }
+.telkaart, .telkaart.geen, .telkaart.toestaan, .telkaart.verbonden, .telkaart.fout { background: transparent; border: 0; }
+.kaart { background: var(--vlak); border-color: transparent; }
 .kaart.let { border-color: color-mix(in srgb, var(--oranje) 50%, var(--lijn)); background: var(--vlak); }
 
 /* stappen (horizontale balk) */
