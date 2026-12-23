@@ -61,7 +61,6 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 .kfoto:hover img { transform: scale(1.03); }
 .kfoto.sel { box-shadow: inset 0 0 0 3px var(--accent); }
 .kfoto.sel img { opacity: .92; }
-.kplay { position: absolute; left: 10px; bottom: 10px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(15, 14, 13, .76); color: var(--tekst); }
 .kleegstaat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--a3); padding: 48px 20px; color: var(--zacht); text-align: center; }
 .kleegstaat .kico { opacity: .8; }
 .kleegstaat p { margin: 0; font-size: var(--t3); }
@@ -106,6 +105,7 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 
 /* ---- tijdens bijsnijden: foto in de vrije ruimte zonder overlap ---- */
 .kgroot.snij-actief .kpodium { top: 82px; right: 332px; bottom: 156px; left: 28px; }
+.kgroot.bewerk-open .kstrip { max-width: calc(100% - 640px); min-width: 220px; }      /* nooit onder het paneel rechts */
 .kgroot.snij-actief .bkaderlaag { overflow: visible; }
 .kgroot.snij-actief .bdoekwrap { padding: 8px; }
 
@@ -196,7 +196,7 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--lijn); bo
   .kpad { max-width: 110px; }
   .konder { left: 10px; right: 10px; bottom: 10px; gap: var(--a2); }
   .kinfo { top: auto; left: 10px; right: 10px; bottom: 10px; width: auto; max-width: none; max-height: 55vh; }
-  .kgroot.snij-actief .kpodium { top: 72px; left: 18px; right: 18px; bottom: 48vh; }
+  .kgroot.snij-actief .kpodium { top: 118px; left: 18px; right: 18px; bottom: calc(34vh + 78px); }
   .kgroot.bewerk-open .vbalk, .vbalk { left: 10px; right: 10px; bottom: 82px; flex-wrap: wrap; gap: 6px; }
   .kgroot:not([hidden]) ~ .ktoast { top: 112px; bottom: auto; }
   .vvol { width: 58px; }

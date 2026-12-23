@@ -101,6 +101,7 @@ NAAM = [
     (re.compile(r"(?:IMG|VID)-(\d{8})-WA\d+"), "%Y%m%d", "whatsapp-ontvangstdatum"),
     (re.compile(r"YouCut_(\d{8})_(\d{6})"), "%Y%m%d%H%M%S", "bewerkdatum (YouCut)"),
 ]
+ZONDER_TIJD = {"whatsapp-ontvangstdatum"}                      # alleen de dag is bekend, geen tijdstip
 BETROUWBAAR = {"exif", "naam", "video-utc+gps-tz", "video-utc+trip-tz", "video-lokaal"}
 UITLEG = {"exif": "camera-datum", "naam": "datum in de bestandsnaam", "video-lokaal": "opnamedatum van de video",
           "video-utc+gps-tz": "opnamedatum van de video (tijdzone van de GPS-plek)",

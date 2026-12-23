@@ -226,3 +226,22 @@ def test_lege_map_weggooien_en_geweigerd(tmp_path):
     for fout in ("", ".", "../buiten", "Albums/Vakantie", "2026/BestaatNiet"):
         with pytest.raises(ValueError):
             bb.map_weggooien(cfg, fout, log)
+
+
+def test_binnen_een_dag_op_tijd(tmp_path):
+    """23 dec: camera, video en Snapchat door elkaar op tijdstip; WhatsApp (alleen een dag bekend) achteraan."""
+    from datetime import datetime
+    from PIL import Image
+    from zoneinfo import ZoneInfo
+    cfg, _ = _cfg(tmp_path)
+    d = os.path.join(cfg["bibliotheek"], "2026"); os.makedirs(d)
+    for i, n in enumerate(["IMG_20260914_180000.jpg", "VID_20260914_090000.mp4", "IMG-20260914-WA0001.jpg", "Snapchat-123.jpg",
+                           "IMG_20260914_080000.jpg", "Screenshot_2026-09-14-12-30-00.png"]):
+        Image.new("RGB", (20, 20), (i, 0, 0)).save(os.path.join(d, n), format="PNG" if n.endswith("png") else "JPEG")
+    t = datetime(2026, 9, 14, 15, 0, tzinfo=ZoneInfo("Europe/Amsterdam")).timestamp()
+    os.utime(os.path.join(d, "Snapchat-123.jpg"), (t, t))
+    dagen = bb.inhoud(cfg, "2026", [])["dagen"]
+    assert [x["dag"] for x in dagen] == ["2026-09-14"]
+    assert [x["naam"] for x in dagen[0]["items"]] == ["IMG_20260914_080000.jpg", "VID_20260914_090000.mp4", "Screenshot_2026-09-14-12-30-00.png",
+                                                     "Snapchat-123.jpg", "IMG_20260914_180000.jpg", "IMG-20260914-WA0001.jpg"]
+    assert all("_klok" not in x for x in dagen[0]["items"])

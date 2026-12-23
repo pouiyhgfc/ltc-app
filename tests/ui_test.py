@@ -209,7 +209,8 @@ def route(pw, poort):
     # Telefoon eruit: Start zonder opties, stap wacht op telefoon
     telefoon(nep, "none")
     scherm(page, "start")
-    expect(page.locator(".telkaart")).to_contain_text("Sluit je telefoon aan", timeout=15000)
+    expect(page.locator(".start-titel")).to_contain_text("Sluit je telefoon aan", timeout=15000)
+    expect(page.locator(".telkaart")).to_contain_text("USB-kabel")
     expect(page.locator("[data-kaart]")).to_have_count(0)
     expect(page.locator(".laatst-bekeken")).to_be_visible(timeout=15000)
     expect(page.locator(".laatst-bekeken")).to_contain_text("Filipijnen (Davao)")
@@ -219,7 +220,8 @@ def route(pw, poort):
     expect(page.locator('[data-stap="ophalen"]')).to_contain_text("wacht op telefoon", timeout=10000)
     expect(page.locator('[data-stap="sorteren"]')).not_to_contain_text("wacht op telefoon")
     telefoon(nep, "unauthorized"); scherm(page, "start")
-    expect(page.locator(".telkaart")).to_contain_text("Toestaan", timeout=15000)
+    expect(page.locator(".start-titel")).to_contain_text("Toestaan", timeout=15000)
+    expect(page.locator(".telkaart")).to_contain_text("USB-foutopsporing")
     br.close(); srv.shutdown()
     return fouten
 

@@ -288,13 +288,13 @@ body.kijk .bklap { display: none; }
 
 .bratioknoppen {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
 }
 .bratioknoppen .knop {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 40px;
-  padding: 0 var(--a2);
+  padding: 0 2px;
   font-size: var(--t1);
 }
 
@@ -356,6 +356,10 @@ body.kijk .bklap { display: none; }
 }
 .bknip-info[hidden] { display: none; }
 
+/* tijdens bijsnijden staan verhouding en Toepassen bovenaan het paneel */
+.kgroot.snij-actief .bpaneel > .bkop { order: -2; }
+.kgroot.snij-actief .bpaneel > #b-snijpaneel { order: -1; border-top: 0; padding-top: 0; }
+
 /* ---- compact & smal venster (125%/150% schaal & 560 px) ---- */
 @media (max-width: 760px) {
   .bpaneel {
@@ -373,6 +377,11 @@ body.kijk .bklap { display: none; }
   body.kijk .bklap { display: inline-flex; }
   .bpaneel.ingeklapt > :not(.bkop) { display: none; }
   .bpaneel.ingeklapt .bklap .icoon { transform: rotate(180deg); }
-  .bgereedschap .knop { min-height: 40px; padding: 0 10px; font-size: var(--t2); }
-  .kgroot.bewerk-open .konder { display: none; }
+  .bgereedschap .knop { min-height: 40px; padding: 0 12px; font-size: var(--t2); }
+  .bgereedschap .knop:has(.icoon) { font-size: 0; gap: 0; }             /* alleen het icoon: past op één rij */
+  .kgroot.bewerk-open .konder { bottom: calc(46vh + 18px); }           /* gereedschap blijft bereikbaar, boven het paneel */
+  .kgroot.bewerk-open:has(.bpaneel.ingeklapt) .konder { bottom: 78px; }
+  .kgroot.bewerk-open .kstrip { display: none; }
+  .kgroot.snij-actief .bpaneel { max-height: 34vh; }
+  .kgroot.snij-actief .konder { bottom: calc(34vh + 18px); }
 }

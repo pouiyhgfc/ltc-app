@@ -122,8 +122,8 @@ async function StartScherm() {
     vul(actieVak, el("div", { class: "start-leeg" },
       icoon(isGeen ? "kabel" : "tel", 36),
       el("p", {}, isGeen
-        ? "Gebruik de USB-kabel. De opties worden actief zodra je telefoon werkt."
-        : "De opties worden actief zodra je telefoon is toegestaan en werkt.")));
+        ? "Daarna zie je hier hoeveel foto's klaarstaan."
+        : "Daarna zie je hier hoeveel foto's klaarstaan.")));
   };
   toonWachtBlok("geen");
 
@@ -166,10 +166,10 @@ async function StartScherm() {
     if (sleutel !== vorige) {
       vorige = sleutel;
       const statusTekst = {
-        geen: "Sluit je telefoon aan — gebruik de USB-kabel. De app ziet het vanzelf.",
-        toestaan: "Telefoon gevonden — tik op je telefoon op Toestaan (USB-foutopsporing).",
-        verbonden: `${t.model || "Telefoon"} werkt — verbonden en toegestaan.`,
-      }[staat] || `Telefoon reageert niet — ${t.melding || "steek de kabel opnieuw in."}`;
+        geen: "Gebruik de USB-kabel. De app ziet hem vanzelf.",
+        toestaan: "Telefoon gevonden. Het gaat om de vraag over USB-foutopsporing.",
+        verbonden: `${t.model || "Telefoon"} werkt en is verbonden`,
+      }[staat] || (t.melding || "Steek de kabel opnieuw in.");
       kaart.className = "telkaart " + ({ geen: "geen", toestaan: "toestaan", verbonden: "verbonden" }[staat] || "fout");
       vul(kaart, el("i", { class: "telpunt", "aria-hidden": "true" }), el("span", {}, statusTekst));
 
@@ -483,7 +483,6 @@ async function BibliotheekScherm(startMap) {
         onclick: (e) => kies(it, e), ondblclick: () => toonGroot(items, items.indexOf(it)),
       },
         thumb(it.pad, it.naam),
-        it.video ? el("span", { class: "videobadge", "aria-hidden": "true" }, icoon("speel", 14)) : null,
         el("span", { class: "vink", "aria-hidden": "true" }, icoon("check", 14)))) )]) : [leegVak("Deze map is leeg.")]));
     zetTelling();
   };

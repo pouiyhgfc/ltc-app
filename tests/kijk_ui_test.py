@@ -73,7 +73,12 @@ def test_mappen_en_raster(page):
     expect(kandidaat).to_have_count(1)
     kandidaat.click()
     expect(page.locator(".kfoto").first).to_be_visible(timeout=20000)
-    assert page.locator(".kfoto .kplay").count() >= 1, "geen ▶ bij video's"
+    # 23 dec: het afspeelteken zit in de miniatuur zelf (stond er eerst dubbel op): midden van het plaatje is wit
+    assert page.locator(".kfoto.video").count() >= 1, "video's niet herkenbaar"
+    midden = page.locator(".kfoto.video img").first.evaluate("""async (i) => { await i.decode(); const c = document.createElement("canvas");
+        c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext("2d"); x.drawImage(i, 0, 0);
+        return [...x.getImageData(c.width >> 1, c.height >> 1, 1, 1).data].slice(0, 3); }""")
+    assert min(midden) > 180, f"geen afspeelteken in de miniatuur: {midden}"
     page.locator("#maat-s").click()
     w_s = page.locator(".kfoto").first.bounding_box()["width"]
     page.locator("#maat-l").click()
@@ -536,7 +541,11 @@ def test_bewerk_lastig(page, cfg):
     for naam, maat in (("foto", (1280, 820)), ("klein", (560, 480))):
         page.set_viewport_size({"width": maat[0], "height": maat[1]}); page.wait_for_timeout(250)
         page.screenshot(path=os.path.join(tempfile.gettempdir(), f"bewerk-{naam}.png"))
+    expect(page.locator("#b-snij")).to_be_visible()                          # 23 dec: gereedschap ook in een smal venster bereikbaar
     page.set_viewport_size({"width": 1280, "height": 820})
+    page.keyboard.press("e"); page.keyboard.press("Tab"); page.wait_for_timeout(150)
+    page.keyboard.press("e")                                                # E terwijl de panelen verborgen zijn: paneel moet zichtbaar worden
+    expect(page.locator("#b-belichting")).to_be_visible()
     page.keyboard.press("Escape"); page.keyboard.press("Escape")
 
 

@@ -193,8 +193,8 @@ function tekenRaster() {
     el("div", { class: "kdag" }, `${dagTekst(d.dag)} · ${d.items.length}`),
     el("div", { class: "kgrid" }, d.items.map((it) => {
       const i = pos++;
-      return el("button", { class: "kfoto" + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, "data-i": String(i), title: it.naam },
-        kijkThumb(it.pad, it.naam), it.video ? el("span", { class: "kplay" }, icoon("speel", 14)) : null);
+      return el("button", { class: "kfoto" + (it.video ? " video" : "") + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, "data-i": String(i), title: it.naam },
+        kijkThumb(it.pad, it.naam));            // het afspeelteken zit al in de miniatuur
     }))))
     : [legeStaat("leeg", "Deze map is leeg.", 88)]));
 }
@@ -808,7 +808,7 @@ function verwerkToets(e) {
     s: () => schakelDia(),
     h: () => schakelStrip(),
     f: () => schakelVolscherm(),
-    e: () => { if (items[index]) { $("draaiknop").hidden = true; Bewerk.open(items[index]); } },
+    e: () => { if (items[index]) { if (panelenVerborgen) schakelPanelen(false); $("draaiknop").hidden = true; Bewerk.open(items[index]); } },
     Delete: () => { if (items[index]) weggooi([items[index].pad]); },
   };
   const fn = acties[k] || acties[k.toLowerCase()];
@@ -832,7 +832,7 @@ $("infoknop").addEventListener("click", () => schakelInfo());
 $("bewerkknop").addEventListener("click", () => {
   if (!items[index]) return;
   if (Bewerk.actief) { Bewerk.verlaat(); toonGroot(index); }
-  else { $("draaiknop").hidden = true; Bewerk.open(items[index]); }
+  else { if (panelenVerborgen) schakelPanelen(false); $("draaiknop").hidden = true; Bewerk.open(items[index]); }
 });
 $("draaiknop").addEventListener("click", draaiBeeld);
 $("diaknop").addEventListener("click", () => schakelDia());

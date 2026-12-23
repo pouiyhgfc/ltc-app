@@ -131,7 +131,6 @@ main:has(> .bib) > .bib { flex: 1; min-height: 0; max-width: none; align-items: 
 .raster .foto.gekozen::after { content: ""; position: absolute; inset: 0; border-radius: var(--r1); box-shadow: inset 0 0 0 3px var(--accent); pointer-events: none; }
 .raster .foto .vink { display: none; position: absolute; top: 9px; right: 9px; width: 26px; height: 26px; border-radius: 50%; place-items: center; background: var(--accent); color: var(--accent-tekst); pointer-events: none; }
 .raster .foto.gekozen .vink { display: grid; }
-.raster .foto .videobadge { position: absolute; left: 10px; bottom: 10px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(15, 14, 13, .76); color: var(--tekst); pointer-events: none; }
 .groot { position: fixed; inset: 0; background: rgba(15, 20, 30, .88); display: grid; place-items: center; z-index: 50; }
 .groot img { max-width: 92vw; max-height: 84vh; border-radius: 4px; }
 .groot p { color: #fff; text-align: center; margin: .6rem 0 0; }
