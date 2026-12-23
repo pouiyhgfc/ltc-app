@@ -25,8 +25,8 @@ const dagTekst = (d) => {
   if (!d) return "Zonder datum";
   return new Date(d + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 };
-const legeStaat = (icoon, tekst) =>
-  el("div", { class: "kleegstaat" }, el("span", { class: "kico", "aria-hidden": "true" }, icoon), el("p", {}, tekst));
+const legeStaat = (naam, tekst, maat = 48) =>
+  el("div", { class: "kleegstaat" }, icoon(naam, maat), el("p", {}, tekst));
 
 const opslag = {
   lees(sleutel, standaard) {
@@ -49,7 +49,7 @@ let boom = [], open = null, items = [], dagen = [], index = -1, sel = new Set(),
 let rasterMaat = ["s", "m", "l"].includes(_maatInit) ? _maatInit : "m";
 let ingeklapt = new Set(Array.isArray(_jarenInit) ? _jarenInit : []);
 let zoom = { z: 1, x: 0, y: 0 }, rotatie = 0, tikken = 0;
-let infoOpen = false, stripVerborgen = false, diaAan = false, volAan = false;
+let infoOpen = false, stripVerborgen = false, diaAan = false, volAan = false, panelenVerborgen = false;
 let volume = _volInit && typeof _volInit.v === "number"
   ? { v: Math.max(0, Math.min(1, _volInit.v)), mute: !!_volInit.mute }
   : { v: 1, mute: false };
@@ -90,11 +90,11 @@ function tekenMappen() {
     perJaar.get(jaar).push(b);
   }
   const jaren = [...perJaar.keys()].sort().reverse();
-  if (!jaren.length) { vul($("mappen"), legeStaat("🔍", "Geen mappen gevonden.")); return; }
+  if (!jaren.length) { vul($("mappen"), legeStaat("zoek", "Geen mappen gevonden.", 36)); return; }
   vul($("mappen"), jaren.flatMap((j) => {
     const dicht = !z && ingeklapt.has(j);
     const kop = el("button", { class: "kjaarknop", type: "button", "aria-expanded": String(!dicht), onclick: () => schakelJaar(j) },
-      el("span", { class: "kpijl", "aria-hidden": "true" }, "▾"), el("span", { class: "kjaar" }, j));
+      el("span", { class: "kpijl" }, icoon("omlaag", 14)), el("span", { class: "kjaar" }, j));
     if (dicht) return [kop];
     return [kop, ...perJaar.get(j).map((b) => el("button", {
       class: "kmap" + (b.rel === open ? " aan" : "") + (b.n === 0 ? " leegmap" : ""),
@@ -112,7 +112,7 @@ async function openMap(rel, naTonen) {
   tekenMappen();
   opslag.schrijf("map", rel);
   if (window.matchMedia("(max-width: 760px)").matches) zetZijbalk(false);
-  vul($("raster"), legeStaat("⏳", "Map wordt geladen…"));
+  vul($("raster"), legeStaat("foto", "Map wordt geladen…", 36));
   const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
   if (open !== rel) return;
   dagen = m.dagen.map((d) => ({ ...d, items: d.items.map((it) => ({ ...it, dag: d.dag })) }));
@@ -179,7 +179,7 @@ function rasterKop() {
     }, m.toUpperCase())));
   return el("div", { class: "krasterkop" }, el("strong", {}, open), maten,
     beschermd(open) ? null : el("button", { class: "knop", type: "button", id: "mapweg",
-      title: "Deze map weggooien (naar de quarantaine)", onclick: vraagMapWeg }, "🗑 Map weggooien"));
+      "aria-label": "Map weggooien", title: "Deze map weggooien (naar de quarantaine)", onclick: vraagMapWeg }, icoon("weg", 18), "Map weggooien"));
 }
 
 function tekenRaster() {
@@ -190,9 +190,9 @@ function tekenRaster() {
     el("div", { class: "kgrid" }, d.items.map((it) => {
       const i = pos++;
       return el("button", { class: "kfoto" + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, "data-i": String(i), title: it.naam },
-        kijkThumb(it.pad, it.naam), it.video ? el("span", { class: "kplay", "aria-hidden": "true" }, "▶") : null);
+        kijkThumb(it.pad, it.naam), it.video ? el("span", { class: "kplay" }, icoon("speel", 14)) : null);
     }))))
-    : [legeStaat("🖼", "Deze map is leeg.")]));
+    : [legeStaat("leeg", "Deze map is leeg.", 88)]));
 }
 
 function klikRasterFoto(e) {
@@ -225,7 +225,7 @@ function vraagMapWeg() {
       dlg.close();
       open = null; items = []; dagen = [];
       try { boom = await API.get("/api/bib/boom"); } catch (e) { /* lijst later */ }
-      tekenMappen(); vul($("raster"), legeStaat("📁", "Kies links een map om te beginnen."));
+      tekenMappen(); vul($("raster"), legeStaat("leeg", "Kies links een map om te beginnen.", 88));
       toast(`Map weggegooid (${r.gedaan} bestanden) · Ctrl+Z = terug`);
     } catch (e) { dlg.close(); toast(e.message || "Weggooien lukte niet."); }
   } }, "Weggooien");
@@ -237,6 +237,7 @@ function vraagMapWeg() {
 
 async function weggooi(paden) {
   if (bezig || !paden.length) return;
+  clearTimeout(voorlaadTimer);
   zetActieBezig(true);
   try {
     const r = await API.post("/api/bib/weggooien", { paden });
@@ -257,6 +258,7 @@ async function weggooi(paden) {
 
 async function maakOngedaan() {
   if (bezig) return;
+  clearTimeout(voorlaadTimer);
   zetActieBezig(true);
   try {
     const r = await API.post("/api/bib/ongedaan", {});
@@ -264,6 +266,7 @@ async function maakOngedaan() {
     toast(`${r.teruggezet || 0} teruggezet`);
     if (!r.teruggezet) return;
     globaleVersie = ++versieTeller;
+    tikken++;
     const wasGroot = groot(), oud = index;
     try { boom = await API.get("/api/bib/boom"); } catch (e) { /* oude aantallen laten staan */ }
     delete $("strip").dataset.map;
@@ -294,7 +297,7 @@ function verversPlaatje(pad, oudPad) {
   if (sk) sk.src = "/api/thumb?pad=" + encodeURIComponent(pad) + versieVraag(pad);
   if (groot() && items[index] && items[index].pad === pad && !Bewerk.actief) {
     const img = $("podium").querySelector("img.kbeeld");
-    if (img) img.src = bestandUrl(pad);
+    if (img) { img.dataset.pad = pad; img.src = bestandUrl(pad); }
     else if (items[index].video) toonGroot(index);
   }
 }
@@ -317,9 +320,22 @@ function zetVolKlasse(aan) {
   g.classList.toggle("vol", !!aan);
   k.setAttribute("aria-pressed", String(!!aan));
   k.title = aan ? "Volledig scherm verlaten (F / Esc)" : "Volledig scherm (F)";
+  k.replaceChildren(icoon(aan ? "volterug" : "vol", 20));
   if (aan) toonVolChrome();
   else { clearTimeout(volStilTimer); g.classList.remove("stil"); }
   requestAnimationFrame(() => pasBeeld(true));
+}
+
+function schakelPanelen(aan) {
+  panelenVerborgen = aan === undefined ? !panelenVerborgen : !!aan;
+  $("groot").classList.toggle("panelen-weg", panelenVerborgen);
+  const k = $("panelenknop");
+  if (k) {
+    k.setAttribute("aria-pressed", String(panelenVerborgen));
+    k.textContent = panelenVerborgen ? "Panelen tonen" : "Panelen verbergen";
+    k.setAttribute("aria-label", k.textContent);
+  }
+  requestAnimationFrame(() => { if (Bewerk.actief) Bewerk.herschaal(); else pasBeeld(true); });
 }
 
 function schakelVolscherm(aan) {
@@ -413,7 +429,7 @@ function tekenInfo() {
   paneel.hidden = !infoOpen;
   if (!infoOpen) return;
   const it = items[index];
-  if (!it) { vul(paneel, legeStaat("ℹ", "Geen bestand gekozen.")); return; }
+  if (!it) { vul(paneel, legeStaat("info", "Geen bestand gekozen.", 32)); return; }
   const img = $("podium").querySelector("img.kbeeld"), vid = $("podium").querySelector("video");
   const afm = img && img.naturalWidth ? `${img.naturalWidth} × ${img.naturalHeight} px`
     : (vid && vid.videoWidth ? `${vid.videoWidth} × ${vid.videoHeight} px` : "Bezig met laden…");
@@ -427,7 +443,7 @@ function tekenInfo() {
   ].filter(Boolean);
   vul(paneel,
     el("div", { class: "kinfo-kop" }, el("h3", {}, "Gegevens"),
-      el("button", { class: "knop stil", type: "button", title: "Sluiten (I)", onclick: () => schakelInfo(false) }, "✕")),
+      el("button", { class: "knop stil krond", type: "button", "aria-label": "Sluiten", title: "Sluiten (I)", onclick: () => schakelInfo(false) }, icoon("sluit", 18))),
     el("dl", { class: "kinfo-rij" }, rijen.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
 }
 
@@ -469,7 +485,7 @@ function schakelDia(aan) {
   diaAan = aan === undefined ? !diaAan : !!aan;
   const k = $("diaknop");
   k.setAttribute("aria-pressed", String(diaAan));
-  k.firstChild.textContent = diaAan ? "⏸" : "▶";
+  k.replaceChildren(icoon(diaAan ? "pauze" : "dia", 20));
   clearTimeout(diaTimer);
   if (diaAan && groot()) { toast("Diavoorstelling gestart · S of Esc stopt"); planVolgendeDia(); }
   else if (!diaAan && aan === undefined) toast("Diavoorstelling gestopt");
@@ -487,7 +503,9 @@ function zetLader(aan) {
 
 function planVoorladen(i) {
   clearTimeout(voorlaadTimer);
+  const tok = tikken;
   voorlaadTimer = setTimeout(() => {
+    if (tok !== tikken) return;
     for (const j of [i - 2, i - 1, i + 1, i + 2]) {
       const it = items[j];
       if (!it || it.video) continue;
@@ -529,7 +547,7 @@ function bindFotoInteractie(img) {
 }
 
 function maakFoto(it) {
-  const img = el("img", { class: "kbeeld", alt: it.naam, draggable: "false", src: thumbGroot(it.pad) });
+  const img = el("img", { class: "kbeeld", alt: it.naam, "data-pad": it.pad, draggable: "false", src: thumbGroot(it.pad) });
   img.addEventListener("load", () => { zetLader(false); pasBeeld(true); if (infoOpen) tekenInfo(); });
   img.addEventListener("error", () => zetLader(false));
   const tok = tikken;
@@ -547,7 +565,7 @@ function maakFoto(it) {
       requestAnimationFrame(() => img.classList.remove("direct"));
       if (img.naOrigineel) { const fn = img.naOrigineel; img.naOrigineel = null; fn(); }
     };
-    n.src = bestandUrl(it.pad);
+    n.src = bestandUrl(img.dataset.pad || it.pad);
   };
   setTimeout(() => { if (img.isConnected && tok === tikken) img.wissel(); }, 400);
   bindFotoInteractie(img);
@@ -565,16 +583,16 @@ function tekenVoortgang(v, tijd, speel, buf) {
 }
 
 function videobalk(v, doos) {
-  const play = el("button", { id: "vplay", type: "button", title: "Afspelen / pauzeren (spatie / K)" }, "⏸");
+  const play = el("button", { id: "vplay", type: "button", "aria-label": "Afspelen of pauzeren", title: "Afspelen / pauzeren (spatie / K)" }, icoon("pauze", 20));
   const tijd = el("span", { id: "vtijd" }, "0:00 / 0:00");
   const buf = el("i", { class: "vbuf" }), speel = el("i", { class: "vspeel" });
   const tip = el("span", { class: "vtip", hidden: true }, "0:00");
   const lijn = el("div", { id: "vlijn", title: "Spoelen" }, buf, speel, tip);
-  const herhaal = el("button", { id: "vherhaal", class: "vherhaal", type: "button", "aria-pressed": "false", title: "Herhalen" }, "🔁");
-  const mute = el("button", { class: "vmute", type: "button", title: "Dempen (M)" }, volume.mute || volume.v === 0 ? "🔇" : "🔊");
+  const herhaal = el("button", { id: "vherhaal", class: "vherhaal", type: "button", "aria-label": "Herhalen", "aria-pressed": "false", title: "Herhalen" }, icoon("herhaal", 18));
+  const mute = el("button", { class: "vmute", type: "button", "aria-label": "Dempen", title: "Dempen (M)" }, icoon(volume.mute || volume.v === 0 ? "stil" : "geluid", 18));
   const vol = el("input", { class: "vvol", type: "range", min: "0", max: "1", step: "0.05", value: String(volume.mute ? 0 : volume.v), "aria-label": "Volume" });
   const snel = el("button", { class: "vsnel", type: "button", title: "Snelheid" }, "1×");
-  const scherm = el("button", { class: "vscherm", type: "button", title: "Volledig scherm (F)" }, "⛶");
+  const scherm = el("button", { class: "vscherm", type: "button", "aria-label": "Volledig scherm", title: "Volledig scherm (F)" }, icoon("vol", 18));
   const balk = el("div", { id: "vbalk", class: "vbalk" }, play, tijd, lijn, herhaal, mute, vol, snel, scherm);
   v.volume = volume.v; v.muted = volume.mute;
 
@@ -593,14 +611,14 @@ function videobalk(v, doos) {
   };
 
   doos.addEventListener("mousemove", toon);
-  v.addEventListener("play", () => { play.textContent = "⏸"; toon(); startLus(); });
-  v.addEventListener("pause", () => { play.textContent = "▶"; toon(); stopLus(); teken(); });
-  v.addEventListener("ended", () => { play.textContent = "▶"; toon(); stopLus(); teken(); });
+  v.addEventListener("play", () => { play.replaceChildren(icoon("pauze", 20)); toon(); startLus(); });
+  v.addEventListener("pause", () => { play.replaceChildren(icoon("speel", 20)); toon(); stopLus(); teken(); });
+  v.addEventListener("ended", () => { play.replaceChildren(icoon("speel", 20)); toon(); stopLus(); teken(); });
   for (const n of ["timeupdate", "durationchange", "progress", "loadedmetadata", "seeked"]) v.addEventListener(n, teken);
   v.addEventListener("volumechange", () => {
     volume = { v: v.volume, mute: v.muted };
     opslag.schrijf("vol", volume);
-    mute.textContent = v.muted || v.volume === 0 ? "🔇" : "🔊"; vol.value = v.muted ? 0 : v.volume;
+    mute.replaceChildren(icoon(v.muted || v.volume === 0 ? "stil" : "geluid", 18)); vol.value = v.muted ? 0 : v.volume;
   });
   v.addEventListener("click", wissel);
   v.addEventListener("dblclick", schakelVolscherm);
@@ -754,6 +772,7 @@ function verwerkToets(e) {
   }
   const k = e.key;
   if (k === "?") { e.preventDefault(); schakelHelp(); return; }
+  if (k === "Tab" && groot()) { e.preventDefault(); schakelPanelen(); return; }
   if (groot() && Bewerk.actief && Bewerk.toets(e)) return;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "z" || k === "Z")) { e.preventDefault(); maakOngedaan(); return; }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -815,6 +834,7 @@ $("draaiknop").addEventListener("click", draaiBeeld);
 $("diaknop").addEventListener("click", () => schakelDia());
 $("helpknop").addEventListener("click", schakelHelp);
 $("volscherm").addEventListener("click", () => schakelVolscherm());
+$("panelenknop").addEventListener("click", () => schakelPanelen());
 $("zijbalkknop").addEventListener("click", () => zetZijbalk());
 $("ksluier").addEventListener("click", () => zetZijbalk(false));
 document.addEventListener("fullscreenchange", () => zetVolKlasse(isVol()));
@@ -829,8 +849,10 @@ if (window.ResizeObserver) new ResizeObserver(() => { if (groot()) { if (Bewerk.
 document.addEventListener("keydown", verwerkToets);
 
 Bewerk.init({
+  groot: () => $("groot"),
   podium: () => $("podium"),
   paneel: () => $("bewerkpaneel"),
+  gereedschap: () => $("b-gereedschap"),
   knop: () => $("bewerkknop"),
   stand: () => $("b-stand"),
   toast,

@@ -11,52 +11,56 @@
 <div class="kijkapp" id="kijkapp">
   <nav class="kmappen" id="kmappen" aria-label="Mappen">
     <div class="kmerk">LTC Foto's</div>
-    <input id="zoek" type="search" placeholder="Zoek map…" aria-label="Zoek map" autocomplete="off">
+    <label class="kzoekvak">
+      <svg class="icoon" width="18" height="18" aria-hidden="true"><use href="/static/iconen.svg#i-zoek"></use></svg>
+      <input id="zoek" type="search" placeholder="Map zoeken" aria-label="Zoek map" autocomplete="off">
+    </label>
     <div id="mappen" class="klijst"></div>
   </nav>
   <div id="ksluier" class="ksluier" hidden></div>
   <div class="kwerk">
     <div class="kmobiel">
-      <button id="zijbalkknop" class="knop stil" type="button" aria-label="Mappen tonen of verbergen" aria-controls="kmappen" aria-expanded="false">☰ Mappen</button>
+      <button id="zijbalkknop" class="knop stil" type="button" aria-label="Mappen tonen of verbergen" aria-controls="kmappen" aria-expanded="false" title="Mappen tonen of verbergen"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-menu"></use></svg> Mappen</button>
       <span class="kmerk">LTC Foto's</span>
     </div>
-    <main id="raster" class="kraster" aria-live="polite"><div class="kleegstaat"><span class="kico" aria-hidden="true">📁</span><p>Kies links een map om te beginnen.</p></div></main>
+    <main id="raster" class="kraster" aria-live="polite"><div class="kleegstaat"><svg class="icoon kico" width="88" height="69" aria-hidden="true"><use href="/static/iconen.svg#i-leeg"></use></svg><p>Kies links een map om te beginnen.</p></div></main>
   </div>
 </div>
 <div id="groot" class="kgroot" hidden>
+  <div id="podium" class="kpodium"></div>
   <div class="kbovenin">
-    <div class="kboven-links">
-      <button id="terug" class="knop stil" type="button" title="Terug naar raster (Esc)"><span aria-hidden="true">←</span> <span class="klabel">Terug</span></button>
+    <div class="kpil kpil-links">
+      <button id="terug" class="knop stil krond" type="button" aria-label="Terug naar raster" title="Terug naar raster (Esc)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-terug"></use></svg></button>
       <span id="mappad" class="kpad"></span>
-    </div>
-    <div class="kboven-midden">
       <span id="teller" class="kteller"></span>
       <span id="b-stand" class="bstand" aria-live="polite" hidden></span>
     </div>
-    <div class="kboven-rechts">
-      <button id="bewerkknop" class="knop" type="button" aria-pressed="false" title="Bewerken (E)"><span aria-hidden="true">✎</span> <span class="klabel">Bewerken</span></button>
-      <button id="weg" class="knop" type="button" title="Weggooien (Delete)"><span aria-hidden="true">🗑</span> <span class="klabel">Weggooien</span></button>
-      <button id="infoknop" class="knop" type="button" aria-pressed="false" title="Gegevens tonen / verbergen (I)"><span aria-hidden="true">ℹ</span> <span class="klabel">Info</span></button>
-      <button id="draaiknop" class="knop" type="button" title="90° draaien (R)"><span aria-hidden="true">↻</span> <span class="klabel">Draaien</span></button>
-      <button id="diaknop" class="knop" type="button" aria-pressed="false" title="Diavoorstelling (S)"><span aria-hidden="true">▶</span> <span class="klabel">Dia</span></button>
-      <button id="volscherm" class="knop" type="button" aria-pressed="false" title="Volledig scherm (F)"><span aria-hidden="true">⛶</span> <span class="klabel">Volscherm</span></button>
-      <button id="verkenner" class="knop" type="button" title="Toon in Verkenner"><span aria-hidden="true">📂</span> <span class="klabel">Verkenner</span></button>
-      <button id="helpknop" class="knop stil" type="button" title="Sneltoetsen (?)">?</button>
+    <div class="kpil kpil-rechts">
+      <button id="panelenknop" class="knop stil ktekstknop" type="button" aria-pressed="false" aria-label="Panelen verbergen" title="Panelen verbergen / tonen (Tab)">Panelen verbergen</button>
+      <button id="bewerkknop" class="knop stil krond" type="button" aria-pressed="false" aria-label="Bewerken" title="Bewerken (E)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-bewerk"></use></svg></button>
+      <button id="draaiknop" class="knop stil krond" type="button" aria-label="90° draaien" title="90° draaien (R)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-draai"></use></svg></button>
+      <button id="infoknop" class="knop stil krond" type="button" aria-pressed="false" aria-label="Info" title="Gegevens tonen / verbergen (I)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-info"></use></svg></button>
+      <button id="diaknop" class="knop stil krond" type="button" aria-pressed="false" aria-label="Diavoorstelling" title="Diavoorstelling (S)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-dia"></use></svg></button>
+      <button id="volscherm" class="knop stil krond" type="button" aria-pressed="false" aria-label="Volledig scherm" title="Volledig scherm (F)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-vol"></use></svg></button>
+      <button id="verkenner" class="knop stil krond" type="button" aria-label="Toon in Verkenner" title="Toon in Verkenner"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-openmap"></use></svg></button>
+      <button id="helpknop" class="knop stil krond" type="button" aria-label="Sneltoetsen" title="Sneltoetsen (?)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-vraag"></use></svg></button>
+      <button id="weg" class="knop stil krond" type="button" aria-label="Weggooien" title="Weggooien (Delete)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-weg"></use></svg></button>
     </div>
   </div>
-  <div class="kgrootmidden">
-    <div id="podium" class="kpodium"></div>
-    <aside id="info" class="kinfo" aria-label="Bestandsgegevens" hidden></aside>
-    <aside id="bewerkpaneel" class="bpaneel" aria-label="Bewerken" hidden></aside>
-  </div>
+  <aside id="info" class="kinfo" aria-label="Bestandsgegevens" hidden></aside>
+  <aside id="bewerkpaneel" class="bpaneel" aria-label="Bewerken" hidden></aside>
   <div id="zoombadge" class="kzoombadge" aria-live="polite" hidden></div>
-  <div id="strip" class="kstrip" aria-label="Filmstrip"></div>
+  <div class="konder">
+    <div id="b-gereedschap" class="bgereedschap" role="toolbar" aria-label="Gereedschap" hidden></div>
+    <div id="strip" class="kstrip" aria-label="Filmstrip"></div>
+  </div>
 </div>
 <div id="toast" class="ktoast" role="status" aria-live="polite" hidden></div>
 <dialog id="helpdialoog" class="kdialoog khelp" aria-labelledby="helptitel" closedby="any">
   <h1 id="helptitel">Sneltoetsen</h1>
   <dl class="ktoetsen">
     <dt><kbd>←</kbd> / <kbd>→</kbd></dt><dd>Vorige / volgende (ingezoomd: verschuiven)</dd>
+    <dt><kbd>Tab</kbd></dt><dd>Panelen verbergen of tonen</dd>
     <dt><kbd>Enter</kbd></dt><dd>Geselecteerde foto openen in het raster</dd>
     <dt><kbd>Esc</kbd></dt><dd>Stop dia, verlaat volscherm of terug naar raster</dd>
     <dt><kbd>+</kbd> / <kbd>−</kbd> / scroll</dt><dd>In- en uitzoomen rond de cursor</dd>

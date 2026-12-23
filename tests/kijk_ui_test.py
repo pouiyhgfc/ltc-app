@@ -13,6 +13,8 @@ from kern.config import laad_config
 
 CHROME = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
 TMP = tempfile.gettempdir()
+SHOTS = os.path.join(HIER, "..", "screenshots")
+os.makedirs(SHOTS, exist_ok=True)
 
 
 def maak_grote_map(bib):
@@ -127,6 +129,8 @@ def test_groot_zoom_en_extras(page):
     # scrollwielzoom en bladeren
     page.mouse.move(640, 400); page.mouse.wheel(0, -300)
     assert img.evaluate("i => i.style.transform").count("scale(1)") == 0, "zoom werkte niet"
+    page.keyboard.press("0")
+    page.wait_for_function("() => document.querySelector('#podium img.kbeeld').style.transform.includes('scale(1)')", timeout=5000)
     page.keyboard.press("ArrowRight" if not t1.startswith(f"{page.locator('.kfoto').count()} ") else "ArrowLeft")
     page.wait_for_function("t => document.querySelector('#teller').innerText !== t", arg=t1, timeout=10000)
     assert page.locator("#strip button.aan").count() == 1
@@ -140,6 +144,16 @@ def test_groot_zoom_en_extras(page):
     expect(page.locator("#info")).to_contain_text("×")
     page.keyboard.press("i")
     expect(page.locator("#info")).to_be_hidden()
+    # Tab verbergt panelen en onthoudt dit bij volgende foto
+    page.keyboard.press("Tab")
+    expect(page.locator("#panelenknop")).to_contain_text("Panelen tonen")
+    page.wait_for_function("() => document.querySelector('#groot').classList.contains('panelen-weg')", timeout=5000)
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#panelenknop")).to_contain_text("Panelen tonen")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Tab")
+    expect(page.locator("#panelenknop")).to_contain_text("Panelen verbergen")
+    page.screenshot(path=os.path.join(SHOTS, "kijk-foto.png"))
     page.keyboard.press("r")
     assert "rotate(90deg)" in page.locator("#podium img.kbeeld").evaluate("i => i.style.transform")
     page.keyboard.press("h")
@@ -299,6 +313,8 @@ def test_bewerk_foto(page, cfg):
     page.set_viewport_size({"width": 560, "height": 480})
     page.keyboard.press("e")
     expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    expect(page.locator("#b-belichting")).to_be_visible(timeout=15000)
+    page.screenshot(path=os.path.join(SHOTS, "kijk-560.png"))
     page.screenshot(path=os.path.join(TMP, "kijk_bewerk_smal.png"))
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
@@ -323,10 +339,16 @@ def test_bewerk_bijsnijden(page, cfg):
     page.keyboard.press("e")
     expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
     page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+    page.screenshot(path=os.path.join(SHOTS, "kijk-bewerken.png"))
 
     # Esc annuleert de uitsnede
     page.keyboard.press("c")
     expect(page.locator("#b-kader")).to_be_visible(timeout=5000)
+    page.wait_for_timeout(120)
+    kb = page.locator("#b-kader").bounding_box()
+    pb = page.locator("#bewerkpaneel").bounding_box()
+    assert kb["x"] + kb["width"] <= pb["x"] + 2, f"bewerkpaneel overlapt snijkader: {kb} vs {pb}"
+    page.screenshot(path=os.path.join(SHOTS, "kijk-snijden.png"))
     db = page.locator("#b-doek").bounding_box()
     sleep_greep(page, "e", db["x"] + db["width"] / 2, db["y"] + db["height"] / 2)
     page.keyboard.press("Escape")
@@ -411,6 +433,7 @@ def test_bewerk_video(page, cfg):
     page.keyboard.press("]")
     page.locator("#b-stil").click()
     expect(page.locator("#b-stil")).to_have_attribute("aria-pressed", "true")
+    page.screenshot(path=os.path.join(SHOTS, "kijk-video-bewerk.png"))
 
     # Opslaan en controleren: duur ~4 s, geen audiostroom
     with page.expect_response(lambda r: "/api/kijk/bewerk/opslaan" in r.url and r.status == 200, timeout=10000):
