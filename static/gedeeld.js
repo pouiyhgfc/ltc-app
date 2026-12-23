@@ -21,6 +21,14 @@ function el(tag, attrs, ...kids) {
   for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
   return e;
 }
+// 23 dec: icoon uit static/iconen.svg; neemt de tekstkleur over. Zonder label is het versiering (tekst staat ernaast).
+function icoon(naam, maat = 20, label) {
+  const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"), u = document.createElementNS(NS, "use");
+  s.setAttribute("class", "icoon"); s.setAttribute("width", maat); s.setAttribute("height", maat);
+  if (label) { s.setAttribute("role", "img"); s.setAttribute("aria-label", label); } else s.setAttribute("aria-hidden", "true");
+  u.setAttribute("href", "/static/iconen.svg#i-" + naam); s.append(u);
+  return s;
+}
 // Een paneel claimt zijn container; trage antwoorden van een oud paneel tekenen daarna niets meer.
 const claim = (c) => { const t = (c.dataset.token = Math.random().toString(36)); return () => c.dataset.token === t; };
 // replaceChildren zou null als tekst "null" tonen; vul() laat lege onderdelen weg.
@@ -34,6 +42,33 @@ const kort = (p) => {
   const s = (p || "").replace(/\\/g, "/"), i = s.lastIndexOf("/Fotobibliotheek/");
   return i >= 0 ? s.slice(i + "/Fotobibliotheek/".length) : s.split("/").slice(-2).join("/");
 };
+// 23 dec: leesbare mapnaam (zonder dubbel jaar of YYYY-MM voorvoegsel) en periode-omschrijving voor mappenkoppen.
+function mapLabel(rel) {
+  if (!rel) return "";
+  if (/^\d{4}$/.test(rel)) return "Losse foto's";
+  const seg = rel.split("/").pop();
+  return seg.replace(/^\d{4}(?:-\d{2})?\s+/, "") || seg;
+}
+function periodeTekst(dagen, items) {
+  const lijst = Array.isArray(items) ? items : [];
+  const v = lijst.filter((x) => x.video).length, f = lijst.length - v;
+  const aantal = !lijst.length ? "Lege map"
+    : (v && f) ? `${lijst.length} foto's en video's`
+    : v ? (v === 1 ? "1 video" : `${v} video's`)
+    : (f === 1 ? "1 foto" : `${f} foto's`);
+  const datums = (Array.isArray(dagen) ? dagen : []).map((d) => d.dag).filter(Boolean).sort();
+  if (!datums.length) return aantal;
+  const maakD = (s) => new Date(s + "T12:00:00");
+  const d1 = maakD(datums[0]), d2 = maakD(datums[datums.length - 1]);
+  const maand = (d) => d.toLocaleDateString("nl-NL", { month: "long" });
+  const vol = (d) => d.toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" });
+  if (datums[0] === datums[datums.length - 1]) return `${aantal}, ${vol(d1)}`;
+  if (d1.getFullYear() === d2.getFullYear()) {
+    if (d1.getMonth() === d2.getMonth()) return `${aantal}, ${d1.getDate()} tot ${d2.getDate()} ${maand(d2)} ${d2.getFullYear()}`;
+    return `${aantal}, ${d1.getDate()} ${maand(d1)} tot ${d2.getDate()} ${maand(d2)} ${d2.getFullYear()}`;
+  }
+  return `${aantal}, ${vol(d1)} tot ${vol(d2)}`;
+}
 
 // ---------- vaste zones (17 dec, zie static/UI-LEESMIJ.md) ----------
 /** Schermkop: titel + uitleg (max. 2 regels). Direct in <main> blijft hij bovenaan staan bij scrollen.
@@ -70,10 +105,15 @@ const opStatus = (f) => { FB.luisteraars.push(f); if (FB.status) f(FB.status); r
 const actie = (naam) => FB.acties.find((a) => a.naam === naam) || { naam, titel: naam, uitleg: "" };
 const lamp = (id) => (FB.status ? FB.status.lampjes.find((l) => l.id === id) : null) || {};
 
-function renderLampjes(c) {
+function renderLampjes(c, letop) {
   opStatus((s) => {
-    vul(c, ...s.lampjes.map((l) =>
-      el("span", { class: `lamp lamp-${l.kleur}`, title: `${l.naam}: ${l.tekst}` }, el("i", { "aria-hidden": "true" }), el("b", {}, l.naam), " ", l.tekst)));
+    const rij = (l) => el("span", { class: `lamp lamp-${l.kleur}`, title: `${l.naam}: ${l.tekst}` }, el("i", { "aria-hidden": "true" }), el("b", {}, l.naam), " ", l.tekst);
+    vul(c, ...s.lampjes.map(rij));
+    if (letop) {
+      const waarschuwingen = s.lampjes.filter((l) => l.kleur === "rood" || l.kleur === "oranje");
+      letop.hidden = !waarschuwingen.length;
+      vul(letop, ...waarschuwingen.map((l) => el("span", { class: `lamp-kort lamp-${l.kleur}`, title: `${l.naam}: ${l.tekst}` }, el("i", { "aria-hidden": "true" }), l.naam)));
+    }
   });
 }
 
@@ -115,7 +155,9 @@ function ActieFlow(c, naam, opties = {}) {
     const v = await API.get("/api/vereisten/" + naam);
     if (!actief()) return false;
     verKop.textContent = naKlaar ? "Voor een volgende ronde" : "Klaar om te starten?";
-    ver.replaceChildren(...v.map((x) => el("li", { class: x.ok ? "ok" : naKlaar ? "rust" : "nee" }, x.tekst)));
+    ver.replaceChildren(...v.map((x) => el("li", { class: x.ok ? "ok" : naKlaar ? "rust" : "nee" },
+      x.ok ? icoon("check", 16) : naKlaar ? el("span", { class: "ver-streep", "aria-hidden": "true" }, "–") : icoon("sluit", 16),
+      el("span", {}, x.tekst))));
     return v.every((x) => x.ok);
   };
   laadVereisten();
@@ -279,8 +321,8 @@ async function TwijfelPaneel(c) {
       el("p", {}, uitleg), extra || null);
     vul(c, el("div", { class: "tw" },
       el("header", { class: "tw-kop" }, el("h2", {}, `Nakijken · geval ${totaal - lijst.length + 1} van ${totaal}`),
-        el("div", { class: "knoppen" }, el("button", { class: "knop stil", "aria-label": "Vorige", onclick: () => { i = (i - 1 + lijst.length) % lijst.length; teken(); } }, "←"),
-          el("button", { class: "knop stil", "aria-label": "Volgende", onclick: () => { i = (i + 1) % lijst.length; teken(); } }, "→"))),
+        el("div", { class: "knoppen" }, el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Vorige", title: "Vorige (←)", onclick: () => { i = (i - 1 + lijst.length) % lijst.length; teken(); } }, icoon("terug", 18)),
+          el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Volgende", title: "Volgende (→)", onclick: () => { i = (i + 1) % lijst.length; teken(); } }, icoon("verder", 18)))),
       el("div", { class: "tw-balk" }, el("div", { style: `width:${Math.round(100 * (totaal - lijst.length) / totaal)}%` })),
       el("div", { class: "tw-waarom" }, g.waarom || g.reden),
       el("div", { class: "tw-paar" }, kaart(g, "nieuw"), kaart(g, "oud")),
@@ -322,8 +364,8 @@ async function TripsPaneel(c) {
       el("td", {}, veld(t, "naam", "text"), t.map ? el("small", { class: "trips-map" }, t.map) : null),
       el("td", {}, veld(t, "van", "date")), el("td", {}, veld(t, "tot", "date")),
       el("td", { class: "getal" }, t.map ? String(t.foto_s) : ""),
-      el("td", {}, t.map ? el("button", { class: "knop stil weghalen", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.zet("info", "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren."); } },
-        el("span", { class: "lang" }, "Weghalen"), el("span", { class: "kort", "aria-hidden": "true" }, "✕")) : null));
+      el("td", {}, t.map ? el("button", { class: "knop stil weghalen", type: "button", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.zet("info", "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren."); } },
+        el("span", { class: "lang" }, "Weghalen"), el("span", { class: "kort", "aria-hidden": "true" }, icoon("sluit", 16))) : null));
     return tr;
   };
   const body = el("tbody");

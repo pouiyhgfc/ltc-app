@@ -68,13 +68,17 @@ def inhoud(cfg, rel, trips):
     per_dag = {}
     for p in paden:
         m = media.meta_van(metas, p)
-        dt, _ = media.datum(p, m, trips, mtime=stats[p].st_mtime)
+        dt, bron = media.datum(p, m, trips, mtime=stats[p].st_mtime)
         dag = dt.strftime("%Y-%m-%d") if dt else None
         la, lo = media.gps(m)
-        per_dag.setdefault(dag, []).append({"naam": os.path.basename(p), "pad": p,
+        # 23 dec: binnen een dag op tijd (stond op bestandsnaam: IMG_ vóór Snapchat- vóór VID_). Alleen een dag bekend: achteraan.
+        klok = (bron in media.ZONDER_TIJD or dt is None, dt or 0, os.path.basename(p).lower())
+        per_dag.setdefault(dag, []).append({"_klok": klok, "naam": os.path.basename(p), "pad": p,
                                             "video": os.path.splitext(p)[1].lower() in media.VIDEO,
                                             "tijd": dt.strftime("%H:%M") if dt else None,
                                             "gps": [la, lo] if la is not None else None})
+    for rij in per_dag.values():
+        rij.sort(key=lambda x: x.pop("_klok"))
     volgorde = sorted(k for k in per_dag if k) + ([None] if None in per_dag else [])
     uit = {"rel": rel, "dagen": [{"dag": k, "items": per_dag[k]} for k in volgorde]}
     t3 = _time.perf_counter()

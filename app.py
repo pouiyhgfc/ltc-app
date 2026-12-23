@@ -14,6 +14,8 @@ from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
 STATIC = os.path.join(HIER, "static")
+mimetypes.add_type("font/woff2", ".woff2")                   # 23 dec: Windows kent deze types niet altijd
+mimetypes.add_type("image/svg+xml", ".svg")
 
 
 class Ctx:
@@ -339,7 +341,7 @@ def maak_handler(app):
                     return self._bestand(os.path.join(STATIC, "kijken.html" if app.kijken else "index.html"))
                 if p.startswith("/static/"):
                     naam = os.path.basename(p)
-                    return self._bestand(os.path.join(STATIC, naam))
+                    return self._bestand(os.path.join(STATIC, naam), cache=naam.endswith(".woff2"))
                 if p == "/api/status":
                     l = sensoren.lampjes(ctx)
                     return self._json({"lampjes": l, "volgende": sensoren.volgende_stap(l, sensoren.net_opgehaald(ctx)), "taak": app.taken.status()})

@@ -11,12 +11,20 @@
   <nav class="zijbalk" aria-label="Onderdelen">
     <div class="merk">LTC-app</div>
     <div class="nav-hoofd" id="nav-hoofd"></div>
+    <div class="zijbalk-ruimte" aria-hidden="true"></div>
     <details class="onderhoud" id="onderhoud">
-      <summary>Onderhoud</summary>
+      <summary>
+        <svg class="icoon onderhoud-pijl" width="16" height="16" aria-hidden="true"><use href="/static/iconen.svg#i-omlaag"></use></svg>
+        <span>Onderhoud</span>
+      </summary>
       <div class="nav-onderhoud" id="nav-onderhoud"></div>
-      <button id="herstart" title="Laadt de app opnieuw, bijvoorbeeld na een update. Kan niet terwijl een actie loopt.">App herstarten</button>
+      <button id="herstart" type="button" title="Laadt de app opnieuw, bijvoorbeeld na een update. Kan niet terwijl een actie loopt.">
+        <svg class="icoon" width="18" height="18" aria-hidden="true"><use href="/static/iconen.svg#i-herstart"></use></svg>
+        <span>App herstarten</span>
+      </button>
+      <div class="lampjes" id="lampen" aria-label="Status"></div>
     </details>
-    <div class="lampjes" id="lampen" aria-label="Status"></div>
+    <div class="lampen-letop" id="lampen-letop" aria-label="Aandachtspunten" hidden></div>
   </nav>
   <main id="scherm" aria-live="polite"></main>
 </div>

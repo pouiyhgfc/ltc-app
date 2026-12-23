@@ -61,3 +61,8 @@ Bibliotheek: verdwenen map blijft op "Laden…" · Nieuwe trip niet ongedaan te 
 - Een foto wordt herkend aan inhoud (sha). Schrijft iets buiten `media.schrijf_tags` in een bewerkte foto, dan raakt het recept los; het origineel blijft in de quarantaine.
 - Videobestanden worden per blok geopend (`_stream`), anders kan Windows een open video niet vervangen.
 - Nog doen op de laptop: map met kopieën testen, daarna een proef Naar telefoon.
+
+## Nieuw ontwerp (23 dec 2026)
+- Keuzes: `docs/plan-nieuw-ontwerp.md`; maten, letters en kleuren in `static/thema.css`, iconen in `static/iconen.svg` (één kleur, geen emoji). `tests/test_ontwerp.py` bewaakt dit.
+- LTC Foto's: panelen zweven over de foto; Tab verbergt ze.
+- Binnen een dag staan foto's op tijdstip (was bestandsnaam). WhatsApp-foto's zonder tijd staan achteraan.

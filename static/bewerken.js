@@ -843,11 +843,28 @@ void main() {
     });
   }
 
+  function zetSleepSchuif(aan) {
+    const g = api && api.groot ? api.groot() : null;
+    if (g) g.classList.toggle("sleept-schuif", !!aan);
+  }
+
   function tekenVideoPaneel() {
     const paneel = api.paneel();
+    const gb = api.gereedschap ? api.gereedschap() : null;
+    if (gb) { gb.hidden = true; vul(gb); }
+    const klapKnop = el("button", {
+      class: "knop stil krond bklap",
+      id: "b-klap",
+      type: "button",
+      "aria-label": "Paneel in- of uitklappen",
+      title: "Paneel in- of uitklappen",
+      onclick: () => paneel.classList.toggle("ingeklapt"),
+    }, icoon("omlaag", 18));
     const kop = el("div", { class: "bkop" },
       el("h3", {}, "Video bewerken"),
-      el("button", { class: "knop stil", type: "button", title: "Sluiten (E / Esc)", onclick: () => { verlaat(); api.heropenGroot(); } }, "✕"));
+      el("div", { class: "bkop-acties" },
+        klapKnop,
+        el("button", { class: "knop stil krond", type: "button", "aria-label": "Sluiten", title: "Sluiten (E / Esc)", onclick: () => { verlaat(); api.heropenGroot(); } }, icoon("sluit", 18))));
 
     const knipBalk = el("div", { id: "b-knip", class: "bknip", title: "Sleep de grepen om in te korten" },
       el("div", { id: "b-knip-bereik", class: "bknip-bereik" }),
@@ -866,10 +883,10 @@ void main() {
       el("button", { class: "knop", type: "button", id: "b-tot", title: "Eind zetten (])", onclick: () => { if (videoEl) zetVideoTot(videoEl.currentTime || 0); } }, "Eind ]"));
 
     const acties = el("div", { class: "bknoppen" },
-      el("button", { class: "knop", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, "↻ Draaien"),
-      el("button", { class: "knop", type: "button", id: "b-stil", "aria-pressed": String(!!recept.stil), title: "Geluid verwijderen", onclick: wisselStil }, "Geluid uit"));
+      el("button", { class: "knop", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, icoon("draai", 16), "Draaien"),
+      el("button", { class: "knop", type: "button", id: "b-stil", "aria-pressed": String(!!recept.stil), title: "Geluid verwijderen", onclick: wisselStil }, icoon("stil", 16), "Geluid uit"));
 
-    const frame = el("button", { class: "knop bknop-breed", type: "button", id: "b-frame", title: "Huidig beeld als foto opslaan", onclick: slaBeeldOp }, "Beeld opslaan");
+    const frame = el("button", { class: "knop bknop-breed", type: "button", id: "b-frame", title: "Huidig beeld als foto opslaan", onclick: slaBeeldOp }, icoon("beeld", 16), "Beeld opslaan");
     const terug = el("button", { class: "knop bknop-breed", type: "button", id: "b-origineel", onclick: doeOrigineel }, "Terug naar origineel");
     const hint = el("p", { class: "bhint" }, "Druk [ voor begin en ] voor eind. Wijzigingen worden opgeslagen als je doorgaat.");
 
@@ -907,6 +924,11 @@ void main() {
         orig.title = "Terug naar origineel (Shift+R)";
       }
     }
+    const origToon = document.getElementById("b-orig-toon");
+    if (origToon) {
+      origToon.textContent = toonOrigineel ? "Bewerkt tonen" : "Origineel tonen";
+      origToon.setAttribute("aria-pressed", String(toonOrigineel));
+    }
   }
 
   function zetStap(nieuw) {
@@ -918,11 +940,36 @@ void main() {
     if (soort === "foto") planTeken();
   }
 
+  function tekenGereedschap() {
+    const gb = api.gereedschap ? api.gereedschap() : null;
+    if (!gb) return;
+    if (soort !== "foto" || !actief) { gb.hidden = true; vul(gb); return; }
+    gb.hidden = false;
+    vul(gb,
+      el("button", { class: "knop", type: "button", id: "b-tab-licht", "aria-pressed": String(!snijAan), title: "Licht en kleur", onclick: () => { if (snijAan) stopSnijden(false); } }, icoon("bewerk", 20), "Licht en kleur"),
+      el("button", { class: "knop", type: "button", id: "b-snij", "aria-pressed": String(snijAan), title: "Bijsnijden (C)", onclick: () => { if (snijAan) stopSnijden(false); else startSnijden(); } }, icoon("snij", 20), "Bijsnijden"),
+      el("button", { class: "knop", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, icoon("draai", 20), "Draaien"),
+      el("button", { class: "knop", type: "button", id: "b-orig-toon", "aria-pressed": String(toonOrigineel), title: "Origineel tonen (\\)", onclick: () => { toonOrigineel = !toonOrigineel; werkPaneelBij(); planTeken(); } }, toonOrigineel ? "Bewerkt tonen" : "Origineel tonen"),
+      el("button", { class: snijAan ? "knop" : "knop hoofd", type: "button", id: "b-auto", title: "Automatisch verbeteren (A)", onclick: doeAuto }, icoon("auto", 18), "Auto"));
+  }
+
   function tekenFotoPaneel() {
     const paneel = api.paneel();
+    const g = api.groot ? api.groot() : null;
+    if (g) g.classList.toggle("snij-actief", snijAan);
+    const klapKnop = el("button", {
+      class: "knop stil krond bklap",
+      id: "b-klap",
+      type: "button",
+      "aria-label": "Paneel in- of uitklappen",
+      title: "Paneel in- of uitklappen",
+      onclick: () => paneel.classList.toggle("ingeklapt"),
+    }, icoon("omlaag", 18));
     const kop = el("div", { class: "bkop" },
-      el("h3", {}, "Bewerken"),
-      el("button", { class: "knop stil", type: "button", title: "Sluiten (E / Esc)", onclick: () => { verlaat(); api.heropenGroot(); } }, "✕"));
+      el("h3", {}, snijAan ? "Bijsnijden" : "Licht en kleur"),
+      el("div", { class: "bkop-acties" },
+        klapKnop,
+        el("button", { class: "knop stil krond", type: "button", "aria-label": "Sluiten", title: "Sluiten (E / Esc)", onclick: () => { verlaat(); api.heropenGroot(); } }, icoon("sluit", 18))));
 
     const schuiven = SCHUIVEN.map((s) => {
       const waarde = el("span", { class: "bwaarde", id: s.id + "-w" }, s.fmt(recept[s.sleutel]));
@@ -933,6 +980,10 @@ void main() {
         max: String(s.max),
         step: String(s.stap),
         value: String(recept[s.sleutel]),
+        onpointerdown: () => zetSleepSchuif(true),
+        onpointerup: () => zetSleepSchuif(false),
+        onpointercancel: () => zetSleepSchuif(false),
+        onblur: () => zetSleepSchuif(false),
         oninput: () => {
           if (sleepBegin === null) sleepBegin = kloon(recept);
           const v = Number(inp.value);
@@ -946,6 +997,7 @@ void main() {
           planTeken();
         },
         onchange: () => {
+          zetSleepSchuif(false);
           if (sleepBegin !== null && !gelijk(sleepBegin, recept)) {
             stapel.push(sleepBegin);
             herstelStapel = [];
@@ -963,11 +1015,6 @@ void main() {
         el("label", { for: s.id }, el("span", {}, s.label), waarde),
         inp);
     });
-
-    const acties = el("div", { class: "bknoppen" },
-      el("button", { class: "knop", type: "button", id: "b-auto", title: "Automatisch verbeteren (A)", onclick: doeAuto }, "Auto"),
-      el("button", { class: "knop", type: "button", id: "b-snij", "aria-pressed": String(snijAan), title: "Bijsnijden (C)", onclick: () => { if (snijAan) stopSnijden(false); else startSnijden(); } }, "Bijsnijden"),
-      el("button", { class: "knop", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, "↻ Draaien"));
 
     const snijSectie = snijAan ? el("div", { class: "bsectie", id: "b-snijpaneel" },
       el("div", { class: "bratioknoppen", role: "group", "aria-label": "Verhouding" },
@@ -991,9 +1038,10 @@ void main() {
 
     const hint = el("p", { class: "bhint" }, snijAan
       ? "Sleep het kader of de grepen. Enter bevestigt, Esc annuleert."
-      : "Houd \\ ingedrukt voor het origineel. Dubbelklik op een schuif voor 0. Wijzigingen worden opgeslagen als je doorgaat.");
+      : "Houd \\ ingedrukt voor het origineel. Dubbelklik op een schuif voor 0.");
 
-    vul(paneel, kop, el("div", { class: "bsectie" }, schuiven), el("div", { class: "bsectie" }, acties, terug), snijSectie, hint);
+    vul(paneel, kop, el("div", { class: "bsectie" }, schuiven), snijSectie, terug, hint);
+    tekenGereedschap();
     werkPaneelBij();
   }
 
@@ -1150,15 +1198,20 @@ void main() {
   // ---------- Publieke interface ----------
   function init(opties) {
     api = opties;
+    window.addEventListener("pointerup", () => zetSleepSchuif(false));
+    window.addEventListener("pointercancel", () => zetSleepSchuif(false));
     window.addEventListener("keyup", (e) => {
       if (e.key === "\\" && toonOrigineel) {
         toonOrigineel = false;
+        werkPaneelBij();
         planTeken();
       }
     });
     window.addEventListener("blur", () => {
+      zetSleepSchuif(false);
       if (toonOrigineel) {
         toonOrigineel = false;
+        werkPaneelBij();
         planTeken();
       }
     });
@@ -1188,7 +1241,10 @@ void main() {
     origLabel = null;
 
     api.knop().setAttribute("aria-pressed", "true");
+    const g = api.groot ? api.groot() : null;
+    if (g) g.classList.add("bewerk-open");
     const paneel = api.paneel();
+    paneel.classList.remove("ingeklapt");
     paneel.hidden = false;
     vul(paneel, el("p", { class: "bhint" }, "Bezig met laden…"));
 
@@ -1252,7 +1308,12 @@ void main() {
     if (rafTeken) { cancelAnimationFrame(rafTeken); rafTeken = 0; }
     if (api) {
       api.paneel().hidden = true;
+      api.paneel().classList.remove("ingeklapt");
       vul(api.paneel());
+      const gb = api.gereedschap ? api.gereedschap() : null;
+      if (gb) { gb.hidden = true; vul(gb); }
+      const g = api.groot ? api.groot() : null;
+      if (g) g.classList.remove("bewerk-open", "snij-actief", "sleept-schuif");
       api.knop().setAttribute("aria-pressed", "false");
     }
   }
