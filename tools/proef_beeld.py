@@ -131,6 +131,7 @@ def main():
     ap.add_argument("--config", default=os.path.join(HIER, "config.json"))
     ap.add_argument("--map"); ap.add_argument("--modellen")
     ap.add_argument("--fotos", type=int, default=1000); ap.add_argument("--tekst", type=int, default=200)
+    ap.add_argument("--haal", help="alleen dit modelbestand downloaden, bijvoorbeeld onnx/text_model_fp16.onnx")
     a = ap.parse_args()
     try:
         import pillow_heif
@@ -141,6 +142,10 @@ def main():
     doel = a.map or os.path.join(HIER, "data", "proef-beeld")
     mm = a.modellen or os.path.join(doel, "modellen")
     os.makedirs(doel, exist_ok=True); os.makedirs(mm, exist_ok=True)
+    if a.haal:
+        haal(a.haal, mm)
+        print("Klaar. Zeg dit tegen Claude.")
+        return
     zacht()
     print("1/4 Modellen (ongeveer 785 MB, eenmalig)")
     pad = {n: haal(n, mm) if not a.modellen else os.path.join(mm, os.path.basename(n)) for n in MODELLEN}
