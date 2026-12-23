@@ -21,6 +21,14 @@ function el(tag, attrs, ...kids) {
   for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
   return e;
 }
+// 23 dec: icoon uit static/iconen.svg; neemt de tekstkleur over. Zonder label is het versiering (tekst staat ernaast).
+function icoon(naam, maat = 20, label) {
+  const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"), u = document.createElementNS(NS, "use");
+  s.setAttribute("class", "icoon"); s.setAttribute("width", maat); s.setAttribute("height", maat);
+  if (label) { s.setAttribute("role", "img"); s.setAttribute("aria-label", label); } else s.setAttribute("aria-hidden", "true");
+  u.setAttribute("href", "/static/iconen.svg#i-" + naam); s.append(u);
+  return s;
+}
 // Een paneel claimt zijn container; trage antwoorden van een oud paneel tekenen daarna niets meer.
 const claim = (c) => { const t = (c.dataset.token = Math.random().toString(36)); return () => c.dataset.token === t; };
 // replaceChildren zou null als tekst "null" tonen; vul() laat lege onderdelen weg.

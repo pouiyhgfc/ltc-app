@@ -5,7 +5,7 @@ Voor wie (mens of AI) aan `static/` verder bouwt. Lees dit, dan hoef je de rest 
 ## Spelregels (niet onderhandelbaar)
 - Alleen `static/` aanpassen (plus `tests/ui_test.py` als een test mee moet). Nooit `data*/`, `config*.json`,
   `trips*.json`, `.venv/`, `_archief/` of `*.py` buiten `tests/`.
-- Geen `/api`-adressen veranderen. Geen bibliotheken, CDN's of webfonts: de app werkt offline.
+- Geen `/api`-adressen veranderen. Geen bibliotheken, CDN's of letters van internet: de app werkt offline. Letters staan lokaal in `static/*.woff2`.
 - Tekst Nederlands, kort en gewoon.
 - Elke actie die bestanden verandert loopt via `ActieFlow` (`gedeeld.js`):
   Controleren → Proefdraaien → Bevestigen → Uitvoeren → Nacontrole. Nooit zelf uitvoeren of een stap overslaan.
@@ -23,7 +23,8 @@ Voor wie (mens of AI) aan `static/` verder bouwt. Lees dit, dan hoef je de rest 
 | `schermen.js` | `SCHERMEN`-register, navigatie `gaNaar`, schermen (`StartScherm`, `StappenScherm`, `BibliotheekScherm`), App herstarten |
 | `gedeeld.css` | gedeelde onderdelen, zone-maten (`--werkbalk-h`, `--status-h`, `--status-h-kort`) en zone-klassen |
 | `app.css` | indeling zijbalk, sticky schermkop, Start, horizontale stappenbalk, Bibliotheek en smalle schermen (`<= 559px`) |
-| `thema.css` | **alleen kleuren** (donker, accent `--accent` `#e2834a`) |
+| `thema.css` | kleuren, letters en vaste maten van het ontwerp (23 dec): `--a1..6` afstanden, `--r1/--r/--r3/--r-rond` hoeken, `--t1..6` tekst, `--snel/--midden/--rustig` + `--curve` beweging, `--zweef` panelen over een foto |
+| `iconen.svg` | alle iconen in één kleur; gebruik `icoon("naam", maat, label?)` uit `gedeeld.js`. Geen emoji of losse tekens als icoon |
 
 ## Vaste zones (het idee)
 Niets mag vanzelf verschuiven als je klikt of selecteert. Daarom heeft elk scherm vaste zones die er

@@ -668,22 +668,22 @@ async function BibliotheekScherm() {
 // ---------- schermregister en navigatie (17 dec, zie static/UI-LEESMIJ.md) ----------
 // Eén plek voor zijbalk, geldige hashes en scherm-aanroep; zonder `maak` opent `openPaneel(main, naam)`.
 const SCHERMEN = {
-  start:        { label: "Start",               groep: "hoofd",     maak: () => StartScherm() },
-  importeren:   { label: "Nieuwe foto's",       groep: "hoofd",     maak: (stap) => StappenScherm("importeren", stap) },
-  bibliotheek:  { label: "Bibliotheek",         groep: "hoofd",     maak: () => BibliotheekScherm() },
-  trips:        { label: "Trips",               groep: "hoofd" },
-  exporteren:   { label: "Naar telefoon",       groep: "hoofd",     maak: (stap) => StappenScherm("exporteren", stap) },
-  datumherstel: { label: "Datums herstellen",   groep: "onderhoud" },
-  locaties:     { label: "Locaties aanvullen",  groep: "onderhoud" },
-  plat:         { label: "Alles in jaarmappen", groep: "onderhoud" },
-  dagmappen:    { label: "Dagmappen opheffen",  groep: "onderhoud" },
-  quarantaine:  { label: "Quarantaine",         groep: "onderhoud" },
-  logboek:      { label: "Logboek",             groep: "onderhoud" },
+  start:        { icoon: "start", label: "Start",               groep: "hoofd",     maak: () => StartScherm() },
+  importeren:   { icoon: "nieuw", label: "Nieuwe foto's",       groep: "hoofd",     maak: (stap) => StappenScherm("importeren", stap) },
+  bibliotheek:  { icoon: "bib", label: "Bibliotheek",         groep: "hoofd",     maak: () => BibliotheekScherm() },
+  trips:        { icoon: "trips", label: "Trips",               groep: "hoofd" },
+  exporteren:   { icoon: "tel", label: "Naar telefoon",       groep: "hoofd",     maak: (stap) => StappenScherm("exporteren", stap) },
+  datumherstel: { icoon: "datum", label: "Datums herstellen",   groep: "onderhoud" },
+  locaties:     { icoon: "locatie", label: "Locaties aanvullen",  groep: "onderhoud" },
+  plat:         { icoon: "map", label: "Alles in jaarmappen", groep: "onderhoud" },
+  dagmappen:    { icoon: "samen", label: "Dagmappen opheffen",  groep: "onderhoud" },
+  quarantaine:  { icoon: "quar", label: "Quarantaine",         groep: "onderhoud" },
+  logboek:      { icoon: "lijst", label: "Logboek",             groep: "onderhoud" },
 };
 
 const navGroep = { hoofd: document.getElementById("nav-hoofd"), onderhoud: document.getElementById("nav-onderhoud") };
 for (const [naam, info] of Object.entries(SCHERMEN)) {
-  navGroep[info.groep].append(el("button", { "data-scherm": naam, onclick: () => gaNaar(naam) }, info.label));
+  navGroep[info.groep].append(el("button", { "data-scherm": naam, onclick: () => gaNaar(naam) }, icoon(info.icoon, 22), info.label));
 }
 
 function gaNaar(naam, stap) {
