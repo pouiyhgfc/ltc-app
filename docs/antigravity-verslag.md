@@ -1,5 +1,18 @@
 # Antigravity-verslag (fasen 1 t/m 5 + kijkstand-3)
 
+## Nieuw ontwerp — schermen omzetten (`ontwerp-schermen`)
+
+### Plan
+- **Taak 1 (LTC Foto's bekijken & bewerken, stijl B):** foto schermvullend (`contain`) met zwevende panelen (`--zweef`, `--zweefrand`, `--schaduw2`, `--r-rond`), knop + toets `Tab` voor Panelen verbergen (onthouden zolang venster open is), gereedschapsbalk boven filmstrip (Licht en kleur, Bijsnijden, Draaien, Origineel tonen, Auto), zwevend rechter paneel (schuifjes + video), doorzichtige overige panelen (30%) tijdens schuiven, tijdens bijsnijden foto kleiner in vrije ruimte, videobalk vrij van filmstrip/balk, onder 760 px paneel inklapbaar onderaan; alle emoji in kijkstand/bewerken vervangen door `iconen.svg`.
+- **Taak 2 (LTC Foto's mappen & raster, stijl A):** stijl van `bibliotheek.html` in `kijken.{html,js,css}`: schreefletter-titel, aantal + periode eronder, opgeschoonde mapnamen per jaar, dagkoppen, foto's met `--r1` en 3% hover-groei, icoon `leeg` bij lege map; S/M/L, zoeken en map weggooien blijven.
+- **Taak 3 (LTC-app Start & zijbalk, stijl A):** dynamische schreefletter-kop (bijv. "Er staan 6 nieuwe foto's klaar", "Alles staat goed" met `klaar`, "Sluit je telefoon aan" met `kabel`), behoud van alle bestaande toestanden/testnamen; "Laatst bekeken" (5 miniaturen uit `localStorage` + `/api/bib/map`); alle 8 lampjes ingeklapt onder Onderhoud en alleen oranje/rood altijd onderin de zijbalk.
+- **Taak 4 (LTC-app Bibliotheek, stijl A):** mapnamen per jaar zonder dubbel jaar/voorvoegsel (volledig in tooltip), submappen ingesprongen, kop met aantal/periode + icoonknoppen; zwevende gekozen-balk onderin die alleen bij selectie verschijnt (aantal, Verplaatsen met maplijst, Gegevens, Weggooien, keuze wissen).
+- **Taak 5 (LTC-app overige schermen):** Trips, Datums, Locaties, Nakijken, Nieuwe foto's, Naar telefoon, Quarantaine en Logboek in dezelfde vormentaal, maten en iconen; `ActieFlow`-stappen en knoptoestanden blijven onveranderd.
+- **Taak 6 (Afronden):** `xfail` bij `test_geen_emoji` in `tests/test_ontwerp.py` verwijderen, dode CSS opruimen, schermafbeeldingen van alle schermen in `screenshots/` (incl. 560 px en 125%–150%), alle checks (`node --check`, `test_ontwerp.py`, `ui_test.py`, `kijk_ui_test.py`) groen en verslag afronden.
+
+### Uitslag & niet gedaan / twijfel
+*(wordt ingevuld aan het eind van de fase)*
+
 ## Bewerkmodus — scherm voor foto's en video's (`bewerkmodus-scherm`)
 
 ### Plan
