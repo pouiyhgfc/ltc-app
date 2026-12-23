@@ -74,10 +74,9 @@ select, input { background: var(--vlak); border-color: var(--lijn); color: var(-
 th { color: var(--zacht); }
 
 /* bibliotheek en foto's */
-.boom { background: var(--vlak); border-color: var(--lijn); }
-.boom input, .boom .jaarfilter { background: var(--achter); }
+.boom { background: var(--achter); border-color: var(--lijn); }
 .boom button:hover { background: var(--hover); } .boom button.aan { background: var(--aan); }
-.bibbalk { background: var(--achter); }
+.bibbalk { background: var(--vlak2); }
 .mapdialoog { background: var(--vlak); border-color: var(--lijn); color: var(--tekst); }
 .mapdialoog::backdrop { background: rgba(0, 0, 0, .72); }
 .raster .foto { background: var(--vlak2); }

@@ -322,40 +322,46 @@ function toonGroot(items, i) {
 }
 
 // ---------- Bibliotheek ----------
-async function BibliotheekScherm() {
+async function BibliotheekScherm(startMap) {
   const actief = claim(main);
   const zoek = el("input", { type: "search", placeholder: "Map zoeken", "aria-label": "Map zoeken" });
-  const jaarFilter = el("select", { class: "jaarfilter", "aria-label": "Filter op jaar" }, el("option", { value: "" }, "Alle jaren"));
-  const boomLijst = el("div");
-  const naamKop = el("h3", { class: "bibnaam" }, "Kies links een map");
-  const knopHernoem = el("button", { class: "knop stil", "aria-label": "Hernoem map", title: "Hernoem map", disabled: true,
-    onclick: () => openHernoem() }, kortbaar("Hernoem map", "✎"));
-  const knopSamen = el("button", { class: "knop stil", "aria-label": "Samenvoegen", title: "Voeg deze map samen met een andere map", disabled: true,
-    onclick: () => openSamen() }, kortbaar("Samenvoegen", "⇄"));
-  const knopMapWeg = el("button", { class: "knop stil", "aria-label": "Map weggooien", title: "Gooi deze map weg (naar de quarantaine)", disabled: true,
-    onclick: () => openMapWeg() }, kortbaar("Map weggooien", "🗑"));
-  const kopRij = el("div", { class: "bibkop" }, naamKop, knopHernoem, knopSamen, knopMapWeg);
-  const telling = el("strong", { class: "teller" }, "—");
+  const boomLijst = el("div", { class: "boom-lijst" });
+  const naamKop = el("h1", { class: "bibnaam" }, "Kies links een map");
+  const metaEl = el("div", { class: "bibmeta" });
+  const knopTerug = el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Ongedaan maken", title: "Ongedaan maken (Ctrl+Z)",
+    onclick: () => terug() }, icoon("ongedaan", 20));
+  const knopHernoem = el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Map hernoemen", title: "Map hernoemen", disabled: true,
+    onclick: () => openHernoem() }, icoon("potlood", 20));
+  const knopSamen = el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Mappen samenvoegen", title: "Voeg deze map samen met een andere map", disabled: true,
+    onclick: () => openSamen() }, icoon("wissel", 20));
+  const knopMapWeg = el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Map weggooien", title: "Map weggooien (naar de quarantaine)", disabled: true,
+    onclick: () => openMapWeg() }, icoon("weg", 20));
+  const kopRij = el("header", { class: "bibkop" },
+    el("div", { class: "bibtitel" }, naamKop, metaEl),
+    el("div", { class: "bibkop-acties" }, knopTerug, knopHernoem, knopSamen, knopMapWeg));
+  const telling = el("strong", { class: "teller" }, "0 gekozen");
   const doel = el("select", { "aria-label": "Doelmap", disabled: true }, el("option", { value: "" }, "Verplaats naar…"));
-  const knopVerplaats = el("button", { class: "knop hoofd", "aria-label": "Verplaats", title: "Verplaats naar gekozen map", disabled: true,
-    onclick: () => verplaatsen() }, kortbaar("Verplaats", "→"));
-  const knopWeg = el("button", { class: "knop", "aria-label": "Weggooien", title: "Weggooien (Delete)", disabled: true,
-    onclick: () => weggooien() }, kortbaar("Weggooien", "✕"));
-  const knopMeta = el("button", { class: "knop", id: "bibmeta", "aria-label": "Gegevens aanpassen", title: "Datum, tijd of plek van de selectie aanpassen", disabled: true,
-    onclick: () => openMeta() }, kortbaar("Gegevens aanpassen", "✎"));
-  const knopTerug = el("button", { class: "knop stil", "aria-label": "Ongedaan maken", title: "Ongedaan maken (Ctrl+Z)",
-    onclick: () => terug() }, kortbaar("Ongedaan maken", "↶"));
-  const balk = el("div", { class: "bibbalk zone-werkbalk" }, telling, doel, knopVerplaats, knopMeta, knopWeg, knopTerug);
-  const hulpTekst = "Klik, Ctrl+klik, Shift+klik of sleep om te kiezen · klik op een dag = hele dag, Shift+klik op een latere dag = alles daartussen · Ctrl+A alles · Delete weggooien · Ctrl+Z terug";
-  const hulp = el("p", { class: "bibhulp", title: hulpTekst }, hulpTekst);
+  const knopVerplaats = el("button", { class: "knop hoofd", type: "button", "aria-label": "Verplaats", title: "Verplaats naar gekozen map", disabled: true,
+    onclick: () => verplaatsen() }, icoon("openmap", 18), "Verplaats");
+  const knopMeta = el("button", { class: "knop stil", type: "button", id: "bibmeta", "aria-label": "Gegevens", title: "Datum, tijd of plek van de selectie aanpassen", disabled: true,
+    onclick: () => openMeta() }, icoon("potlood", 18), "Gegevens");
+  const knopWeg = el("button", { class: "knop stil", type: "button", "aria-label": "Weggooien", title: "Weggooien (Delete)", disabled: true,
+    onclick: () => weggooien() }, icoon("weg", 18), "Weggooien");
+  const knopWis = el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Keuze wissen", title: "Keuze wissen (Esc)",
+    onclick: () => { gekozen = new Set(); laatst = null; teken(); } }, icoon("sluit", 18));
+  const balk = el("div", { class: "bibbalk", role: "toolbar", "aria-label": "Gekozen foto's", hidden: true },
+    telling, doel, knopVerplaats, knopMeta, knopWeg, knopWis);
   const melding = Statusregel("een-regel");
-  const vak = el("div", { class: "fotovak" }, el("p", { class: "leeg" }, "Kies links een map."));
+  const leegVak = (tekst) => el("div", { class: "bibleeg" }, icoon("leeg", 88), el("p", {}, tekst));
+  const vak = el("div", { class: "fotovak" }, leegVak("Kies links een map."));
   const dialoog = el("dialog", { class: "mapdialoog", onclick: (e) => { if (e.target === dialoog) dialoog.close(); } });
-  const rechts = el("div", { class: "bib-rechts" }, kopRij, balk, hulp, melding, vak);
-  vul(main, Kop("Bibliotheek", "Bekijk een map per dag en verplaats foto's. Trips maak je in het scherm Trips."),
-    el("div", { class: "bib" }, el("div", { class: "boom" }, zoek, jaarFilter, boomLijst), rechts, dialoog));
+  const rechts = el("div", { class: "bib-rechts" }, kopRij, melding, vak, balk);
+  const zij = el("aside", { class: "boom", "aria-label": "Mappen" },
+    el("label", { class: "boom-zoek" }, icoon("zoek", 18), zoek),
+    boomLijst);
+  vul(main, el("div", { class: "bib" }, zij, rechts, dialoog));
 
-  let boom = [], open = null, gekozen = new Set(), laatst = null, items = [], naSleep = false;
+  let boom = [], open = null, gekozen = new Set(), laatst = null, items = [], dagenNu = [], naSleep = false;
   const meld = (soort, tekst) => melding.zet(soort, tekst);
   const isBeschermd = (rel) => !rel || ["albums", "screenshots & app-afbeeldingen"].includes(rel.split("/")[0].toLowerCase());
   const isTripmap = (rel) => !!rel && FB.trips.some((t) => (t.map || "").replace(/\\/g, "/").replace(/^\/|\/$/g, "").toLowerCase() === rel.toLowerCase());
@@ -366,45 +372,53 @@ async function BibliotheekScherm() {
     knopSamen.disabled = verboden || geenDoel;
     const reden = open && verboden ? "Albums en Screenshots & app-afbeeldingen kun je niet hernoemen of samenvoegen" : "";
     knopMapWeg.disabled = !open || verboden;
-    knopHernoem.title = reden || "Hernoem deze map";
+    knopHernoem.title = reden || "Map hernoemen";
     knopSamen.title = reden || (geenDoel ? "Geen andere map beschikbaar om mee samen te voegen" : "Voeg deze map samen met een andere map");
-  };
-  const vulJaren = () => {
-    const eerder = jaarFilter.value;
-    const jaren = [...new Set(boom.map((b) => (b.rel.match(/^(\d{4})(?:\/|$)/) || [])[1]).filter(Boolean))].sort().reverse();
-    const heeftOverig = boom.some((b) => !/^\d{4}(?:\/|$)/.test(b.rel));
-    jaarFilter.replaceChildren(
-      el("option", { value: "" }, "Alle jaren"),
-      ...jaren.map((j) => el("option", { value: j }, j)),
-      heeftOverig ? el("option", { value: "overig" }, "Overig") : null,
-    );
-    if ([...jaarFilter.options].some((o) => o.value === eerder)) jaarFilter.value = eerder;
   };
   const laadBoom = async () => {
     boom = await API.get("/api/bib/boom");
     FB.mappen = await API.get("/api/mappen");
     FB.trips = await API.get("/api/trips");
-    if (actief()) { vulJaren(); tekenBoom(); updateMapKnoppen(); }
+    if (actief()) { tekenBoom(); updateMapKnoppen(); }
   };
   const tekenBoom = () => {
-    const j = jaarFilter.value, z = zoek.value.trim().toLowerCase();
-    const gefilterd = boom.filter((b) => {
-      if (j === "overig" && /^\d{4}(?:\/|$)/.test(b.rel)) return false;
-      if (j && j !== "overig" && b.rel !== j && !b.rel.startsWith(j + "/")) return false;
-      return !z || b.rel.toLowerCase().includes(z);
-    });
-    boomLijst.replaceChildren(...gefilterd.map((b) =>
-      el("button", { class: b.rel === open ? "aan" : "", title: b.rel, onclick: () => openMap(b.rel) }, b.rel, el("small", {}, b.n))));
+    const z = zoek.value.trim().toLowerCase();
+    const gefilterd = boom.filter((b) => !z || b.rel.toLowerCase().includes(z) || mapLabel(b.rel).toLowerCase().includes(z));
+    const perJaar = new Map(), overig = [];
+    for (const b of gefilterd) {
+      const m = b.rel.match(/^(\d{4})(?:\/|$)/);
+      if (m) {
+        if (!perJaar.has(m[1])) perJaar.set(m[1], []);
+        perJaar.get(m[1]).push(b);
+      } else overig.push(b);
+    }
+    const jaren = [...perJaar.keys()].sort().reverse();
+    const maakKnop = (b, basisDiepte) => {
+      const inspring = Math.max(0, b.rel.split("/").length - basisDiepte) * 12;
+      return el("button", { class: b.rel === open ? "aan" : "", type: "button", title: b.rel, onclick: () => openMap(b.rel) },
+        el("span", { class: "boom-label", style: inspring ? `padding-left:${inspring}px` : null }, mapLabel(b.rel)),
+        el("small", {}, String(b.n)));
+    };
+    const knoppen = [
+      ...jaren.flatMap((j) => [el("h2", { class: "boom-jaar" }, j), ...perJaar.get(j).map((b) => maakKnop(b, 2))]),
+      ...(overig.length ? [el("h2", { class: "boom-jaar" }, "Overig"), ...overig.map((b) => maakKnop(b, 1))] : []),
+    ];
+    boomLijst.replaceChildren(...(knoppen.length ? knoppen : [el("p", { class: "leeg" }, "Geen mappen gevonden.")]));
   };
   zoek.addEventListener("input", tekenBoom);
-  jaarFilter.addEventListener("change", tekenBoom);
 
   const zetTelling = () => {
-    telling.textContent = !open ? "—" : gekozen.size ? `${gekozen.size} geselecteerd` : `${items.length} foto's`;
-    knopMeta.disabled = !gekozen.size;
+    const aantal = gekozen.size;
+    telling.textContent = `${aantal} gekozen`;
+    balk.hidden = !open || aantal === 0;
+    knopMeta.disabled = !aantal;
   };
   const teken = () => {
-    vak.querySelectorAll(".foto").forEach((f) => f.classList.toggle("gekozen", gekozen.has(f.dataset.pad)));
+    vak.querySelectorAll(".foto").forEach((f) => {
+      const aan = gekozen.has(f.dataset.pad);
+      f.classList.toggle("gekozen", aan);
+      f.setAttribute("aria-pressed", String(aan));
+    });
     zetTelling();
   };
   const kies = (it, e) => {
@@ -437,8 +451,11 @@ async function BibliotheekScherm() {
       const kop = r.previousElementSibling, n = r.querySelectorAll(".foto").length;
       if (!n) { kop.remove(); r.remove(); } else kop.textContent = kop.textContent.replace(/· \d+$/, `· ${n}`);
     });
-    items = items.filter((x) => !weg.has(x.pad)); gekozen = new Set(); laatst = null;
-    if (!items.length) vak.replaceChildren(el("p", { class: "leeg" }, "Deze map is leeg."));
+    items = items.filter((x) => !weg.has(x.pad));
+    dagenNu = dagenNu.map((d) => ({ ...d, items: d.items.filter((x) => !weg.has(x.pad)) })).filter((d) => d.items.length);
+    gekozen = new Set(); laatst = null;
+    metaEl.textContent = periodeTekst(dagenNu, items);
+    if (!items.length) vak.replaceChildren(leegVak("Deze map is leeg."));
     teken();
   };
 
@@ -451,7 +468,8 @@ async function BibliotheekScherm() {
 
   const tekenMap = (m) => {
     // 17 dec: selecteren als de Windows Verkenner; Delete = naar quarantaine, Ctrl+Z = terug.
-    naamKop.textContent = m.rel; naamKop.title = m.rel;
+    naamKop.textContent = mapLabel(m.rel); naamKop.title = m.rel;
+    metaEl.textContent = periodeTekst(m.dagen, items);
     const eerder = doel.value;
     const opties = [...new Set([...FB.mappen, ...boom.map((b) => b.rel)])].filter((r) => r !== open);
     doel.replaceChildren(el("option", { value: "" }, "Verplaats naar…"), ...opties.map((r) => el("option", { value: r }, r)));
@@ -459,34 +477,43 @@ async function BibliotheekScherm() {
     doel.disabled = knopVerplaats.disabled = knopWeg.disabled = false;
     updateMapKnoppen();
     vak.replaceChildren(...(m.dagen.length ? m.dagen.flatMap((d) => [
-      el("button", { class: "dag", title: "Hele dag selecteren", onclick: (e) => kiesDag(d, e) }, `${dagNaam(d.dag)} · ${d.items.length}`),
-      el("div", { class: "raster", "data-dag": d.dag || "zonder-datum" }, d.items.map((it) => el("button", { class: "foto", "data-pad": it.pad, title: it.naam, draggable: "false",
-        onclick: (e) => kies(it, e), ondblclick: () => toonGroot(items, items.indexOf(it)) }, thumb(it.pad, it.naam))))]) : [el("p", { class: "leeg" }, "Deze map is leeg.")]));
+      el("button", { class: "dag", type: "button", title: "Hele dag selecteren", onclick: (e) => kiesDag(d, e) }, `${dagNaam(d.dag)} · ${d.items.length}`),
+      el("div", { class: "raster", "data-dag": d.dag || "zonder-datum" }, d.items.map((it) => el("button", {
+        class: "foto", type: "button", "data-pad": it.pad, title: it.naam, "aria-label": it.naam, "aria-pressed": "false", draggable: "false",
+        onclick: (e) => kies(it, e), ondblclick: () => toonGroot(items, items.indexOf(it)),
+      },
+        thumb(it.pad, it.naam),
+        it.video ? el("span", { class: "videobadge", "aria-hidden": "true" }, icoon("speel", 14)) : null,
+        el("span", { class: "vink", "aria-hidden": "true" }, icoon("check", 14)))) )]) : [leegVak("Deze map is leeg.")]));
     zetTelling();
   };
   const resetMap = () => {
-    open = null; items = []; gekozen = new Set(); laatst = null;
+    open = null; items = []; dagenNu = []; gekozen = new Set(); laatst = null;
     naamKop.textContent = "Kies links een map"; naamKop.title = "";
+    metaEl.textContent = "";
     doel.disabled = knopVerplaats.disabled = knopWeg.disabled = true;
     updateMapKnoppen(); zetTelling();
-    vak.replaceChildren(el("p", { class: "leeg" }, "Kies links een map."));
+    vak.replaceChildren(leegVak("Kies links een map."));
   };
   const openMap = async (rel) => {
-    open = rel; gekozen = new Set(); laatst = null; items = []; tekenBoom(); updateMapKnoppen();
-    naamKop.textContent = rel; naamKop.title = rel;
+    open = rel; gekozen = new Set(); laatst = null; items = []; dagenNu = []; tekenBoom(); updateMapKnoppen();
+    try { localStorage.setItem("ltc_bib_laatste", rel); } catch (e) { /* opslag niet beschikbaar */ }
+    naamKop.textContent = mapLabel(rel); naamKop.title = rel;
+    metaEl.textContent = "";
     melding.zet();
     zetTelling();
     vak.replaceChildren(el("p", { class: "leeg" }, "Laden… (eerste keer kan even duren)"));
     const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
     if (!actief() || open !== rel) return;
-    items = m.dagen.flatMap((d) => d.items);
+    dagenNu = m.dagen || [];
+    items = dagenNu.flatMap((d) => d.items);
     tekenMap(m);
   };
   const vernieuw = async () => {                    // 17 dec: na Ctrl+Z stil, zonder 'Laden…' en op dezelfde plek
     const y = vak.scrollTop, rel = open;
     const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
     if (!actief() || open !== rel) return;
-    gekozen = new Set(); laatst = null; items = m.dagen.flatMap((d) => d.items);
+    gekozen = new Set(); laatst = null; dagenNu = m.dagen || []; items = dagenNu.flatMap((d) => d.items);
     tekenMap(m); vak.scrollTop = y;
   };
   const openHernoem = () => {
@@ -722,6 +749,7 @@ async function BibliotheekScherm() {
   };
   document.addEventListener("keydown", toetsen);
   await laadBoom();
+  if (actief() && startMap && boom.some((b) => b.rel === startMap)) await openMap(startMap);
 }
 
 // ---------- schermregister en navigatie (17 dec, zie static/UI-LEESMIJ.md) ----------

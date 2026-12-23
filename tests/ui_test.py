@@ -102,18 +102,18 @@ def route(pw, poort):
     assert page.evaluate("[...document.querySelectorAll('.fotovak img')].every((i) => i.decoding === 'async' && i.loading === 'lazy')")
     fotos = page.locator(".raster .foto")
     fotos.nth(0).click(); fotos.nth(1).click(modifiers=["Control"]); fotos.nth(2).click(modifiers=["Control"])
-    expect(page.locator(".bibbalk")).to_contain_text("3 geselecteerd")
+    expect(page.locator(".bibbalk")).to_contain_text("3 gekozen")
     fotos.nth(1).click()                                                   # 17 dec: klik = alleen deze (Verkenner)
-    expect(page.locator(".bibbalk")).to_contain_text("1 geselecteerd")
-    page.keyboard.press("Control+a"); expect(page.locator(".bibbalk")).to_contain_text(f"{voor} geselecteerd")
-    page.keyboard.press("Escape"); expect(page.locator(".bibbalk")).to_contain_text(f"{voor} foto's")
+    expect(page.locator(".bibbalk")).to_contain_text("1 gekozen")
+    page.keyboard.press("Control+a"); expect(page.locator(".bibbalk")).to_contain_text(f"{voor} gekozen")
+    page.keyboard.press("Escape"); expect(page.locator(".bibbalk")).to_be_hidden(); expect(page.locator(".bibmeta")).to_contain_text(str(voor))
     page.locator(".dag").first.click()                                     # dagkop = hele dag
     expect(page.locator(".foto.gekozen")).to_have_count(page.locator(".raster").first.locator(".foto").count())
     page.keyboard.press("Escape")
     a, b = fotos.nth(0).bounding_box(), fotos.nth(1).bounding_box()        # slepen = rechthoek over twee foto's
     page.mouse.move(a["x"] + 5, a["y"] + 5); page.mouse.down()
     page.mouse.move(b["x"] + b["width"] - 5, b["y"] + b["height"] - 5, steps=8); page.mouse.up()
-    expect(page.locator(".bibbalk")).to_contain_text("2 geselecteerd")
+    expect(page.locator(".bibbalk")).to_contain_text("2 gekozen")
     page.evaluate("""() => { window.__vak = document.querySelector('.fotovak'); window.__laden = 0;
       new MutationObserver(() => { if (document.querySelector('.bib').textContent.includes('Laden…')) window.__laden++; })
         .observe(document.querySelector('.bib'), { childList: true, subtree: true }); }""")
@@ -125,8 +125,8 @@ def route(pw, poort):
     expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
     page.wait_for_function("[...document.querySelectorAll('.fotovak img')].every((i) => i.complete)")   # rijen liggen stil
     assert page.evaluate("window.__laden") == 0, "17 dec: geen 'Laden…' na Delete of Ctrl+Z"
-    page.locator(".bibbalk select").first.focus()                         # 19 dec: Delete werkt ook als een keuzemenu nog actief was
-    fotos.nth(0).click(); page.keyboard.press("Delete")
+    fotos.nth(0).click(); page.locator(".bibbalk select").first.focus()   # 19 dec: Delete werkt ook als een keuzemenu nog actief was
+    page.keyboard.press("Delete")
     expect(page.locator(".raster .foto")).to_have_count(voor - 1, timeout=15000)
     page.keyboard.press("Control+z"); expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
     dagen = page.locator(".dag")                                           # 19 dec: Shift+klik op een latere dag = alles ertussen
@@ -146,16 +146,17 @@ def route(pw, poort):
     page.locator(".boom button", has_text="Filipijnen (Davao)").first.click()
     expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
     fotos.nth(0).click(); fotos.nth(1).click(modifiers=["Shift"])
-    expect(page.locator(".bibbalk")).to_contain_text("2 geselecteerd")
+    expect(page.locator(".bibbalk")).to_contain_text("2 gekozen")
     page.screenshot(path=f"{UIT}/4-bibliotheek.png")
     page.locator(".bibbalk select").select_option("2025")
     page.locator(".bibbalk").get_by_role("button", name="Verplaats").click()
     expect(page.locator(".raster .foto")).to_have_count(voor - 2, timeout=15000)
-    page.locator(".bibbalk").get_by_role("button", name="Ongedaan maken").click()
+    page.locator(".bibkop").get_by_role("button", name="Ongedaan maken").click()
     expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
     page.keyboard.press("Escape")                                          # 17 dec: gegevens aanpassen, alleen proef
-    expect(page.locator("#bibmeta")).to_be_disabled()
+    expect(page.locator(".bibbalk")).to_be_hidden()
     fotos.nth(1).click()
+    expect(page.locator("#bibmeta")).to_be_visible()
     expect(page.locator("#bibmeta")).to_be_enabled()
     page.locator("#bibmeta").click()
     expect(page.locator(".metapaneel")).to_be_visible()
@@ -210,6 +211,9 @@ def route(pw, poort):
     scherm(page, "start")
     expect(page.locator(".telkaart")).to_contain_text("Sluit je telefoon aan", timeout=15000)
     expect(page.locator("[data-kaart]")).to_have_count(0)
+    expect(page.locator(".laatst-bekeken")).to_be_visible(timeout=15000)
+    expect(page.locator(".laatst-bekeken")).to_contain_text("Filipijnen (Davao)")
+    expect(page.locator(".laatst-foto img")).to_have_count(5)
     page.screenshot(path=f"{UIT}/5-start-geen-telefoon.png")
     scherm(page, "importeren")
     expect(page.locator('[data-stap="ophalen"]')).to_contain_text("wacht op telefoon", timeout=10000)
