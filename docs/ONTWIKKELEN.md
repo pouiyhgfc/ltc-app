@@ -1,6 +1,14 @@
-# LTC-app (met Fotobeheer)
+# De LTC-app uit de broncode draaien
 
-Eigen programma voor Idries' laptop. Eerste onderdeel: Fotobeheer (telefoon ↔ laptop, sorteren, bibliotheek ordenen).
+Voor wie aan de app werkt. Wil je hem alleen gebruiken? Download dan de installer, zie de [README](../README.md).
+
+## Nieuwe versie uitbrengen
+1. Zet je wijzigingen op `main`.
+2. GitHub > **Actions** > **Uitgave** > **Run workflow**: vul een hoger versienummer in (bijvoorbeeld 1.1.0) en kort wat er nieuw is.
+3. GitHub bouwt de installer, installeert en opent hem op Windows als test, en zet hem daarna online. Gaat er iets mis, dan komt er niets online.
+4. Iedereen met de app krijgt binnen een dag een balkje met **Bijwerken**.
+
+De programmamap wordt bij een update vervangen; instellingen staan in `%LOCALAPPDATA%\LTC-gegevens` en blijven. Draai je uit git, dan blijft alles naast de code staan.
 
 ## Openen
 - Eenmalig: `installeer.ps1`, daarna `maak-snelkoppeling.ps1` → snelkoppeling **LTC-app** op bureaublad en in het startmenu.

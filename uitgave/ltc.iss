@@ -81,13 +81,18 @@ begin
 end;
 
 procedure InitializeWizard;
+var
+  Map: String;
 begin
   Pagina := CreateInputDirPage(wpWelcome, 'Waar staan je foto''s?', 'Kies de map die LTC Foto''s moet laten zien.',
     'Alle mappen daarbinnen doen mee. Er wordt nu niets verplaatst of veranderd.', False, '');
   Pagina.Add('');
   Pagina.Values[0] := ExpandConstant('{param:FOTOS|}');
   if Pagina.Values[0] = '' then
-    Pagina.Values[0] := ExpandConstant('{%USERPROFILE}\Pictures');
+    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders', 'My Pictures', Map) and DirExists(Map) then
+      Pagina.Values[0] := Map                              { ook goed als Afbeeldingen in OneDrive staat }
+    else
+      Pagina.Values[0] := ExpandConstant('{%USERPROFILE}\Pictures');
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;

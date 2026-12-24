@@ -934,5 +934,10 @@ Bewerk.init({
     await openMap(laatste, () => {
       if (sc && sc.map === laatste && sc.y > 0) requestAnimationFrame(() => { $("raster").scrollTop = sc.y; });
     });
+  } else {                                               // 25 dec: eerste keer: nieuwste jaar met foto's, anders de hoofdmap of de volste map
+    const vol = boom.filter((b) => b.n > 0);
+    const jaren = vol.filter((b) => /^\d{4}(\/|$)/.test(b.rel)).sort((a, b) => (a.rel < b.rel ? 1 : -1));
+    const eerste = jaren[0] || vol.find((b) => b.rel === ".") || vol.sort((a, b) => b.n - a.n)[0];
+    if (eerste) await openMap(eerste.rel);
   }
 })();
