@@ -373,6 +373,7 @@ class Bijwerken(Actie):
               "foto's ook op de telefoon verplaatsen, en wat jij op de laptop weggooide gaat ook op de telefoon weg. Iets wat alleen "
               "op je telefoon staat, blijft staan. Alleen de verschillen gaan over.")
     nodig_telefoon = True
+    verder = "Wat al klaar was, blijft klaar. Maak een nieuwe proef; hij doet dan alleen de rest."   # bij een onderbreking
     OPRUIM = "_Opruimen/Fotobibliotheek (niet meer op laptop)"
     VERVANGEN = "_Opruimen/Vervangen door laptop"
 
@@ -476,6 +477,7 @@ class Bijwerken(Actie):
         stand = dict(plan.get("stand_voor") or {})
         bewaar_map = _t.strftime("%Y-%m-%d %H%M%S")
         gedaan = []
+        ctx.telefoon.ruim_restjes(troot.rstrip("/"))
         try:
             for i, it in enumerate(plan["items"]):
                 if stop.is_set():

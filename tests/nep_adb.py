@@ -102,6 +102,21 @@ if a[:1] == ["shell"]:
         if not rij:
             print("No result found.")
         sys.exit(0)
+    m = re.match(r"""\[ "\$\(stat -c %s (.+?)\)" = (\d+) \] && mv -n (.+); stat -c %s (.+) 2>/dev/null$""", cmd)
+    if m:
+        a_, b_ = [lokaal(x) for x in shlex.split(m.group(3))]
+        if os.path.exists(a_) and os.path.getsize(a_) == int(m.group(2)) and not os.path.exists(b_):
+            os.replace(a_, b_)
+        if os.path.exists(b_):
+            print(os.path.getsize(b_)); sys.exit(0)
+        sys.exit(1)
+    m = re.match(r"find (.+?) -type f \\\( -name '\*\.ltcdeel' -o -name '\*\.ltcnieuw' \\\) -delete$", cmd)
+    if m:
+        for d_, _, fs in os.walk(lokaal(shlex.split(m.group(1))[0])):
+            for f in fs:
+                if f.endswith((".ltcdeel", ".ltcnieuw")):
+                    os.remove(os.path.join(d_, f))
+        sys.exit(0)
     m = re.match(r"stat -c %s (.+?)( 2>/dev/null)?$", cmd)
     if m:
         q = lokaal(shlex.split(m.group(1))[0])
@@ -156,6 +171,14 @@ if a[:1] == ["push"]:
     src, dst = a[1], lokaal(a[2])
     if not os.path.isdir(os.path.dirname(dst)):
         fout(f"adb: error: failed to copy '{src}' to '{a[2]}': remote secure_mkdirs failed")
+    n = st.get("pushes", 0)
+    st["pushes"] = n + 1
+    json.dump(st, open(ST, "w"))
+    if st.get("breek_push_na") is not None and n >= st["breek_push_na"]:      # kabel eruit midden in een bestand
+        data = open(src, "rb").read()
+        open(dst, "wb").write(data[: len(data) // 2])
+        st["staat"] = "none"; json.dump(st, open(ST, "w"))
+        fout("adb: error: failed to copy: device offline (kabel eruit)")
     shutil.copyfile(src, dst)
     print(f"{src}: 1 file pushed.")
     sys.exit(0)

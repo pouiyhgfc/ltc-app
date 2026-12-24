@@ -158,18 +158,25 @@ class Telefoon:
         return dst
 
     def zetten(self, src, dst):
-        """Push naar een plek die nog niet bestaat (Naar telefoon zet een gewijzigde versie eerst apart);
-        een half bestand van een onderbroken poging is van de app zelf en wordt bij de volgende poging overschreven."""
-        map_ = dst.rsplit("/", 1)[0]
+        """Push naar een plek die nog niet bestaat (Naar telefoon zet een gewijzigde versie eerst apart).
+        23 dec: eerst als <dst>.ltcdeel, pas bij de juiste grootte krijgt hij zijn echte naam. Kabel eruit = nooit een halve
+        foto in de Galerij; het restje ruimt ruim_restjes() bij de volgende keer op."""
+        map_, deel, n = dst.rsplit("/", 1)[0], dst + ".ltcdeel", os.path.getsize(src)
 
         def een_keer():
             self.shell(f"mkdir -p {shlex.quote(map_)}")
-            code, out, err = self._run(["push", src, dst], timeout=60 + os.path.getsize(src) // 500_000)
+            code, out, err = self._run(["push", src, deel], timeout=60 + n // 500_000)
             if code != 0:
                 raise TelefoonFout(vertaal(err or out))
-            if self.grootte(dst) != os.path.getsize(src):
+            d, e = shlex.quote(deel), shlex.quote(dst)
+            uit = self.shell(f'[ "$(stat -c %s {d})" = {n} ] && mv -n {d} {e}; stat -c %s {e} 2>/dev/null').strip()   # in één keer: scheelt tijd
+            if uit != str(n):
                 raise TelefoonFout(f"{os.path.basename(src)} staat niet volledig op de telefoon.")
         self._met_herstel(een_keer)
+
+    def ruim_restjes(self, map_):
+        """Halve kopieën van de app zelf (.ltcdeel, .ltcnieuw) van een onderbroken export; foto's hebben nooit zo'n naam."""
+        self.shell(f"find {shlex.quote(map_)} -type f \\( -name '*.ltcdeel' -o -name '*.ltcnieuw' \\) -delete", timeout=120)
 
     def verplaats(self, src, dst):
         """Verplaatst op de telefoon zelf (mv -n: overschrijft nooit). Controleert daarna."""

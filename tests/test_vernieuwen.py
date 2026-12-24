@@ -198,3 +198,39 @@ def test_export_zet_foto_uit_album_niet_dubbel_terug(omgeving):
     telbestand(d, ALBUM + "a.jpg", b"a" * 10)
     plan = Bijwerken().proef(met_albums(ctx), lambda *x: None)
     assert [i["naam"] for i in plan["items"] if i["uitkomst"] in ("nieuw", "gewijzigd")] == []
+
+
+def test_kabel_eruit_tijdens_export_en_morgen_verder(omgeving, monkeypatch):
+    """23 dec: midden in een bestand afgebroken, daarna foto's op de laptop aangepast, dan verder: nergens een halve foto,
+    niets kwijt, en alleen de rest gaat nog over."""
+    import pytest, threading
+    from conftest import zet_staat
+    from acties.alle import Bijwerken
+    from kern import telefoon as t
+    foto = {f"2026/{n}.jpg": n.encode() * 1000 for n in "abcde"}
+    ctx, d, bib = opzet(omgeving, foto, {})
+    telbestand(d, "DCIM/Camera/nieuw.jpg", b"n" * 77)               # nieuwe foto, nog niet opgehaald
+    monkeypatch.setattr(t.Telefoon, "_wacht_op_toestel", lambda self, w: False)
+    a = Bijwerken()
+    plan = a.proef(ctx, lambda *x: None)
+    zet_staat(d, "device", breek_push_na=2)
+    with pytest.raises(t.TelefoonFout):
+        a.uitvoeren(ctx, plan, lambda *x: None, threading.Event())
+    tel = os.path.join(d, "telefoon", "Pictures", "Fotobibliotheek", "2026")
+    assert sorted(f for f in os.listdir(tel) if f.endswith(".jpg")) == ["a.jpg", "b.jpg"]       # c is half, dus nog geen .jpg
+    assert os.path.exists(os.path.join(tel, "c.jpg.ltcdeel"))
+    # morgen: op de laptop verplaatst, aangepast en weggehaald
+    os.makedirs(os.path.join(bib, "2026", "2026-12 Trip"))
+    os.replace(os.path.join(bib, "2026", "a.jpg"), os.path.join(bib, "2026", "2026-12 Trip", "a.jpg"))
+    open(os.path.join(bib, "2026", "d.jpg"), "wb").write(b"D" * 1234)
+    os.remove(os.path.join(bib, "2026", "e.jpg"))
+    zet_staat(d, "device", breek_push_na=None)
+    a = Bijwerken()
+    plan = a.proef(ctx, lambda *x: None)
+    s = plan["samenvatting"]
+    assert (s["verplaatsen"], s["erop zetten"], s["verwijderen"], s["alleen op telefoon"]) == (1, 2, 0, 0)
+    res = a.uitvoeren(ctx, plan, lambda *x: None, threading.Event())
+    assert a.nacontrole(ctx, plan, res) == []
+    alles = {os.path.relpath(os.path.join(r, f), tel).replace(os.sep, "/"): os.path.getsize(os.path.join(r, f)) for r, _, ff in os.walk(tel) for f in ff}
+    assert alles == {"2026-12 Trip/a.jpg": 1000, "b.jpg": 1000, "c.jpg": 1000, "d.jpg": 1234}      # restje is weg
+    assert os.path.exists(os.path.join(d, "telefoon", "DCIM", "Camera", "nieuw.jpg"))

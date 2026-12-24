@@ -165,6 +165,9 @@ class Taakbeheer:
             naam = os.path.basename(getattr(e, "filename", "") or "") or "een bestand"
             return (f"{naam} is in gebruik door een ander programma (bijv. Foto's of Verkenner-voorbeeld). "
                     f"Sluit dat en druk opnieuw op Proefdraaien; wat al klaar was blijft staan en er is niets gewist.")
+        verder = getattr(self.acties.get(self.taak.get("actie")), "verder", None)
+        if isinstance(e, TelefoonFout) and stap == "uitvoeren" and verder:      # 23 dec: hier kan al iets verwijderd zijn
+            return f"{e} {verder}"
         if isinstance(e, (TelefoonFout, Verouderd)):
             return f"{e} (bij stap {stap}). Er is niets gewist."
         return f"Er ging iets mis bij stap {stap}: {type(e).__name__}: {e}. Details staan in het logboek; er is niets gewist."
