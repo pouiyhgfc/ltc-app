@@ -19,3 +19,4 @@ config.*.json
 !config.voorbeeld.json
 trips.json
 trips_voorstel_*.json
+bouw/

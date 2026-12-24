@@ -4,6 +4,8 @@ import argparse, os, sys, threading, time, traceback
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
+from kern import plek
+GEGEVENS = plek.voorbereiden(HIER)                     # 25 dec: geïnstalleerd = instellingen buiten de programmamap
 TITEL = "LTC-app"
 BEZIG = ("controleren", "proef", "uitvoeren", "nacontrole")
 
@@ -11,11 +13,11 @@ BEZIG = ("controleren", "proef", "uitvoeren", "nacontrole")
 def main(argv=None):
     from kern import venster
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default=os.path.join(HIER, "config.json"))
+    ap.add_argument("--config", default=os.path.join(GEGEVENS, "config.json"))
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--demo-map", default=os.path.join(HIER, "data_demo"))
     ap.add_argument("--poort", type=int)
-    ap.add_argument("--log", default=os.path.join(HIER, "ltc-app.log"))
+    ap.add_argument("--log", default=os.path.join(GEGEVENS, "ltc-app.log"))
     ap.add_argument("--geen-venster", action="store_true", help="alleen de server (voor tests)")
     a = ap.parse_args(argv)
     from kern.uitvoer import kopieer_naar
@@ -103,7 +105,7 @@ if __name__ == "__main__":
     except Exception as e:
         from kern import venster
         try:
-            with open(os.path.join(HIER, "ltc-app.log"), "a", encoding="utf-8") as f:
+            with open(os.path.join(GEGEVENS, "ltc-app.log"), "a", encoding="utf-8") as f:
                 f.write(traceback.format_exc())
         except OSError:
             pass

@@ -1,0 +1,53 @@
+name: Uitgave
+# Nieuwe versie uitbrengen: Actions > Uitgave > Run workflow > versienummer invullen.
+# Bij een push naar 'uitgave' of een wijziging hier wordt alleen gebouwd en getest, niets uitgebracht.
+on:
+  workflow_dispatch:
+    inputs:
+      versie: { description: "Versienummer, bijvoorbeeld 1.1.0", required: true }
+      nieuw: { description: "Wat is er nieuw? (staat bij de download)", required: false, default: "" }
+  push:
+    branches: [uitgave]
+permissions: { contents: read }
+jobs:
+  bouwen:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Versienummer controleren
+        id: v
+        shell: pwsh
+        env: { VERSIE: "${{ inputs.versie || '0.0.1' }}" }
+        run: |
+          if ($env:VERSIE -notmatch '^\d+\.\d+\.\d+$') { throw "Gebruik een nummer zoals 1.1.0" }
+          "versie=$env:VERSIE" >> $env:GITHUB_OUTPUT
+      - name: Bouwen
+        shell: pwsh
+        run: ./uitgave/bouw.ps1 -Versie ${{ steps.v.outputs.versie }}
+      - name: Installeren en openen, zoals een gebruiker
+        shell: pwsh
+        run: ./uitgave/installatietest.ps1 -Versie ${{ steps.v.outputs.versie }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: installatietest, path: bouw/test/, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: LTC-Setup, path: bouw/LTC-Setup.exe }
+  uitbrengen:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: bouwen
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: LTC-Setup }
+      - name: Uitgave maken
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIE: ${{ inputs.versie }}
+          NIEUW: ${{ inputs.nieuw }}
+        run: |
+          gh release create "v$VERSIE" LTC-Setup.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "LTC-app $VERSIE" \
+            --notes "${NIEUW:-Verbeteringen en reparaties.}"

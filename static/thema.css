@@ -88,3 +88,6 @@ th { color: var(--zacht); }
 .melding.let { background: var(--vlak); border-color: color-mix(in srgb, var(--oranje) 60%, var(--lijn)); }
 .stappen li.klaar { border-color: color-mix(in srgb, var(--groen) 55%, var(--lijn)); background: transparent; }
 .lamp i { box-shadow: none; }
+
+/* 25 dec: balkje als er een nieuwe versie is */
+.versiebalk { position: fixed; right: var(--a4); bottom: var(--a4); z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: var(--a3); max-width: min(520px, calc(100vw - 32px)); box-sizing: border-box; padding: var(--a3) var(--a4); border-radius: var(--r3); background: var(--vlak); color: var(--tekst); box-shadow: var(--schaduw2), var(--zweefrand); }

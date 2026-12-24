@@ -93,7 +93,7 @@ function tekenMappen() {
   vul($("mappen"), jaren.flatMap((j) => {
     const dicht = ingeklapt.has(j);
     const kop = el("button", { class: "kjaarknop", type: "button", "aria-expanded": String(!dicht), onclick: () => schakelJaar(j) },
-      el("span", { class: "kpijl" }, icoon("omlaag", 14)), el("span", { class: "kjaar" }, j));
+      el("span", { class: "kpijl" }, icoon("omlaag", 14)), el("span", { class: "kjaar" }, j === "." ? "Hoofdmap" : j));
     if (dicht) return [kop];
     return [kop, ...perJaar.get(j).map((b) => el("button", {
       class: "kmap" + (b.rel === open ? " aan" : "") + (b.n === 0 ? " leegmap" : ""),

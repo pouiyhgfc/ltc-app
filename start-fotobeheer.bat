@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-set "PATH=C:\Users\Idrie\AppData\Local\Programs\ExifTool;%PATH%"
+set "PATH=%LOCALAPPDATA%\Programs\ExifTool;%PATH%"
 echo Pakketten controleren...
 ".venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r vereisten.txt
 echo Fotobeheer start met je ECHTE bestanden. Eerst altijd proefdraaien. Logboek: fotobeheer.log

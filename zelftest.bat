@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-set "PATH=C:\Users\Idrie\AppData\Local\Programs\ExifTool;%PATH%"
+set "PATH=%LOCALAPPDATA%\Programs\ExifTool;%PATH%"
 echo Zelftest start. Logboek: zelftest.log
 echo.
 ".venv\Scripts\python.exe" -u zelftest.py

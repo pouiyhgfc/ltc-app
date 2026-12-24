@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-set "ADB=C:\Users\Idrie\AppData\Local\Microsoft\WinGet\Packages\Google.PlatformTools_Microsoft.Winget.Source_8wekyb3d8bbwe\platform-tools\adb.exe"
+set "ADB=%LOCALAPPDATA%\Microsoft\WinGet\Packages\Google.PlatformTools_Microsoft.Winget.Source_8wekyb3d8bbwe\platform-tools\adb.exe"
 if not exist meting mkdir meting
 echo Galerij-check (alleen lezen): alles wat je Galerij toont, naar meting\galerij_*.txt
 "%ADB%" devices -l > meting\galerij_toestel.txt 2>&1

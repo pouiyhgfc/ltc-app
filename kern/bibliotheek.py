@@ -25,7 +25,10 @@ def boom(bib):
     for d, dirs, fs in os.walk(bib):
         dirs[:] = sorted(x for x in dirs if not x.startswith("."))
         n = sum(1 for f in fs if media.is_media(f) and not f.endswith(".part"))
-        if d != bib:
+        if d == bib:                                     # 25 dec: foto's los in de hoofdmap (gewone Afbeeldingen-map)
+            if n:
+                uit.append({"rel": ".", "n": n})
+        else:
             uit.append({"rel": os.path.relpath(d, bib).replace("\\", "/"), "n": n})
     return sorted(uit, key=lambda x: x["rel"])
 
@@ -147,6 +150,8 @@ def weggooien(cfg, paden, log):
 
 def _mag_map(cfg, rel):
     pad = os.path.realpath(binnen_bibliotheek(cfg, rel))
+    if pad == os.path.realpath(cfg["bibliotheek"]):
+        raise ValueError("De hoofdmap zelf kan niet weg of anders heten.")
     bib = os.path.realpath(cfg["bibliotheek"])
     rel_norm = os.path.relpath(pad, bib).replace("\\", "/")
     if rel_norm == "." or rel_norm.startswith(".."):

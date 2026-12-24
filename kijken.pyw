@@ -4,6 +4,8 @@ import argparse, os, sys, threading, traceback
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
+from kern import plek
+GEGEVENS = plek.voorbereiden(HIER)                     # 25 dec: geïnstalleerd = instellingen buiten de programmamap
 TITEL = "LTC Foto's"
 POORT = 8766
 TAAKBALK_ID = "Idries.LTCFotos"
@@ -25,11 +27,11 @@ class VensterApi:
 def main(argv=None):
     from kern import venster
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default=os.path.join(HIER, "config.json"))
+    ap.add_argument("--config", default=os.path.join(GEGEVENS, "config.json"))
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--demo-map", default=os.path.join(HIER, "data_demo"))
     ap.add_argument("--poort", type=int, default=POORT)
-    ap.add_argument("--log", default=os.path.join(HIER, "ltc-fotos.log"))
+    ap.add_argument("--log", default=os.path.join(GEGEVENS, "ltc-fotos.log"))
     ap.add_argument("--geen-venster", action="store_true", help="alleen de server (voor tests)")
     a = ap.parse_args(argv)
     from kern.uitvoer import kopieer_naar
@@ -56,6 +58,7 @@ def main(argv=None):
     import webview                                       # pywebview: WebView2 (zit in Windows 11)
     venster.eigen_taakbalk_id(TAAKBALK_ID)               # eigen knop in de taakbalk, los van de LTC-app
     api = VensterApi()
+    app.sluit = lambda: api._venster.destroy()           # voor Bijwerken
     api._venster = webview.create_window(TITEL, url, width=1280, height=820, min_size=(560, 480), js_api=api)
     webview.start(icon=os.path.join(HIER, "static", "ltc.ico"))
     from kern import bewerken
@@ -74,7 +77,7 @@ if __name__ == "__main__":
     except Exception as e:
         from kern import venster
         try:
-            with open(os.path.join(HIER, "ltc-fotos.log"), "a", encoding="utf-8") as f:
+            with open(os.path.join(GEGEVENS, "ltc-fotos.log"), "a", encoding="utf-8") as f:
                 f.write(traceback.format_exc())
         except OSError:
             pass

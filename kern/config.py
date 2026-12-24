@@ -1,6 +1,8 @@
 """Instellingen: één bestand config.json, aangevuld met standaardwaarden."""
 import json, os
 
+_THUIS = os.path.expanduser("~")
+
 STANDAARD = {
     "poort": 8765,
     "adb": "adb",
@@ -13,10 +15,10 @@ STANDAARD = {
                            "/_Opruimen/Fotobibliotheek (niet meer op laptop)/",
                            "/Pictures/LTC_testlab/", "/_Opruimen/LTC_tijdtest/"],   # proeftuin en tijdtest: nooit ophalen
     "telefoon_bibliotheek": "Pictures/Fotobibliotheek",
-    "bibliotheek": r"C:\Users\Idrie\Fotobibliotheek",
-    "import": r"C:\Users\Idrie\_Import telefoon",
-    "twijfel": r"C:\Users\Idrie\_Twijfel",
-    "quarantaine": r"C:\Users\Idrie\_QUARANTAINE_2026-11-30",
+    "bibliotheek": os.path.join(_THUIS, "Fotobibliotheek"),
+    "import": os.path.join(_THUIS, "_Import telefoon"),
+    "twijfel": os.path.join(_THUIS, "_Twijfel"),
+    "quarantaine": os.path.join(_THUIS, "_QUARANTAINE_2026-11-30"),
     "backup_doel": "",
     "werkmap": "",              # logboek, taken, cache; leeg = map van de app/data
     "proef_geldig_min": 60,
@@ -29,7 +31,7 @@ STANDAARD = {
 
 
 def laad_config(pad):
-    with open(pad, encoding="utf-8") as f:
+    with open(pad, encoding="utf-8-sig") as f:
         eigen = json.load(f)
     c = {**STANDAARD, **eigen}
     c["drempels"] = {**STANDAARD["drempels"], **eigen.get("drempels", {})}

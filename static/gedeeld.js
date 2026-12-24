@@ -45,7 +45,7 @@ const kort = (p) => {
 // 23 dec: leesbare mapnaam (zonder dubbel jaar of YYYY-MM voorvoegsel) en periode-omschrijving voor mappenkoppen.
 function mapLabel(rel) {
   if (!rel) return "";
-  if (/^\d{4}$/.test(rel)) return "Losse foto's";
+  if (rel === "." || /^\d{4}$/.test(rel)) return "Losse foto's";
   const seg = rel.split("/").pop();
   return seg.replace(/^\d{4}(?:-\d{2})?\s+/, "") || seg;
 }
@@ -444,3 +444,30 @@ function _openPaneel(c, naam) {
   if (naam === "quarantaine") return QuarantainePaneel(c);
   return ActieFlow(c, naam, naam === "datums" ? { naKlaar: (x) => x.replaceChildren(el("button", { class: "knop", onclick: () => DatumsPaneel(c) }, "Voorstellen en zelf kiezen bekijken")) } : {});
 }
+
+// ---------- 25 dec: nieuwe versie (alleen bij een geïnstalleerde app; de server kijkt hooguit één keer per dag) ----------
+async function kijkNieuweVersie() {
+  let v;
+  try { v = await API.get("/api/versie"); } catch (e) { return; }
+  if (!v.nieuw || document.getElementById("versiebalk")) return;
+  try { if (localStorage.getItem("versie_later") === `${v.nieuw.versie}|${new Date().toDateString()}`) return; } catch (e) { /* geen opslag */ }
+  const tekst = el("span", { role: "status" }, `Versie ${v.nieuw.versie} staat klaar (${v.nieuw.mb} MB).`);
+  const nu = el("button", { class: "knop hoofd", type: "button", onclick: async () => {
+    nu.disabled = later.disabled = true;
+    try { await API.post("/api/versie/installeer"); } catch (e) { tekst.textContent = e.message; nu.disabled = later.disabled = false; return; }
+    const volg = setInterval(async () => {
+      try {
+        const s = await API.get("/api/versie");
+        if (s.fout) { clearInterval(volg); tekst.textContent = s.fout; nu.disabled = later.disabled = false; return; }
+        tekst.textContent = s.deel < 100 ? `Downloaden: ${s.deel}%` : "Installeren. De app opent zo vanzelf opnieuw.";
+      } catch (e) { clearInterval(volg); }                       // de app is dicht: de installer is bezig
+    }, 700);
+  } }, "Bijwerken");
+  const later = el("button", { class: "knop", type: "button", onclick: () => {
+    try { localStorage.setItem("versie_later", `${v.nieuw.versie}|${new Date().toDateString()}`); } catch (e) { /* geen opslag */ }
+    balk.remove();
+  } }, "Later");
+  const balk = el("div", { id: "versiebalk", class: "versiebalk" }, tekst, nu, later);
+  document.body.append(balk);
+}
+setTimeout(kijkNieuweVersie, 2500);

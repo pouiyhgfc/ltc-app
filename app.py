@@ -9,7 +9,7 @@ sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
-from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken, beeld
+from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken, beeld, nieuwe_versie
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
@@ -189,6 +189,19 @@ def _opwarmen(app, stop):
         print(f"Opwarmen: gestopt door fout ({type(e).__name__}: {e})")
 
 
+def _bezig_elders(app):
+    """Loopt er een actie, hier of in het andere venster (LTC Foto's kijkt bij de LTC-app)? Dan niet bijwerken."""
+    import urllib.request
+    t = app.taken.status() or {}
+    if app.kijken:
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8765/api/status", timeout=2) as r:
+                t = json.load(r).get("taak") or {}
+        except (OSError, ValueError):
+            pass
+    return t.get("fase") in ("controleren", "proef", "uitvoeren", "nacontrole")
+
+
 def _zoeken_bijwerken(app, stop):
     _zachte_thread()
     zoeken.achtergrond(app.ctx.cfg, app.ctx.trips, stop, lambda: time.time() - _LAATST_GEVRAAGD[0] < 3)
@@ -351,6 +364,8 @@ def maak_handler(app):
                 if p == "/api/status":
                     l = sensoren.lampjes(ctx)
                     return self._json({"lampjes": l, "volgende": sensoren.volgende_stap(l, sensoren.net_opgehaald(ctx)), "taak": app.taken.status()})
+                if p == "/api/versie":                      # 25 dec: is er een nieuwere uitgave?
+                    return self._json(nieuwe_versie.kijk(HIER, ctx.cfg["werkmap"]))
                 if p == "/api/overzicht":
                     from kern.overzicht import overzicht
                     t = app.taken.status() or {}
@@ -423,6 +438,11 @@ def maak_handler(app):
                         return self._json({"fout": "geen toegang"}, 403)
                 if app.kijken and p not in KIJK_MAG:       # 19 dec: in LTC Foto's alleen weggooien en Ctrl+Z
                     return self._json({"fout": "alleen kijken"}, 403)
+                if p == "/api/versie/installeer":
+                    if _bezig_elders(app):
+                        raise ValueError("Er loopt nog een actie in de LTC-app. Werk daarna bij.")
+                    nieuwe_versie.installeer(HIER, ctx.cfg["werkmap"], "fotos" if app.kijken else "app", app.sluit)
+                    return self._json({"ok": True})
                 if p == "/api/zoek/pauze":                  # inlezen voor zoeken op beeld even stil of verder
                     beeld.pauzeer(bool(body.get("aan")))
                     return self._json({"beeld": beeld.stand(ctx.cfg)})
@@ -515,7 +535,7 @@ def videobeeld(pad, maat=1600, threads=2):
     return None
 
 
-KIJK_MAG = {"/api/zoek/pauze", "/api/bib/weggooien", "/api/bib/ongedaan", "/api/bib/map/weggooien"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
+KIJK_MAG = {"/api/versie/installeer", "/api/zoek/pauze", "/api/bib/weggooien", "/api/bib/ongedaan", "/api/bib/map/weggooien"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
 
 
 def start(cfg, poort=None, browser=True, kijken=False):

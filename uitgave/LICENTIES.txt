@@ -1,0 +1,10 @@
+De LTC-app gebruikt deze programma's en gegevens van anderen, met dank:
+
+Python 3.11 (PSF-licentie)                     https://www.python.org
+ExifTool, Phil Harvey (Artistic / GPL)         https://exiftool.org
+FFmpeg (GPL v3), via imageio-ffmpeg            https://ffmpeg.org  broncode: https://github.com/imageio/imageio-binaries
+pywebview (BSD-3), Pillow (MIT-CMU), pillow-heif (BSD-3), NumPy (BSD-3), timezonefinder (MIT)
+Plaatsnamen: GeoNames (CC BY 4.0)              https://www.geonames.org
+Lettertypes Inter en Source Serif 4 (OFL 1.1); iconen Phosphor (MIT): zie static/licenties.txt
+
+adb (Android SDK Platform-Tools) wordt niet meegeleverd, maar op verzoek opgehaald bij Google onder de voorwaarden van Google.
