@@ -2,6 +2,11 @@
 
 Lees dit eerst in een nieuwe chat. Code staat in `C:\Users\Idrie\fotobeheer` (dit is de enige kopie; git-geschiedenis in `fotobeheer.bundle`: `git clone fotobeheer.bundle`).
 
+## Uitgaven (25 dec 2026)
+- v1.0.0 staat op GitHub Releases; downloadlink in `README.md`. Nieuwe versie: zie `docs/ONTWIKKELEN.md` (Actions > Uitgave > Run workflow, nummer hoger).
+- `uitgave/` = installer (Python + Inno Setup) met Windows-test; `kern/plek.py` = waar instellingen staan; `kern/nieuwe_versie.py` = Bijwerken in de app.
+- Bestand `VERSIE` aanwezig = geïnstalleerd (gegevens in `%LOCALAPPDATA%\LTC-gegevens`). De laptop van Idries draait uit git: daar verandert niets en komt geen updatebalk.
+
 ## Wat het is
 LTC-app: eigen Windows-programma (pywebview/WebView2, `start.pyw`) met zijbalk. Eerste onderdeel **Fotobeheer**:
 Start (telefoonstatus eerst, opties pas als telefoon werkt) · Importeren en sorteren (Nieuwe foto's, Vernieuwen, Sorteren, Nakijken) ·
