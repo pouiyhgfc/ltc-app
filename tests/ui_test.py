@@ -95,7 +95,7 @@ def route(pw, poort):
     s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
     # Bibliotheek: map openen, twee selecteren, verplaatsen, ongedaan maken
     scherm(page, "bibliotheek")
-    page.locator(".boom button", has_text="Filipijnen (Davao)").first.click()
+    page.locator(".boom button", has_text="Maleisië (Kuching)").first.click()
     expect(page.locator(".raster .foto").first).to_be_visible(timeout=15000)
     voor = page.locator(".raster .foto").count()
     assert page.evaluate("[...document.querySelectorAll('.raster')].length > 0 && [...document.querySelectorAll('.raster')].every((r) => getComputedStyle(r).contentVisibility === 'auto')"), "dag-secties missen content-visibility: auto"
@@ -143,7 +143,7 @@ def route(pw, poort):
     expect(page.locator(".boom button", has_text="Videotest")).to_have_count(0, timeout=15000)
     page.keyboard.press("Control+z")
     expect(page.locator(".boom button", has_text="Videotest")).to_have_count(1, timeout=15000)
-    page.locator(".boom button", has_text="Filipijnen (Davao)").first.click()
+    page.locator(".boom button", has_text="Maleisië (Kuching)").first.click()
     expect(page.locator(".raster .foto")).to_have_count(voor, timeout=15000)
     fotos.nth(0).click(); fotos.nth(1).click(modifiers=["Shift"])
     expect(page.locator(".bibbalk")).to_contain_text("2 gekozen")
@@ -162,9 +162,9 @@ def route(pw, poort):
     expect(page.locator(".metapaneel")).to_be_visible()
     expect(page.locator(".metapaneel .metanu")).not_to_contain_text("laden", timeout=15000)   # 19 dec: huidige gegevens zichtbaar
     expect(page.locator(".metapaneel .metanu")).to_contain_text("met locatie")
-    page.locator(".metapaneel input[aria-label=Land]").fill("Filipinen")                       # 19 dec: tikfout-hint
-    page.locator(".metapaneel .metahint .linkknop").filter(has_text="Filipijnen").click()
-    expect(page.locator(".metapaneel input[aria-label=Land]")).to_have_value("Filipijnen")
+    page.locator(".metapaneel input[aria-label=Land]").fill("Maleisi")                       # 19 dec: tikfout-hint
+    page.locator(".metapaneel .metahint .linkknop").filter(has_text="Maleisië").click()
+    expect(page.locator(".metapaneel input[aria-label=Land]")).to_have_value("Maleisië")
     page.locator(".metapaneel input[aria-label=Land]").fill("")
     page.locator(".metapaneel input[aria-label=Plaats]").fill("Kaohsuing")                     # wereldlijst steden
     page.locator(".metapaneel .metahint .linkknop").filter(has_text="Kaohsiung").click()
@@ -191,11 +191,11 @@ def route(pw, poort):
     # Trips
     scherm(page, "trips")
     rij = page.locator("table.trips tbody tr").last                      # 16 dec: lege rij = nieuwe trip
-    rij.locator('[data-k="naam"]').fill("Tainan")
+    rij.locator('[data-k="naam"]').fill("Malakka")
     rij.locator('[data-k="van"]').fill("2026-12-10"); rij.locator('[data-k="tot"]').fill("2026-12-12")
     page.get_by_role("button", name="Opslaan").click()
     expect(page.locator(".trips-melding.goed")).to_have_text("Opgeslagen.", timeout=5000)
-    expect(page.locator("table.trips")).to_contain_text("2026/2026-12 Tainan")
+    expect(page.locator("table.trips")).to_contain_text("2026/2026-12 Malakka")
     expect(page.get_by_role("button", name="Proefdraaien")).to_be_visible(timeout=10000)
     page.set_viewport_size({"width": 720, "height": 700})
     assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1"), "horizontale schuifbalk op half scherm"
@@ -213,7 +213,7 @@ def route(pw, poort):
     expect(page.locator(".telkaart")).to_contain_text("USB-kabel")
     expect(page.locator("[data-kaart]")).to_have_count(0)
     expect(page.locator(".laatst-bekeken")).to_be_visible(timeout=15000)
-    expect(page.locator(".laatst-bekeken")).to_contain_text("Filipijnen (Davao)")
+    expect(page.locator(".laatst-bekeken")).to_contain_text("Maleisië (Kuching)")
     expect(page.locator(".laatst-foto img")).to_have_count(5)
     page.screenshot(path=f"{UIT}/5-start-geen-telefoon.png")
     scherm(page, "importeren")

@@ -25,7 +25,7 @@ STANDAARD = {
     "telefoon_serie": "",       # leeg = elke telefoon; anders alleen deze (serienummer uit adb)
     "telefoon_alleen_lezen": False,   # True = Vernieuwen en Naar telefoon geblokkeerd (oude telefoon)
     "snapchat_exports": "",     # map met Snapchat-exports (mydata_*.zip); leeg = werkmap/snapchat-export
-    "indeling": "trips",        # "jaar" = alles los in de jaarmappen; trips maak je zelf (12 dec, keuze Idries)
+    "indeling": "trips",        # "jaar" = alles los in de jaarmappen; trips maak je zelf (12 dec, bewuste keuze)
     "drempels": {"laptop_groen_gb": 20, "laptop_rood_gb": 5, "backup_groen_dagen": 7, "backup_rood_dagen": 30},
 }
 

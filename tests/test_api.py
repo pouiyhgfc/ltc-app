@@ -64,7 +64,7 @@ def test_volledige_ronde(server):
     d = get(base, "/api/datums")
     assert d["samenvatting"]["voorstel"] >= 1 and d["samenvatting"]["handmatig"] >= 1
     hand = [i for i in d["items"] if i["categorie"] == "handmatig"][0]
-    r = post(base, "/api/toewijzen", {"bestanden": [hand["bestand"]], "trip": "2026/2026-09 Filipijnen (Davao)", "datum_modus": "laatste_dag"})
+    r = post(base, "/api/toewijzen", {"bestanden": [hand["bestand"]], "trip": "2026/2026-09 Maleisië (Kuching)", "datum_modus": "laatste_dag"})
     assert r["gedaan"] == 1
     tw = get(base, "/api/twijfel"); assert tw
     r = post(base, "/api/twijfel", {"naam": tw[0]["naam"], "keuze": "dubbel"}); assert "naar" in r
@@ -120,8 +120,8 @@ def test_overzicht_route(server):
 def test_bibliotheek_routes(server):
     base, a = server
     boom = get(base, "/api/bib/boom")
-    davao = [x for x in boom if x["rel"].endswith("Filipijnen (Davao)")][0]["rel"]
-    m = get(base, "/api/bib/map?rel=" + urllib.request.quote(davao))
+    kuching = [x for x in boom if x["rel"].endswith("Maleisië (Kuching)")][0]["rel"]
+    m = get(base, "/api/bib/map?rel=" + urllib.request.quote(kuching))
     eerste = m["dagen"][0]["items"][0]["pad"]
     assert post(base, "/api/bib/verplaats", {"paden": [eerste], "doel": "2025"}) == {"gedaan": 1, "overgeslagen": 0}
     assert post(base, "/api/bib/ongedaan")["teruggezet"] == 1
@@ -133,8 +133,8 @@ def test_bibliotheek_routes(server):
 def test_bib_metadata_proef_uitvoeren_ongedaan(server):
     base, a = server
     boom = get(base, "/api/bib/boom")
-    davao = [x for x in boom if x["rel"].endswith("Filipijnen (Davao)")][0]["rel"]
-    m = get(base, "/api/bib/map?rel=" + urllib.request.quote(davao))
+    kuching = [x for x in boom if x["rel"].endswith("Maleisië (Kuching)")][0]["rel"]
+    m = get(base, "/api/bib/map?rel=" + urllib.request.quote(kuching))
     pad = m["dagen"][0]["items"][0]["pad"]
     assert post(base, "/api/bib/metadata/uitvoeren")["_code"] == 400            # zonder proef
     r = post(base, "/api/bib/metadata/proef", {"paden": [pad]})
@@ -161,9 +161,9 @@ def test_trips_api_naam_van_tot(server):
     oud = tripsmod.laad(a.ctx.trips_pad)
     try:
         assert post(base, "/api/trips", [{"naam": "a/b", "van": "2026-11-14", "tot": "2026-11-22"}])["_code"] == 400
-        r = post(base, "/api/trips", [{"naam": "Japan", "van": "2026-11-14", "tot": "2026-11-22"}])
+        r = post(base, "/api/trips", [{"naam": "Noorwegen", "van": "2026-11-14", "tot": "2026-11-22"}])
         assert r.get("ok"), r
-        assert get(base, "/api/trips") == [{"naam": "Japan", "van": "2026-11-14", "tot": "2026-11-22", "map": "2026/2026-11 Japan", "foto_s": 0}]
+        assert get(base, "/api/trips") == [{"naam": "Noorwegen", "van": "2026-11-14", "tot": "2026-11-22", "map": "2026/2026-11 Noorwegen", "foto_s": 0}]
     finally:
         tripsmod.bewaar(a.ctx.trips_pad, oud)                      # demo-trips (ook geneste mappen) exact terug
 

@@ -34,7 +34,7 @@ def foutvenster(tekst, titel="LTC-app"):
 
 
 # 16 dec: eigen icoon in de taakbalk i.p.v. het Python-logo (Windows ziet de app anders als pythonw.exe).
-TAAKBALK_ID = "Idries.LTCApp"
+TAAKBALK_ID = "LTC.App"
 
 
 def eigen_taakbalk_id(app_id=TAAKBALK_ID):

@@ -65,7 +65,7 @@ def test_c2_eerste_keer_verplaatst_op_laptop_niet_opnieuw(omgeving):
     bibf(ctx, "2026/Trip/a.jpg", b"aaa"); tel(d, "2026/a.jpg", b"aaa"); tel(d, "2026/nieuw.jpg", b"n")
     plan, _ = doe(Vernieuwen(), ctx)
     assert [i["naam"] for i in plan["items"] if i["uitkomst"] == "ophalen"] == ["nieuw.jpg"]    # niet dubbel ophalen
-    # 11 dec, keuze Idries: bij de eerste keer is de telefoon leidend -> de laptop volgt de plek op de telefoon
+    # 11 dec, bewuste keuze: bij de eerste keer is de telefoon leidend -> de laptop volgt de plek op de telefoon
     assert os.path.exists(os.path.join(ctx.cfg["bibliotheek"], "2026", "a.jpg"))
     assert not os.path.exists(os.path.join(ctx.cfg["bibliotheek"], "2026", "Trip", "a.jpg"))
 
@@ -81,7 +81,7 @@ def test_i1_twijfel_blijft_openstaan_en_export_draait_niets_terug(omgeving):
     doe(Vernieuwen(), ctx)
     w = Bijwerken().proef(ctx, lambda *x: None)["waarschuwing"]  # 17 dec: niet stil terugdraaien: eerst zien en bevestigen
     assert w["bevestig"] and "om na te kijken" in w["tekst"]
-    for oud, nieuw in (("x/a.jpg", "z"), ("y/a.jpg", "w")):     # Idries legt het zelf goed in de Bibliotheek
+    for oud, nieuw in (("x/a.jpg", "z"), ("y/a.jpg", "w")):     # je legt het zelf goed in de Bibliotheek
         p = os.path.join(ctx.cfg["bibliotheek"], *oud.split("/"))
         os.makedirs(os.path.join(ctx.cfg["bibliotheek"], nieuw)); os.replace(p, os.path.join(ctx.cfg["bibliotheek"], nieuw, "a.jpg"))
     assert Bijwerken().proef(ctx, lambda *x: None)["items"] == []
@@ -118,7 +118,7 @@ def test_i4_stand_na_export_uit_proef_niet_opnieuw_gelezen(omgeving):
     bewaar_stand(ctx.cfg["werkmap"], "ABC123", {})
     bibf(ctx, "2026/a.jpg", b"a")
     b = Bijwerken(); plan = b.proef(ctx, lambda *x: None)
-    tel(d, "2026/tijdens.jpg", b"t")                            # Idries maakt iets tijdens de export
+    tel(d, "2026/tijdens.jpg", b"t")                            # je maakt iets tijdens de export
     b.uitvoeren(ctx, plan, lambda *x: None, threading.Event())
     assert set(lees_stand(ctx.cfg["werkmap"], "ABC123")) == {"2026/a.jpg"}
     assert [i["naam"] for i in Vernieuwen().proef(ctx, lambda *x: None)["items"]] == ["tijdens.jpg"]

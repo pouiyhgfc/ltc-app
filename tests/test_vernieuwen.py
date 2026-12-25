@@ -144,7 +144,7 @@ def test_eerste_keer_telefoon_leidend_verplaatst(omgeving):
     assert plan["samenvatting"]["weggegooid"] == 1 and "leidend" in plan["melding"]
     doe(ctx)
     assert os.path.exists(os.path.join(bib, "2026", "Trip", "x.jpg")) and not os.path.exists(os.path.join(bib, "2026", "x.jpg"))
-    # 11 dec, keuze Idries: wat niet (meer) op de telefoon staat gaat naar de quarantaine (niets gewist)
+    # 11 dec, bewuste keuze: wat niet (meer) op de telefoon staat gaat naar de quarantaine (niets gewist)
     assert not os.path.exists(os.path.join(bib, "2026", "oud.jpg"))
     assert os.path.exists(os.path.join(ctx.cfg["quarantaine"], "Verwijderd op telefoon", "2026", "oud.jpg"))
 

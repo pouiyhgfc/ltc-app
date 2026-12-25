@@ -13,14 +13,14 @@ def gps(la, lo):
 
 
 FOTOS = {
-    "2026/IMG_20261028_101500.jpg": gps(35.039, 135.729) + ["-Make=Xiaomi", "-Model=Redmi Note 15 Pro 5G"],   # Kyoto (Kamigyo-ku)
+    "2026/IMG_20261028_101500.jpg": gps(35.039, 135.729) + ["-Make=Google", "-Model=Pixel 9 Pro"],   # Kyoto (Kamigyo-ku)
     "2026/IMG_20261028_203000.jpg": gps(35.012, 135.768),
     "2026/IMG-20261028-WA0007.jpg": [],                                                                       # zelfde dag, geen plek
     "2026/IMG_20261103_120000.jpg": gps(35.659, 139.7005),                                                    # Shibuya, Tokio
     "2026/IMG_20261015_090000.jpg": gps(25.109, 121.845),                                                     # Jiufen
     "2026/IMG_20261016_090000.jpg": gps(22.62, 120.30),                                                       # Kaohsiung
     "2026/Snapchat-123456.jpg": ["-DateTimeOriginal=2026:10:16 23:30:00"],
-    "2025/IMG_20251015_120000.jpg": gps(51.96, 4.55),                                                         # Rotterdam (Ommoord)
+    "2025/IMG_20251015_120000.jpg": gps(52.15, 4.53),                                                         # Leiden (Leiderdorp)
     "2025/3fafe123-abcd-4e5f-8a9b-cafe12345678.jpg": ["-DateTimeOriginal=2025:01:02 10:00:00"],
     "Albums/Stage foto's/IMG_20240305_080000.jpg": [],
 }
@@ -65,7 +65,7 @@ def test_streek_land_en_schrijfwijzen(basis):
     assert len(namen(basis, "japan")[0]) == 4 and namen(basis, "Japan")[1]["termen"][0]["label"] == "Japan"
     assert namen(basis, "tokio")[0] == namen(basis, "tokyo")[0] == namen(basis, "shibuya")[0] == ["IMG_20261103_120000.jpg"]
     assert namen(basis, "jiufen")[0] == ["IMG_20261015_090000.jpg"]
-    assert namen(basis, "rotterdam")[0] == namen(basis, "ommoord")[0] == namen(basis, "zuid-holland")[0] == ["IMG_20251015_120000.jpg"]
+    assert namen(basis, "leiden")[0] == namen(basis, "leiderdorp")[0] == namen(basis, "zuid-holland")[0] == ["IMG_20251015_120000.jpg"]
     assert len(namen(basis, "taiwan")[0]) == 2
 
 
@@ -76,8 +76,8 @@ def test_soort_en_datum(basis):
     assert namen(basis, "15 oktober")[0] == ["IMG_20251015_120000.jpg", "IMG_20261015_090000.jpg"]
     assert namen(basis, "15 oktober 2026")[0] == namen(basis, "2026-10-15")[0] == namen(basis, "15-10-2026")[0] == ["IMG_20261015_090000.jpg"]
     assert len(namen(basis, "15 tot 16 oktober 2026")[0]) == 3
-    assert len(namen(basis, "2025 tot 2026 rotterdam")[0]) == 1
-    assert namen(basis, "vorig jaar rotterdam")[0] == ["IMG_20251015_120000.jpg"]
+    assert len(namen(basis, "2025 tot 2026 leiden")[0]) == 1
+    assert namen(basis, "vorig jaar leiden")[0] == ["IMG_20251015_120000.jpg"]
     assert namen(basis, "'s avonds kyoto")[0] == ["IMG_20261028_203000.jpg"]
     assert namen(basis, "31 februari 2026")[1]["aantal"] == 0
 
@@ -86,13 +86,13 @@ def test_of_binnen_een_soort_en_daarbuiten(basis):
     assert len(namen(basis, "jiufen kaohsiung")[0]) == 2          # twee plaatsen die niet samen kunnen: of
     assert namen(basis, "japan tokio")[0] == ["IMG_20261103_120000.jpg"]   # overlapt: en
     assert namen(basis, "japan taiwan oktober")[1]["aantal"] == 5
-    assert namen(basis, "rotterdam kyoto 2025")[0] == ["IMG_20251015_120000.jpg"]
+    assert namen(basis, "leiden kyoto 2025")[0] == ["IMG_20251015_120000.jpg"]
 
 
 def test_app_toestel_map_naam(basis):
     assert namen(basis, "whatsapp")[0] == ["IMG-20261028-WA0007.jpg"] and namen(basis, "snapchat")[0] == ["Snapchat-123456.jpg"]
-    n, r = namen(basis, "redmi")
-    assert n == ["IMG_20261028_101500.jpg"] and soorten(r) == [("toestel", "Redmi")]
+    n, r = namen(basis, "pixel")
+    assert n == ["IMG_20261028_101500.jpg"] and soorten(r) == [("toestel", "Pixel")]
     assert namen(basis, "stage")[0] == namen(basis, "stage foto's")[0] == ["IMG_20240305_080000.jpg"]
     assert namen(basis, "wa0007")[0] == ["IMG-20261028-WA0007.jpg"]
     assert "3fafe123-abcd-4e5f-8a9b-cafe12345678.jpg" not in namen(basis, "cafe")[0]     # letters uit een code tellen niet
@@ -160,18 +160,18 @@ def test_nieuw_weg_en_gegevens_aanpassen(basis, tmp_path):
     zk.koppel(cfg)
     zk.bijwerken(cfg, []); zk.extra(cfg, rust=False)
     p = os.path.join(cfg["bibliotheek"], "2026", "IMG-20261028-WA0007.jpg")
-    assert namen(cfg, "davao")[1]["aantal"] == 0
+    assert namen(cfg, "kuching")[1]["aantal"] == 0
     # zelf plaats en land invullen: mtime blijft gelijk, toch meteen vindbaar (na de achtergrondronde)
     st = os.stat(p)
-    assert media.schrijf_tags("exiftool", p, ["-XMP:City=Davao", "-XMP:Country=Filipijnen"])[0]
+    assert media.schrijf_tags("exiftool", p, ["-XMP:City=Kuching", "-XMP:Country=Maleisië"])[0]
     os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
     zk._vergeet(p)
     zk.rijen(cfg, []); zk.extra(cfg, rust=False)
-    assert namen(cfg, "davao")[0] == namen(cfg, "filipijnen")[0] == ["IMG-20261028-WA0007.jpg"]
+    assert namen(cfg, "kuching")[0] == namen(cfg, "maleisië")[0] == ["IMG-20261028-WA0007.jpg"]
     # weg en nieuw
     zk._ST[zk._db(cfg)]["t"] = 0
     os.replace(p, str(tmp_path / "weg.jpg"))
-    assert namen(cfg, "davao")[1]["aantal"] == 0
+    assert namen(cfg, "kuching")[1]["aantal"] == 0
     zk._ST[zk._db(cfg)]["t"] = 0
     plaatje(99, w=200, h=150).save(os.path.join(cfg["bibliotheek"], "2026", "IMG_20261222_120000.jpg"))
     assert namen(cfg, "december 2026")[0] == ["IMG_20261222_120000.jpg"]

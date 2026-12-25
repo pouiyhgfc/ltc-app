@@ -2,32 +2,32 @@
  {
   "van": "2026-09-24",
   "tot": "2026-10-01",
-  "map": "2026/2026-09 Filipijnen (Davao)",
+  "map": "2026/2026-09 Maleisië (Kuching)",
   "locatie": {
-   "lat": 7.0731,
-   "lon": 125.6128,
-   "plaats": "Davao",
-   "land": "Philippines"
+   "lat": 1.55,
+   "lon": 110.3333,
+   "plaats": "Kuching",
+   "land": "Malaysia"
   },
-  "tz": "Asia/Manila"
+  "tz": "Asia/Kuching"
  },
  {
-  "van": "2026-08-20",
-  "tot": "2027-01-31",
-  "map": "2026/2026-08 Taiwan exchange",
+  "van": "2026-08-05",
+  "tot": "2027-02-20",
+  "map": "2026/2026-08 Singapore verblijf",
   "locatie": null,
-  "tz": "Asia/Taipei"
+  "tz": "Asia/Singapore"
  },
  {
   "van": "2022-07-10",
   "tot": "2022-07-20",
-  "map": "2022/2022-07 Duitsland",
+  "map": "2022/2022-07 Oostenrijk",
   "locatie": {
-   "lat": 50.9375,
-   "lon": 6.9603,
-   "plaats": "Keulen",
-   "land": "Germany"
+   "lat": 48.2082,
+   "lon": 16.3738,
+   "plaats": "Wenen",
+   "land": "Austria"
   },
-  "tz": "Europe/Berlin"
+  "tz": "Europe/Vienna"
  }
 ]

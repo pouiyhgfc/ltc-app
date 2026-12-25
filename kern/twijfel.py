@@ -36,7 +36,7 @@ def _dag(dt):
 
 
 def waarom(reden, dt_nieuw, dt_oud):
-    """De reden in gewone taal (15 dec: Idries vond de oude tekst onduidelijk)."""
+    """De reden in gewone taal (15 dec: de oude tekst was onduidelijk)."""
     if "datum verschilt" in reden:
         return f"Lijken sterk op elkaar, maar de datum verschilt: {_dag(dt_nieuw)} en {_dag(dt_oud)}"
     if "donkere foto" in reden:

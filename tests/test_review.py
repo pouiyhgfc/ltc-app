@@ -6,7 +6,7 @@ from kern import media, datumcheck, bestanden, twijfel, trips as tripsmod, senso
 from kern.taken import Taakbeheer, Actie
 from kern.telefoon import Telefoon
 
-DAVAO = "2026/2026-09 Filipijnen (Davao)"
+KUCHING = "2026/2026-09 Maleisië (Kuching)"
 
 
 def foto(p, exifdatum=None):
@@ -25,8 +25,8 @@ def test_1_exiftool_via_argumentbestand(tmp_path):
     foto(p, "2026:09:28 14:30:00")
     m = media.meta_van(media.exif("exiftool", [p]), p)
     assert m.get("DateTimeOriginal") == "2026:09:28 14:30:00"
-    assert media.schrijf_metadata("exiftool", p, locatie={"lat": 7.07, "lon": 125.61, "plaats": "Davao", "land": "PH"})
-    assert media.gps(media.meta_van(media.exif("exiftool", [p]), p))[0] == pytest.approx(7.07)
+    assert media.schrijf_metadata("exiftool", p, locatie={"lat": 1.55, "lon": 110.33, "plaats": "Kuching", "land": "MY"})
+    assert media.gps(media.meta_van(media.exif("exiftool", [p]), p))[0] == pytest.approx(1.55)
 
 
 # 2. Bijwerken: verplaatste bibliotheekfoto wordt op de telefoon verplaatst (geen dubbel); weg uit bibliotheek -> verwijderd (17 dec)
@@ -65,7 +65,7 @@ def test_2_bijwerken_volgt_verplaatsingen(neptel, tmp_path):
 # 3. Screenshot met datum in de naam hoort in Screenshots & app-afbeeldingen, niet in de trip
 def test_3_screenshot_naar_appmap(tmp_path):
     bib = tmp_path / "Fotobibliotheek"
-    foto(str(bib / DAVAO / "Screenshot_2026-09-28-10-00-00-123_com.line.jpg"))
+    foto(str(bib / KUCHING / "Screenshot_2026-09-28-10-00-00-123_com.line.jpg"))
     r = datumcheck.controleer({"bibliotheek": str(bib), "exiftool": "exiftool"}, TRIPS)
     it = r["items"][0]
     assert it["categorie"] == "auto" and it["doel"].endswith(os.path.join("Screenshots & app-afbeeldingen", "LINE"))
@@ -161,7 +161,7 @@ def test_16_bestand_in_gebruik(tmp_path):
         naam, titel = "slot", "Slot"
         def proef(self, ctx, vg): return {"items": [1]}
         def uitvoeren(self, ctx, plan, vg, stop):
-            raise PermissionError(13, "Access is denied", r"C:\Users\Idrie\Fotobibliotheek\IMG_1.jpg")
+            raise PermissionError(13, "Access is denied", r"C:\Users\Jan\Fotobibliotheek\IMG_1.jpg")
     class C:
         cfg = {"werkmap": str(tmp_path), "proef_geldig_min": 15}
     tb = Taakbeheer(C(), {"slot": Slot()})
@@ -223,14 +223,14 @@ def test_18_testdata_exif_herstelt_van_restje(tmp_path):
     assert media.meta_van(media.exif("exiftool", [p]), p).get("DateTimeOriginal") == "2026:09:27 21:00:00"
 
 
-# 19. Windows heeft geen tijdzone-database: zonder het pakket tzdata faalt ZoneInfo("Asia/Taipei").
+# 19. Windows heeft geen tijdzone-database: zonder het pakket tzdata faalt ZoneInfo("Asia/Singapore").
 #     Het lampje Hulpprogramma's moet dat melden, en tzdata moet in de vereisten staan.
 def test_19_tzdata_in_vereisten_en_lampje(monkeypatch, tmp_path):
     hier = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     assert "tzdata" in open(os.path.join(hier, "vereisten.txt")).read().split()
     import zoneinfo
     def geen(_):
-        raise zoneinfo.ZoneInfoNotFoundError("No time zone found with key Asia/Taipei")
+        raise zoneinfo.ZoneInfoNotFoundError("No time zone found with key Asia/Singapore")
     monkeypatch.setattr(sensoren, "ZoneInfo", geen)
     class Ctx: cfg = {"adb": "exiftool", "exiftool": "exiftool"}
     l = sensoren._tools(Ctx())
@@ -256,13 +256,13 @@ def test_20_nep_adb_niet_latijnse_naam_onder_windows_codering(tmp_path):
 def test_21_trip_tijdzone_automatisch_en_gecontroleerd(tmp_path):
     pad = str(tmp_path / "trips.json")
     tripsmod.bewaar(pad, [
-        {"van": "2026-09-24", "tot": "2026-10-01", "map": "2026/2026-09 Davao", "tz": "",
-         "locatie": {"lat": 7.07, "lon": 125.61, "plaats": "Davao", "land": ""}},
+        {"van": "2026-09-24", "tot": "2026-10-01", "map": "2026/2026-09 Kuching", "tz": "",
+         "locatie": {"lat": 1.55, "lon": 110.33, "plaats": "Kuching", "land": ""}},
         {"van": "2026-12-20", "tot": "2026-12-28", "map": "2026/2026-12 Thuis", "tz": "", "locatie": None}])
     t = {x["map"]: x["tz"] for x in tripsmod.laad(pad)}
-    assert t == {"2026/2026-09 Davao": "Asia/Manila", "2026/2026-12 Thuis": "Europe/Amsterdam"}
+    assert t == {"2026/2026-09 Kuching": "Asia/Kuching", "2026/2026-12 Thuis": "Europe/Amsterdam"}
     with pytest.raises(ValueError, match="tijdzone"):
-        tripsmod.bewaar(pad, [{"van": "2026-01-01", "tot": "2026-01-02", "map": "2026/x", "tz": "Asia/Taipeii", "locatie": None}])
+        tripsmod.bewaar(pad, [{"van": "2026-01-01", "tot": "2026-01-02", "map": "2026/x", "tz": "Asia/Singaporei", "locatie": None}])
 
 
 def test_21_mb_nooit_verwarrende_nul():
@@ -324,15 +324,15 @@ def test_23_ophalen_zelfde_mappen_als_oud_script(tmp_path, neptel):
     assert namen == sorted(os.path.basename(r) for r in mee)
 
 
-# 24. Op de echte telefoon gaf adb alleen de typecode (25080RABDG). Toon de verkoopnaam als die er is.
+# 24. Op de echte telefoon gaf adb alleen de typecode (GP4BC). Toon de verkoopnaam als die er is.
 def test_24_telefoon_verkoopnaam(neptel):
     from kern.telefoon import Telefoon
     adb, d = neptel
-    zet_staat(d, "device", model="25080RABDG", marketname="Redmi Note 15 Pro 5G")
+    zet_staat(d, "device", model="GP4BC", marketname="Pixel 9 Pro")
     t = Telefoon({"adb": adb, "telefoon_root": "/storage/emulated/0"})
-    assert t.toestel()["model"] == "Redmi Note 15 Pro 5G"
+    assert t.toestel()["model"] == "Pixel 9 Pro"
     zet_staat(d, "device", marketname="")
-    assert Telefoon({"adb": adb, "telefoon_root": "/storage/emulated/0"}).toestel()["model"] == "25080RABDG"
+    assert Telefoon({"adb": adb, "telefoon_root": "/storage/emulated/0"}).toestel()["model"] == "GP4BC"
 
 
 def test_twijfel_lijst_met_details_en_waarom(tmp_path):

@@ -5,7 +5,7 @@ from PIL import Image
 from kern import locaties as lo, media
 from testdata import cfg_voor
 
-HK = (22.278427, 114.22852)
+MACAU = (22.1987, 113.5439)
 TPE = (25.0330, 121.5654)
 
 
@@ -47,9 +47,9 @@ def _export(zpad, bron_jpg, utc, latlon):
 def test_lees_export_koppelt_op_tijd(tmp_path):
     jpg = str(tmp_path / "a.jpg"); _beeld(jpg, 1)
     utc = datetime(2026, 12, 6, 3, 17, 22, tzinfo=timezone.utc)
-    _export(str(tmp_path / "mydata.zip"), jpg, utc, HK)
+    _export(str(tmp_path / "mydata.zip"), jpg, utc, MACAU)
     ex = lo.lees_export(str(tmp_path / "mydata.zip"))
-    assert len(ex) == 1 and (ex[0]["lat"], ex[0]["lon"]) == HK and ex[0]["utc"] == utc
+    assert len(ex) == 1 and (ex[0]["lat"], ex[0]["lon"]) == MACAU and ex[0]["utc"] == utc
 
 
 def test_plan_uitvoeren_nacontrole(tmp_path):
@@ -61,12 +61,12 @@ def test_plan_uitvoeren_nacontrole(tmp_path):
     _beeld(j("IMG_20261206_110000.jpg"), 2)
     _exif(j("IMG_20261206_110000.jpg"), "-DateTimeOriginal=2026:12:06 11:00:00", f"-GPSLatitude={TPE[0]}", "-GPSLatitudeRef=N",
           f"-GPSLongitude={TPE[1]}", "-GPSLongitudeRef=E")
-    # snap die in de export zit (zelfde beeld) -> Hongkong-plek uit de export
+    # snap die in de export zit (zelfde beeld) -> Macau-plek uit de export
     _beeld(j("Snapchat-111.jpg"), 3); _mtime(j("Snapchat-111.jpg"), t0.replace(hour=5))
     _beeld(str(tmp_path / "exp.jpg"), 3)
     os.makedirs(os.path.join(cfg["werkmap"], "snapchat-export"))
     zpad = os.path.join(cfg["werkmap"], "snapchat-export", "mydata_1.zip")
-    _export(zpad, str(tmp_path / "exp.jpg"), t0.replace(hour=5), HK)
+    _export(zpad, str(tmp_path / "exp.jpg"), t0.replace(hour=5), MACAU)
     # snap 6 uur na de camerafoto, niet in de export -> plek van de camerafoto (geschat)
     _beeld(j("Snapchat-222.jpg"), 4); _mtime(j("Snapchat-222.jpg"), t0.replace(hour=9))
     # snap 3 dagen later -> geen bron
@@ -86,7 +86,7 @@ def test_plan_uitvoeren_nacontrole(tmp_path):
     res = lo.voer_uit(cfg, plan, lambda *a: None, threading.Event())
     assert len(res["gedaan"]) == 2 and not res["fouten"]
     a, b = _lees(j("Snapchat-111.jpg")), _lees(j("Snapchat-222.jpg"))
-    assert abs(a["GPSLatitude"] - HK[0]) < 1e-5 and abs(a["GPSLongitude"] - HK[1]) < 1e-5 and "GPSHPositioningError" not in a     # precies
+    assert abs(a["GPSLatitude"] - MACAU[0]) < 1e-5 and abs(a["GPSLongitude"] - MACAU[1]) < 1e-5 and "GPSHPositioningError" not in a     # precies
     assert abs(b["GPSLatitude"] - TPE[0]) < 1e-5 and abs(b["GPSLongitude"] - TPE[1]) < 1e-5 and b["GPSHPositioningError"] == lo.SCHATTING
     assert os.path.getmtime(j("Snapchat-222.jpg")) == mt                    # bestandstijd (= opnametijd) blijft
     assert open(j("IMG-20261206-WA0001.jpg"), "rb").read() == wa_voor

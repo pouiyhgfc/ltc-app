@@ -5,7 +5,7 @@ from PIL import Image
 from kern import datumherstel as dh, media
 from testdata import cfg_voor
 
-TRIPS = [{"map": "2026/2026-12 Hongkong", "van": "2026-12-04", "tot": "2026-12-07", "tz": "Asia/Hong_Kong"}]
+TRIPS = [{"map": "2026/2026-12 Macau", "van": "2026-12-04", "tot": "2026-12-07", "tz": "Asia/Macau"}]
 
 
 def _foto(p, exif_datum=None):
@@ -51,7 +51,7 @@ def test_plan_en_uitvoeren(tmp_path):
     res = dh.voer_uit(cfg, TRIPS, plan, lambda *a: None, threading.Event())
     assert len(res["gedaan"]) == 4 and not res["fouten"]
     assert _lees(png)["DateTimeOriginal"].startswith("2022:07:18 12:00")                # png: datum in eXIf-blok
-    assert _lees(wa)["DateTimeOriginal"] == "2026:12:05 12:00:12" and _lees(wa)["OffsetTimeOriginal"] == "+08:00"   # Hongkong-trip
+    assert _lees(wa)["DateTimeOriginal"] == "2026:12:05 12:00:12" and _lees(wa)["OffsetTimeOriginal"] == "+08:00"   # Macau-trip
     assert _lees(wa2)["DateTimeOriginal"] == "2022:07:18 16:03:09"
     assert datetime.fromtimestamp(os.path.getmtime(wa2), timezone.utc) == datetime(2022, 7, 18, 14, 3, 9, tzinfo=timezone.utc)
     assert open(cam, "rb").read() == cam_voor                                        # al goed: onaangeroerd
@@ -72,7 +72,7 @@ def test_video_utc_terug_te_lezen(tmp_path):
     res = dh.voer_uit(cfg, TRIPS, plan, lambda *a: None, threading.Event())
     assert dh.nacontrole(cfg, TRIPS, res) == []
     m = media.exif("exiftool", [v])[os.path.normcase(os.path.normpath(v))]
-    assert str(m["CreateDate"]).startswith("2026:12:05 04:00:03")                     # 12:00:03 Hongkong = 04:00:03 UTC
+    assert str(m["CreateDate"]).startswith("2026:12:05 04:00:03")                     # 12:00:03 Macau = 04:00:03 UTC
 
 
 def test_actie_met_telefoon(omgeving):
@@ -111,6 +111,6 @@ def test_namen_zonder_sorteerregel():
 
 def test_snapchat_bestandstijd_met_gps_tijdzone():
     t = datetime(2026, 12, 6, 3, 17, 23, tzinfo=timezone.utc).timestamp()
-    assert dh.kies("Snapchat-1.jpg", 1, [], {}, t, "Asia/Hong_Kong")[:2] == (datetime(2026, 12, 6, 11, 17, 23), "bestandstijd (Snapchat)")
+    assert dh.kies("Snapchat-1.jpg", 1, [], {}, t, "Asia/Macau")[:2] == (datetime(2026, 12, 6, 11, 17, 23), "bestandstijd (Snapchat)")
     assert dh.kies("Snapchat-1.jpg", 1, [], {}, t)[0] == datetime(2026, 12, 6, 4, 17, 23)              # geen GPS/trip: NL
     assert dh.kies("IMG-20261206-WA0001.jpg", 1, [], {}, t)[1] == "naam (12:00)"                       # bestandstijd alleen voor Snapchat

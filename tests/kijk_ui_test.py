@@ -40,7 +40,7 @@ def maak_zoekmap(bib):
         p = os.path.join(doel, naam)
         testdata.plaatje(700 + i).save(p, quality=80)
         if plek:
-            testdata.exif(p, f"-GPSLatitude={plek[0]}", "-GPSLatitudeRef=N", f"-GPSLongitude={plek[1]}", "-GPSLongitudeRef=E", "-Make=Xiaomi", "-Model=Redmi Note 15")
+            testdata.exif(p, f"-GPSLatitude={plek[0]}", "-GPSLatitudeRef=N", f"-GPSLongitude={plek[1]}", "-GPSLongitudeRef=E", "-Make=Google", "-Model=Pixel 9")
 
 
 def server(poort):
@@ -120,10 +120,10 @@ def test_zoeken(page, cfg):
     map_voor = page.locator(".kmap.aan").get_attribute("title")
     for _ in range(120):                                  # inlezen op de achtergrond afwachten
         b = page.evaluate("async () => (await fetch('/api/zoek/begin')).json()")
-        if not b["bezig"] and any("Redmi" in t[0] for t in b["toestellen"]):
+        if not b["bezig"] and any("Pixel" in t[0] for t in b["toestellen"]):
             break
         page.wait_for_timeout(500)
-    assert any("Redmi" in t[0] for t in b["toestellen"]), b
+    assert any("Pixel" in t[0] for t in b["toestellen"]), b
     page.keyboard.press("/")
     expect(page.locator("#zoekpaneel")).to_be_visible()
     expect(page.locator("#zoekpaneel")).to_contain_text("Japan")
@@ -160,7 +160,7 @@ def test_zoeken(page, cfg):
     expect(page.locator("#mappad")).to_have_text("Zoektest")
     page.keyboard.press("i")
     expect(page.locator("#info")).to_contain_text("Shibuya")
-    expect(page.locator("#info")).to_contain_text("Redmi")
+    expect(page.locator("#info")).to_contain_text("Pixel")
     page.keyboard.press("i")
     # weggooien en Ctrl+Z vanuit een zoekresultaat
     n_map = page.locator('.kmap[title="2024/Zoektest"] .n')

@@ -22,8 +22,8 @@ pillow_heif.register_heif_opener()
 
 FLAGS = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
 DATUM_ORIG = "2026:09:27 14:30:00"
-GPS_LAT = 7.0731
-GPS_LON = 125.6128
+GPS_LAT = 1.55
+GPS_LON = 110.3333
 VIDEO_CT = "2026-09-27T06:30:00Z"
 
 

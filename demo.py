@@ -32,7 +32,7 @@ def _vul(root, eind, testdata):
     testdata.maak(root)
     # een paar bestaande dagmappen en fout geplaatste bestanden om datums/dagmappen te kunnen proberen
     bib = os.path.join(root, "Fotobibliotheek")
-    dm = os.path.join(bib, "2026", "2026-09 Filipijnen (Davao)", "2026-09-27 Mount Apo")
+    dm = os.path.join(bib, "2026", "2026-09 Maleisië (Kuching)", "2026-09-27 Bako")
     os.makedirs(dm, exist_ok=True)
     for i in range(3):
         testdata.plaatje(300 + i).save(os.path.join(dm, f"IMG_20260927_0{i}1500.jpg"), quality=80)
@@ -46,7 +46,7 @@ def _vul(root, eind, testdata):
     for i in range(6):
         testdata.plaatje(400 + i).save(os.path.join(tel, f"IMG_20261203_10{i}000.jpg"), quality=85)
     os.makedirs(os.path.join(root, "neptel", "telefoon", "Pictures", "Fotobibliotheek"))
-    json.dump({"staat": "device", "model": "Redmi_Note_15_Pro_5G", "serial": "DEMO01"},
+    json.dump({"staat": "device", "model": "Pixel_9_Pro", "serial": "DEMO01"},
               open(os.path.join(root, "neptel", "state.json"), "w"))
     os.makedirs(os.path.join(root, "Backupschijf"))
     cfg = {**testdata.cfg_voor(eind), "adb": [sys.executable, os.path.join(HIER, "tests", "nep_adb.py")],

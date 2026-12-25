@@ -1,5 +1,4 @@
-"""17 dec: datum/tijd/plek van een selectie aanpassen vanuit Bibliotheek (proef -> uitvoeren -> Ctrl+Z).
-Ontwerp: docs/superpowers/specs/2026-12-17-metadata-aanpassen-design.md"""
+"""17 dec: datum/tijd/plek van een selectie aanpassen vanuit Bibliotheek (proef -> uitvoeren -> Ctrl+Z)."""
 import json, os, re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo

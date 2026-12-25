@@ -48,25 +48,25 @@ def test_vrije_naam_unieke_varianten(tmp_path):
 
 def test_trip_voor_en_trip_van_map():
     trips = [
-        {"naam": "Taiwan", "van": "2026-08-20", "tot": "2027-01-31", "map": "2026/2026-08 Taiwan exchange"},
-        {"naam": "Davao", "van": "2026-09-24", "tot": "2026-10-01", "map": "2026/2026-09 Filipijnen (Davao)"},
-        {"naam": "Davao uitstap", "van": "2026-09-26", "tot": "2026-09-27", "map": "2026/2026-09 Filipijnen (Davao)/Apo"},
+        {"naam": "Taiwan", "van": "2026-08-05", "tot": "2027-02-20", "map": "2026/2026-08 Singapore verblijf"},
+        {"naam": "Kuching", "van": "2026-09-24", "tot": "2026-10-01", "map": "2026/2026-09 Maleisië (Kuching)"},
+        {"naam": "Kuching uitstap", "van": "2026-09-26", "tot": "2026-09-27", "map": "2026/2026-09 Maleisië (Kuching)/Bako"},
         {"naam": "Spanje", "van": "2025-07-01", "tot": "2025-07-10", "map": "2025/2025-07 Spanje"},
     ]
     # Kortste trip binnen overlappend verblijf wint
-    assert trip_voor(trips, "2026-09-24")["naam"] == "Davao"
-    assert trip_voor(trips, "2026-10-01")["naam"] == "Davao"
-    assert trip_voor(trips, "2026-09-27")["naam"] == "Davao uitstap"
+    assert trip_voor(trips, "2026-09-24")["naam"] == "Kuching"
+    assert trip_voor(trips, "2026-10-01")["naam"] == "Kuching"
+    assert trip_voor(trips, "2026-09-27")["naam"] == "Kuching uitstap"
     assert trip_voor(trips, "2026-09-23")["naam"] == "Taiwan"
     assert trip_voor(trips, "2025-07-05")["naam"] == "Spanje"
     assert trip_voor(trips, "2024-01-01") is None
     assert trip_voor(trips, "") is None
 
     # Langste overeenkomende map wint; vergelijkbare prefix zonder '/' matcht niet
-    assert trip_van_map(trips, "2026/2026-09 Filipijnen (Davao)/IMG_1.jpg")["naam"] == "Davao"
-    assert trip_van_map(trips, "2026/2026-09 Filipijnen (Davao)/Apo/IMG_2.jpg")["naam"] == "Davao uitstap"
-    assert trip_van_map(trips, "2026\\2026-09 Filipijnen (Davao)\\IMG_3.jpg")["naam"] == "Davao"
-    assert trip_van_map(trips, "2026/2026-09 Filipijnen (Davao) 2/IMG_4.jpg") is None
+    assert trip_van_map(trips, "2026/2026-09 Maleisië (Kuching)/IMG_1.jpg")["naam"] == "Kuching"
+    assert trip_van_map(trips, "2026/2026-09 Maleisië (Kuching)/Bako/IMG_2.jpg")["naam"] == "Kuching uitstap"
+    assert trip_van_map(trips, "2026\\2026-09 Maleisië (Kuching)\\IMG_3.jpg")["naam"] == "Kuching"
+    assert trip_van_map(trips, "2026/2026-09 Maleisië (Kuching) 2/IMG_4.jpg") is None
     assert trip_van_map(trips, "2025/IMG_5.jpg") is None
     assert trip_van_map(trips, "") is None
 

@@ -18,7 +18,7 @@ def test_toestel_staten(neptel, tmp_path, staat, verwacht):
     t = Telefoon(cfg_met(adb, tmp_path)).toestel()
     assert t["staat"] == verwacht
     if verwacht == "verbonden":
-        assert t["model"] == "Redmi Note 15 Pro 5G" and t["serial"] == "ABC123"
+        assert t["model"] == "Pixel 9 Pro" and t["serial"] == "ABC123"
 
 
 def test_lijst_met_rare_namen(neptel, tmp_path):

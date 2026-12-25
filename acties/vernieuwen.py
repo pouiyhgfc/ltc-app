@@ -1,7 +1,7 @@
 """Vernieuwen: wat je op je telefoon in de bibliotheek-kopie veranderde, ook op de laptop doen.
 
 Werkt met de momentopname uit kern/telefoonstand.py (ontwerp §6.2 en §6.4). Een botsing (de laptop
-veranderde hetzelfde bestand zelf) voert hij niet uit: de laptop houdt dan zijn versie (keuze Idries)."""
+veranderde hetzelfde bestand zelf) voert hij niet uit: de laptop houdt dan zijn versie (bewuste keuze)."""
 import os
 from kern.taken import Actie, Gebruikersfout
 from kern.bestanden import vrije_naam, veilig_verplaatsen
@@ -45,7 +45,7 @@ class Vernieuwen(Actie):
                                                   "reden": reden, "grootte": nu.get(rel, {}).get("g", 0), **kw}
         botsing = lambda rel, reden, **kw: item(rel, "botsing", f"{reden}; de laptop houdt zijn versie", **kw)
         items = []
-        if stand is None:                                # eerste keer: de telefoon is leidend (akkoord Idries 10-11 dec)
+        if stand is None:                                # eerste keer: de telefoon is leidend (afgesproken 10-11 dec)
             if not nu:                                   # nog geen kopie op de telefoon: niets doen, nooit alles naar quarantaine
                 return [], nu, True
             from collections import Counter, defaultdict

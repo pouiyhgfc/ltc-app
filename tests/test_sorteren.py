@@ -44,7 +44,7 @@ def test_uitvoeren_niets_kwijt_en_nacontrole_schoon(omgeving):
 
 
 def test_bijna_dubbel_met_ver_uiteenliggende_datum_is_twijfel(tmp_path):
-    """11 dec: mistige Hongkong-foto werd 'bijna dezelfde' als een Marokko-foto van 2 jaar eerder -> nooit automatisch dubbel."""
+    """11 dec: mistige Macau-foto werd 'bijna dezelfde' als een Portugal-foto van 2 jaar eerder -> nooit automatisch dubbel."""
     from datetime import datetime
     from PIL import Image, ImageDraw
     from kern import sorteren, media
@@ -75,7 +75,7 @@ def test_whatsapp_kopie_dagen_later_blijft_dubbel(tmp_path):
 
 
 def test_whatsapp_zonder_trip_los_in_jaarmap(tmp_path):
-    """12 dec, Idries: alles los in de jaarmap, ook WhatsApp (geen aparte WhatsApp-map)."""
+    """12 dec: alles los in de jaarmap, ook WhatsApp (geen aparte WhatsApp-map)."""
     import os
     from datetime import datetime
     from kern.sorteren import doelmap
@@ -89,8 +89,8 @@ def test_alles_in_jaarmappen(tmp_path):
     import os, threading
     from kern import dagmappen
     bib = tmp_path / "bib"
-    for rel in ["2022/2022-07 Duitsland/a.jpg", "2022/2022-07 Duitsland/2022-07-18/b.jpg", "2022/los.jpg",
-                "2026/2026-08 Taiwan exchange/2026-09-19 Wulai/c.mp4", "2026/Oud/d.jpg", "2026/Oud/Thumbs.db",
+    for rel in ["2022/2022-07 Oostenrijk/a.jpg", "2022/2022-07 Oostenrijk/2022-07-18/b.jpg", "2022/los.jpg",
+                "2026/2026-08 Singapore verblijf/2026-09-19 Sentosa/c.mp4", "2026/Oud/d.jpg", "2026/Oud/Thumbs.db",
                 "Albums/Stage/e.jpg"]:
         p = bib / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(rel.encode())
     plan = dagmappen.vind_plat(str(bib))
@@ -105,11 +105,11 @@ def test_alles_in_jaarmappen(tmp_path):
 
 
 def test_indeling_jaar_sorteert_in_eigen_trips(tmp_path):
-    """16 dec: de lijst in het Trips-scherm is van Idries zelf; Sorteren zet nieuwe foto's ook bij 'jaar' in die trips."""
+    """16 dec: de lijst in het Trips-scherm is van jezelf; Sorteren zet nieuwe foto's ook bij 'jaar' in die trips."""
     import json
     from app import App
     cfgp = tmp_path / "config.json"
-    (tmp_path / "trips.json").write_text(json.dumps([{"map": "2025/2025-05 Marokko", "van": "2025-05-01", "tot": "2025-05-10"}]))
+    (tmp_path / "trips.json").write_text(json.dumps([{"map": "2025/2025-05 Portugal", "van": "2025-05-01", "tot": "2025-05-10"}]))
     from kern.config import laad_config
     cfgp.write_text(json.dumps({"werkmap": str(tmp_path / "w"), "indeling": "jaar"}))
     app = App(laad_config(str(cfgp)))
@@ -133,7 +133,7 @@ def test_sorteren_zet_meteen_de_datum_erin(tmp_path):
     plan = sorteren.maak_plan(cfg, [], tz_trips=testdata.TRIPS)                 # indeling jaar: geen sorteertrips
     it = {i["naam"]: i for i in plan["items"]}
     assert it["IMG-20261205-WA0012.jpg"]["zet_datum"] == "2026-12-05 12:00:12"
-    assert it["IMG-20261205-WA0012.jpg"]["tz"] == "Asia/Taipei"                 # Taiwan-exchange-trip
+    assert it["IMG-20261205-WA0012.jpg"]["tz"] == "Asia/Singapore"                 # Singapore-trip
     assert "datum wordt erin gezet" in it["IMG-20261205-WA0012.jpg"]["reden"]
     assert not it["IMG_20261205_101010.jpg"].get("zet_datum")                    # heeft al een datum: niet aanraken
     assert plan["samenvatting"]["datum erin zetten"] == 1
@@ -153,13 +153,13 @@ def test_bibliotheekindex_herkent_verplaatste_bestanden(tmp_path):
     from PIL import Image
     cfg = testdata.cfg_voor(str(tmp_path))
     bib = cfg["bibliotheek"]
-    os.makedirs(os.path.join(bib, "2026", "2026-08 Taiwan"), exist_ok=True); os.makedirs(cfg["werkmap"])
+    os.makedirs(os.path.join(bib, "2026", "2026-08 Noorwegen"), exist_ok=True); os.makedirs(cfg["werkmap"])
     for i in range(3):
-        Image.new("RGB", (8, 8), (i * 80, 0, 0)).save(os.path.join(bib, "2026", "2026-08 Taiwan", f"f{i}.jpg"))
+        Image.new("RGB", (8, 8), (i * 80, 0, 0)).save(os.path.join(bib, "2026", "2026-08 Noorwegen", f"f{i}.jpg"))
     idx, gelezen = sorteren.bib_index(cfg)
     assert gelezen == 3
     for i in range(3):                                                    # plat maken: naar de jaarmap
-        os.rename(os.path.join(bib, "2026", "2026-08 Taiwan", f"f{i}.jpg"), os.path.join(bib, "2026", f"f{i}.jpg"))
+        os.rename(os.path.join(bib, "2026", "2026-08 Noorwegen", f"f{i}.jpg"), os.path.join(bib, "2026", f"f{i}.jpg"))
     idx2, gelezen = sorteren.bib_index(cfg)
     assert gelezen == 0 and sorted(idx2.values()) == sorted(idx.values())
     assert all(k.startswith("2026" + os.sep + "f") or k.startswith("2026/f") for k in idx2)

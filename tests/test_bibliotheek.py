@@ -5,7 +5,7 @@ from testdata import TRIPS, plaatje, exif
 from kern import bibliotheek as bb
 from kern import trips as tripsmod
 
-DAVAO = "2026/2026-09 Filipijnen (Davao)"
+KUCHING = "2026/2026-09 Maleisië (Kuching)"
 
 
 @pytest.fixture(scope="module")
@@ -24,19 +24,19 @@ def pad(cfg, rel):
 def test_boom_telt_mappen(bib):
     cfg, log = bib
     b = {x["rel"]: x["n"] for x in bb.boom(cfg["bibliotheek"])}
-    assert b[DAVAO] == len([f for f in os.listdir(pad(cfg, DAVAO)) if f.endswith(".jpg")]) >= 2 and b["2025"] >= 1 and b["2026/2026-08 Taiwan exchange/2026-10-15 Taipei"] == 0   # 19 dec: lege map zichtbaar (om weg te gooien)
+    assert b[KUCHING] == len([f for f in os.listdir(pad(cfg, KUCHING)) if f.endswith(".jpg")]) >= 2 and b["2025"] >= 1 and b["2026/2026-08 Singapore verblijf/2026-10-15 Centrum"] == 0   # 19 dec: lege map zichtbaar (om weg te gooien)
 
 
 def test_inhoud_per_dag(bib):
     cfg, log = bib
-    d = bb.inhoud(cfg, DAVAO, TRIPS)
+    d = bb.inhoud(cfg, KUCHING, TRIPS)
     assert [x["dag"] for x in d["dagen"]][:2] == ["2026-09-26", "2026-09-27"]
     assert d["dagen"][0]["items"][0]["naam"] == "IMG_20260926_101500.jpg" and d["dagen"][0]["items"][0]["video"] is False
 
 
 def test_verplaats_en_ongedaan(bib):
     cfg, log = bib
-    a, b = pad(cfg, DAVAO + "/IMG_20260926_101500.jpg"), pad(cfg, DAVAO + "/IMG_20260927_210000.jpg")
+    a, b = pad(cfg, KUCHING + "/IMG_20260926_101500.jpg"), pad(cfg, KUCHING + "/IMG_20260927_210000.jpg")
     assert bb.verplaats(cfg, [a, b], "2025", log) == {"gedaan": 2, "overgeslagen": 0}
     assert os.path.exists(pad(cfg, "2025/IMG_20260926_101500.jpg")) and not os.path.exists(a)
     assert bb.ongedaan(cfg, log) == {"teruggezet": 2, "overgeslagen": 0}
@@ -59,9 +59,9 @@ def test_zelfde_map_en_buiten_bib(bib, tmp_path):        # Review Focus 5
 def test_weggooien_naar_quarantaine_en_terug(bib):
     """17 dec: Delete in Bibliotheek -> quarantaine/Weggegooid/<zelfde mappen>; Ctrl+Z (ongedaan) zet terug."""
     cfg, log = bib
-    a = pad(cfg, DAVAO + "/IMG_20260926_101500.jpg")
+    a = pad(cfg, KUCHING + "/IMG_20260926_101500.jpg")
     assert bb.weggooien(cfg, [a], log) == {"gedaan": 1}
-    weg = os.path.join(cfg["quarantaine"], "Weggegooid", *DAVAO.split("/"), "IMG_20260926_101500.jpg")
+    weg = os.path.join(cfg["quarantaine"], "Weggegooid", *KUCHING.split("/"), "IMG_20260926_101500.jpg")
     assert os.path.exists(weg) and not os.path.exists(a)
     assert bb.ongedaan(cfg, log)["teruggezet"] == 1
     assert os.path.exists(a) and not os.path.exists(weg)
@@ -78,12 +78,12 @@ def test_weggooien_alleen_uit_bibliotheek(bib, tmp_path):
 def test_weggooien_overschrijft_niet(bib):
     """Twee keer een foto met dezelfde naam weggooien: beide blijven bestaan in de quarantaine."""
     cfg, log = bib
-    a = pad(cfg, DAVAO + "/IMG_20260927_210000.jpg")
+    a = pad(cfg, KUCHING + "/IMG_20260927_210000.jpg")
     inhoud = open(a, "rb").read()
     bb.weggooien(cfg, [a], log)
     open(a, "wb").write(b"andere inhoud")
     bb.weggooien(cfg, [a], log)
-    map_ = os.path.join(cfg["quarantaine"], "Weggegooid", *DAVAO.split("/"))
+    map_ = os.path.join(cfg["quarantaine"], "Weggegooid", *KUCHING.split("/"))
     namen = [n for n in os.listdir(map_) if n.startswith("IMG_20260927_210000")]
     assert len(namen) == 2 and any(open(os.path.join(map_, n), "rb").read() == inhoud for n in namen)
     bb.ongedaan(cfg, log); bb.ongedaan(cfg, log)            # map heel laten voor de volgende tests

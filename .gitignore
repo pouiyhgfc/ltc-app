@@ -20,3 +20,13 @@ config.*.json
 trips.json
 trips_voorstel_*.json
 bouw/
+
+# Werkdocumenten en aanwijzingen: alleen op de eigen laptop, niet in de openbare repo
+/intern/
+/OVERDRACHT.md
+/GEMINI.md
+/docs/superpowers/
+/docs/ontwerp/
+/docs/antigravity-*
+/docs/onderzoek-*
+/docs/plan-*

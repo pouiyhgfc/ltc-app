@@ -7,7 +7,7 @@
 AppId={{6C1C1E0B-6E0E-4F0B-9B7E-1D6B3B2C9A41}
 AppName=LTC-app
 AppVersion={#Versie}
-AppPublisher=Idries
+AppPublisher=LTC
 AppPublisherURL=https://github.com/pouiyhgfc/ltc-app
 DefaultDirName={localappdata}\Programs\LTC-app
 DisableDirPage=yes

@@ -69,7 +69,7 @@ class Telefoon:
         return info
 
     def _verkoopnaam(self, serial):
-        """adb geeft bij Xiaomi alleen de typecode (25080RABDG); de verkoopnaam staat in een eigenschap."""
+        """adb geeft bij Xiaomi alleen de typecode (GP4BC); de verkoopnaam staat in een eigenschap."""
         if serial not in self._namen:
             try:
                 code, out, _ = self._run(["shell", "getprop ro.product.marketname"], timeout=8)
@@ -103,7 +103,7 @@ class Telefoon:
 
     def galerij(self, filter_):
         """Foto's/video's uit de Android-medialijst (= wat de Galerij toont: geen .nomedia-mappen, geen prullenbak)
-        waarvan het pad `filter_` bevat. Voor WhatsApp: alleen wat Idries in zijn Galerij heeft laten staan (optie A, 11 dec)."""
+        waarvan het pad `filter_` bevat. Voor WhatsApp: alleen wat je in de Galerij hebt laten staan (optie A, 11 dec)."""
         res = []
         for soort in ("images", "video"):
             out = self.shell(f"content query --uri content://media/external/{soort}/media --projection _data:_size:date_modified "

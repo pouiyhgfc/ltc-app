@@ -8,7 +8,7 @@ from kern import plek
 GEGEVENS = plek.voorbereiden(HIER)                     # 25 dec: geïnstalleerd = instellingen buiten de programmamap
 TITEL = "LTC Foto's"
 POORT = 8766
-TAAKBALK_ID = "Idries.LTCFotos"
+TAAKBALK_ID = "LTC.Fotos"
 
 
 class VensterApi:

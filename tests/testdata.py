@@ -43,9 +43,9 @@ def video(p, utc=None, gps=None):
 
 
 TRIPS = [
-    {"van": "2026-09-24", "tot": "2026-10-01", "map": "2026/2026-09 Filipijnen (Davao)", "locatie": {"lat": 7.0731, "lon": 125.6128, "plaats": "Davao", "land": "Philippines"}, "tz": "Asia/Manila"},
-    {"van": "2026-08-20", "tot": "2027-01-31", "map": "2026/2026-08 Taiwan exchange", "locatie": None, "tz": "Asia/Taipei"},
-    {"van": "2022-07-10", "tot": "2022-07-20", "map": "2022/2022-07 Duitsland", "locatie": {"lat": 50.9375, "lon": 6.9603, "plaats": "Keulen", "land": "Germany"}, "tz": "Europe/Berlin"},
+    {"van": "2026-09-24", "tot": "2026-10-01", "map": "2026/2026-09 Maleisië (Kuching)", "locatie": {"lat": 1.55, "lon": 110.3333, "plaats": "Kuching", "land": "Malaysia"}, "tz": "Asia/Kuching"},
+    {"van": "2026-08-05", "tot": "2027-02-20", "map": "2026/2026-08 Singapore verblijf", "locatie": None, "tz": "Asia/Singapore"},
+    {"van": "2022-07-10", "tot": "2022-07-20", "map": "2022/2022-07 Oostenrijk", "locatie": {"lat": 48.2082, "lon": 16.3738, "plaats": "Wenen", "land": "Austria"}, "tz": "Europe/Vienna"},
 ]
 
 
@@ -57,29 +57,29 @@ def maak(root):
     for d in (BIB, IMP, Q):
         os.makedirs(d, exist_ok=True)
     V = {}  # verwacht: bestandsnaam -> (actie, map-relatief of reden-deel)
-    davao = f"{BIB}/2026/2026-09 Filipijnen (Davao)"; os.makedirs(davao)
-    os.makedirs(f"{BIB}/2026/2026-08 Taiwan exchange/2026-10-15 Taipei")  # bestaande dagmap
-    A = f"{davao}/IMG_20260926_101500.jpg"; plaatje(1).save(A, quality=92)
+    kuching = f"{BIB}/2026/2026-09 Maleisië (Kuching)"; os.makedirs(kuching)
+    os.makedirs(f"{BIB}/2026/2026-08 Singapore verblijf/2026-10-15 Centrum")  # bestaande dagmap
+    A = f"{kuching}/IMG_20260926_101500.jpg"; plaatje(1).save(A, quality=92)
     exif(A, "-DateTimeOriginal=2026:09:26 10:15:00")
-    D1 = f"{davao}/IMG_20260927_210000.jpg"; plaatje(2, donker=True).save(D1, quality=92)
+    D1 = f"{kuching}/IMG_20260927_210000.jpg"; plaatje(2, donker=True).save(D1, quality=92)
     exif(D1, "-DateTimeOriginal=2026:09:27 21:00:00")
     B = f"{BIB}/2025/IMG_20250301_120000.jpg"; os.makedirs(os.path.dirname(B)); plaatje(3).save(B, quality=92)
 
-    # 1 camerafoto met EXIF in Davao-trip
+    # 1 camerafoto met EXIF in Kuching-trip
     p = f"{IMP}/IMG_20260928_143000.jpg"; plaatje(10).save(p, quality=92); exif(p, "-DateTimeOriginal=2026:09:28 14:30:00")
-    V["IMG_20260928_143000.jpg"] = ("sorteer", "2026/2026-09 Filipijnen (Davao)")
-    # 2 video met lokale tijd in naam, UTC is de dag ervoor (de Davao-bug)
+    V["IMG_20260928_143000.jpg"] = ("sorteer", "2026/2026-09 Maleisië (Kuching)")
+    # 2 video met lokale tijd in naam, UTC is de dag ervoor (de Kuching-bug)
     video(f"{IMP}/VID_20260927_052542.mp4", utc="2026-09-26T21:25:42Z")
-    V["VID_20260927_052542.mp4"] = ("sorteer", "2026/2026-09 Filipijnen (Davao)", "2026-09-27")
+    V["VID_20260927_052542.mp4"] = ("sorteer", "2026/2026-09 Maleisië (Kuching)", "2026-09-27")
     # 3 video zonder datum in naam, wel UTC + GPS -> tijdzone uit GPS
-    video(f"{IMP}/clip zonder naamdatum.mp4", utc="2026-09-26T21:25:42Z", gps=(7.0731, 125.6128))
-    V["clip zonder naamdatum.mp4"] = ("sorteer", "2026/2026-09 Filipijnen (Davao)", "2026-09-27")
-    # 3b video zonder GPS en zonder naamdatum, UTC 2026-10-14 20:00 -> Taipei-tijdzone via trip = 15 okt 04:00
+    video(f"{IMP}/clip zonder naamdatum.mp4", utc="2026-09-26T21:25:42Z", gps=(1.55, 110.3333))
+    V["clip zonder naamdatum.mp4"] = ("sorteer", "2026/2026-09 Maleisië (Kuching)", "2026-09-27")
+    # 3b video zonder GPS en zonder naamdatum, UTC 2026-10-14 20:00 -> Singapore-tijdzone via trip = 15 okt 04:00
     video(f"{IMP}/opname.mp4", utc="2026-10-14T20:00:00Z")
-    V["opname.mp4"] = ("sorteer", "2026/2026-08 Taiwan exchange", "2026-10-15")
+    V["opname.mp4"] = ("sorteer", "2026/2026-08 Singapore verblijf", "2026-10-15")
     # 4 WhatsApp-foto zonder EXIF in trip
     plaatje(11).save(f"{IMP}/IMG-20260929-WA0077.jpg", quality=70)
-    V["IMG-20260929-WA0077.jpg"] = ("sorteer", "2026/2026-09 Filipijnen (Davao)")          # 16 dec: plat in de tripmap
+    V["IMG-20260929-WA0077.jpg"] = ("sorteer", "2026/2026-09 Maleisië (Kuching)")          # 16 dec: plat in de tripmap
     # 5 WhatsApp-kopie (verkleind+recompressed) van bibliotheekfoto A
     plaatje(1).resize((400, 300)).save(f"{IMP}/IMG-20260929-WA0078.jpg", quality=45)
     V["IMG-20260929-WA0078.jpg"] = ("quarantaine", "bijna-dubbel")
@@ -96,20 +96,20 @@ def maak(root):
     # 9 screenshot van een app
     plaatje(12).save(f"{IMP}/Screenshot_2026-11-03-15-10-35-119_com.line.png")
     V["Screenshot_2026-11-03-15-10-35-119_com.line.png"] = ("sorteer", "Screenshots & app-afbeeldingen/LINE")
-    # 10 naam begint met streepje, EXIF in Duitsland-trip
+    # 10 naam begint met streepje, EXIF in Oostenrijk-trip
     p = f"{IMP}/-streepje.jpg"; plaatje(13).save(p, quality=90); exif(p, "-DateTimeOriginal=2022:07:15 12:00:00")
-    V["-streepje.jpg"] = ("sorteer", "2022/2022-07 Duitsland")
+    V["-streepje.jpg"] = ("sorteer", "2022/2022-07 Oostenrijk")
     # 11 spatie aan het eind van de naam, buiten trips
     p = f"{IMP}/met spatie .jpg"; plaatje(14).save(p, quality=90); exif(p, "-DateTimeOriginal=2025:03:02 09:00:00")
     V["met spatie .jpg"] = ("sorteer", "2025")
-    # 12 HEIC in Taiwan exchange
+    # 12 HEIC in Singapore verblijf
     p = f"{IMP}/IMG_2311.heic"; plaatje(15).save(p, format="HEIF"); exif(p, "-DateTimeOriginal=2026:11:20 16:00:00")
-    V["IMG_2311.heic"] = ("sorteer", "2026/2026-08 Taiwan exchange")
+    V["IMG_2311.heic"] = ("sorteer", "2026/2026-08 Singapore verblijf")
     # 13 25 foto's op één dag zonder bestaande dagmap -> nieuwe dagmap
     for i in range(25):
         p = f"{IMP}/IMG_20261102_1200{i:02d}.jpg"; plaatje(100 + i).save(p, quality=85)
         exif(p, f"-DateTimeOriginal=2026:11:02 12:00:{i:02d}")
-        V[os.path.basename(p)] = ("sorteer", "2026/2026-08 Taiwan exchange")
+        V[os.path.basename(p)] = ("sorteer", "2026/2026-08 Singapore verblijf")
     # 14 geen enkele datum
     p = f"{IMP}/onbekend.jpg"; plaatje(16).save(p, quality=90)
     V["onbekend.jpg"] = ("twijfel", "geen datum")
@@ -120,11 +120,11 @@ def maak(root):
     V["IMG_20250610_080000 (1).jpg"] = ("sorteer|quarantaine", "exact dubbel in import")
     # 16 Snapchat-bestand dat al datum+GPS kreeg (uit Test 5)
     p = f"{IMP}/Snapchat-123456.jpg"; plaatje(18).save(p, quality=90)
-    exif(p, "-DateTimeOriginal=2026:09:28 05:25:42", "-GPSLatitude=7.0731", "-GPSLatitudeRef=N", "-GPSLongitude=125.6128", "-GPSLongitudeRef=E")
-    V["Snapchat-123456.jpg"] = ("sorteer", "2026/2026-09 Filipijnen (Davao)")
+    exif(p, "-DateTimeOriginal=2026:09:28 05:25:42", "-GPSLatitude=1.55", "-GPSLatitudeRef=N", "-GPSLongitude=110.3333", "-GPSLongitudeRef=E")
+    V["Snapchat-123456.jpg"] = ("sorteer", "2026/2026-09 Maleisië (Kuching)")
     # 17 Arabische/Chinese bestandsnaam
     p = f"{IMP}/صورة 照片.jpg"; plaatje(19).save(p, quality=90); exif(p, "-DateTimeOriginal=2026:10:20 10:00:00")
-    V["صورة 照片.jpg"] = ("sorteer", "2026/2026-08 Taiwan exchange")
+    V["صورة 照片.jpg"] = ("sorteer", "2026/2026-08 Singapore verblijf")
     # 18 naamconflict: bestand met zelfde naam bestaat al in doelmap (ander beeld)
     p = f"{IMP}/IMG_20250301_120000.jpg"; plaatje(20).save(p, quality=90); exif(p, "-DateTimeOriginal=2025:03:01 12:00:00")
     V["IMG_20250301_120000.jpg"] = ("sorteer", "2025", "naamconflict")
@@ -135,14 +135,14 @@ def maak(root):
         for _ in range(6):
             x, y = rnd.randint(0, 780), rnd.randint(0, 580); dr.ellipse([x, y, x + 6, y + 6], fill=(40, 35, 20))
         return im
-    p = f"{davao}/IMG_20260930_230000.jpg"; nacht(50).save(p, quality=90); exif(p, "-DateTimeOriginal=2026:09:30 23:00:00")
+    p = f"{kuching}/IMG_20260930_230000.jpg"; nacht(50).save(p, quality=90); exif(p, "-DateTimeOriginal=2026:09:30 23:00:00")
     p = f"{IMP}/IMG_20260930_231500.jpg"; nacht(51).save(p, quality=90); exif(p, "-DateTimeOriginal=2026:09:30 23:15:00")
     V["IMG_20260930_231500.jpg"] = ("twijfel", "donker")
     # 20 echte patronen van de telefoon
     import time, calendar
-    p = f"{IMP}/Snapchat-733186863.mp4"; video(p)
-    t = calendar.timegm((2026, 9, 28, 1, 0, 0)); os.utime(p, (t, t))   # 09:00 lokaal Davao
-    V["Snapchat-733186863.mp4"] = ("sorteer", "2026/2026-09 Filipijnen (Davao)", "2026-09-28")
+    p = f"{IMP}/Snapchat-700000001.mp4"; video(p)
+    t = calendar.timegm((2026, 9, 28, 1, 0, 0)); os.utime(p, (t, t))   # 09:00 lokaal Kuching
+    V["Snapchat-700000001.mp4"] = ("sorteer", "2026/2026-09 Maleisië (Kuching)", "2026-09-28")
     video(f"{IMP}/YouCut_20251109_141311052.mp4"); V["YouCut_20251109_141311052.mp4"] = ("sorteer", "2025", "2025-11-09")
     video(f"{IMP}/Kopie van DJI_0413 (1).MP4", utc="2025-08-01T06:00:00Z"); V["Kopie van DJI_0413 (1).MP4"] = ("twijfel", "drone")
     return V

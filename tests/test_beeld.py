@@ -8,10 +8,10 @@ from kern import beeld, beeld_werker, zoeken as zk
 
 ASSEN = {"strand": 0, "hond": 1, "honden": 1, "kat": 2, "mensen": 3, "rode auto": 4, "strand hond": 0}
 KYOTO1, KYOTO2, VIDEO = "IMG_20261028_101500.jpg", "IMG_20261028_203000.jpg", "VID_20261028_110000.mp4"
-JIUFEN, WA, ROTTERDAM = "IMG_20261015_090000.jpg", "IMG-20261028-WA0007.jpg", "IMG_20251015_120000.jpg"
-ZIET = {KYOTO1: [(None, {0: .14, 3: .12})], JIUFEN: [(None, {0: .12})], ROTTERDAM: [(None, {0: .08})], WA: [(None, {0: .11, 1: .13})],
+JIUFEN, WA, UTRECHT = "IMG_20261015_090000.jpg", "IMG-20261028-WA0007.jpg", "IMG_20251015_120000.jpg"
+ZIET = {KYOTO1: [(None, {0: .14, 3: .12})], JIUFEN: [(None, {0: .12})], UTRECHT: [(None, {0: .08})], WA: [(None, {0: .11, 1: .13})],
         VIDEO: [(2.0, {2: .05}), (6.0, {2: .13, 0: .11})]}
-TEKST = {KYOTO2: "Totaal € 12,50\nTafel 15", JIUFEN: "九份老街\nTrein 2580", ROTTERDAM: "BOARDING PASS\nROTTERDAM 2026\nstrandweg", WA: "bon 125809"}
+TEKST = {KYOTO2: "Totaal € 12,50\nTafel 15", JIUFEN: "九份老街\nTrein 2580", UTRECHT: "BOARDING PASS\nUTRECHT 2026\nstrandweg", WA: "bon 125809"}
 
 
 @pytest.fixture()
@@ -50,11 +50,11 @@ def koppen(r):
 def test_beste_eerst_en_misschien_apart(ziend):
     r = namen(ziend, "strand")[1]
     # Rotterdam: 'strand' staat in de tekst (strandweg), dus zeker; reden zichtbaar
-    assert koppen(r) == [("Past goed", [KYOTO1, ROTTERDAM, JIUFEN, VIDEO, WA])] or [(k, sorted(x)) for k, x in koppen(r)] == \
-        [("Past goed", sorted([KYOTO1, ROTTERDAM, JIUFEN, VIDEO, WA]))] and koppen(r)[0][1][-2:] in ([VIDEO, WA], [WA, VIDEO])
+    assert koppen(r) == [("Past goed", [KYOTO1, UTRECHT, JIUFEN, VIDEO, WA])] or [(k, sorted(x)) for k, x in koppen(r)] == \
+        [("Past goed", sorted([KYOTO1, UTRECHT, JIUFEN, VIDEO, WA]))] and koppen(r)[0][1][-2:] in ([VIDEO, WA], [WA, VIDEO])
     assert soorten(r) == [("beeld", "strand")] and r["rest"] == [] and r["best"]
     d = {i["naam"]: i for x in r["dagen"] for i in x["items"]}
-    assert d[ROTTERDAM]["waarom"] == "strandweg" and d[VIDEO]["sec"] == 6.0 and "waarom" not in d[KYOTO1]
+    assert d[UTRECHT]["waarom"] == "strandweg" and d[VIDEO]["sec"] == 6.0 and "waarom" not in d[KYOTO1]
 
 
 def test_misschien_krijgt_een_eigen_kopje(ziend):
@@ -63,7 +63,7 @@ def test_misschien_krijgt_een_eigen_kopje(ziend):
         c.execute("DELETE FROM tekst")
     c.close(); beeld._M.clear()
     assert [k for k, _ in koppen(namen(ziend, "strand")[1])] == ["Past goed", "Misschien"]
-    assert koppen(namen(ziend, "strand")[1])[1] == ("Misschien", [ROTTERDAM])
+    assert koppen(namen(ziend, "strand")[1])[1] == ("Misschien", [UTRECHT])
 
 
 def test_samen_met_plaats_en_datum(ziend):
@@ -98,10 +98,10 @@ def test_getallen(ziend):
     assert namen(ziend, "12,50")[0] == [KYOTO2] == namen(ziend, "12.50")[0]
     n, r = namen(ziend, "15")
     assert n == [KYOTO2] and r["termen"][0]["alt"][0]["tekst"] == "dag 15"
-    assert namen(ziend, "dag 15")[0] == sorted([JIUFEN, ROTTERDAM])
+    assert namen(ziend, "dag 15")[0] == sorted([JIUFEN, UTRECHT])
     r = namen(ziend, "2026")[1]                                    # jaar, met de tekst als ander voorstel
     assert soorten(r) == [("jaar", "2026")] and r["termen"][0]["alt"][0]["tekst"] == '"2026"'
-    assert namen(ziend, '"2026"')[0] == [ROTTERDAM]
+    assert namen(ziend, '"2026"')[0] == [UTRECHT]
     r = namen(ziend, "77")[1]
     assert r["aantal"] == 0 and r["rest"][0]["getal"]
     assert namen(ziend, "trein 2580")[0] == [JIUFEN]
@@ -114,7 +114,7 @@ def test_tellen_belooft_niets(ziend):
 
 
 def test_andere_schriften_en_losse_spaties(ziend):
-    assert namen(ziend, "老街")[0] == [JIUFEN] and namen(ziend, "boardingpass")[0] == [ROTTERDAM]
+    assert namen(ziend, "老街")[0] == [JIUFEN] and namen(ziend, "boardingpass")[0] == [UTRECHT]
 
 
 def test_zonder_onderdeel_werkt_zoeken_als_voorheen(basis):
@@ -125,7 +125,7 @@ def test_zonder_onderdeel_werkt_zoeken_als_voorheen(basis):
 def test_verplaatst_bestand_hoeft_niet_opnieuw(ziend, tmp_path):
     p = os.path.join(ziend["bibliotheek"], "2026", KYOTO1)
     st = os.stat(p)
-    assert beeld.sleutel(p, st.st_size, st.st_mtime) == beeld.sleutel(os.path.join("x", "2026-10 Japan", KYOTO1), st.st_size, st.st_mtime)
+    assert beeld.sleutel(p, st.st_size, st.st_mtime) == beeld.sleutel(os.path.join("x", "2026-10 Map", KYOTO1), st.st_size, st.st_mtime)
 
 
 def test_plat_en_getallen():

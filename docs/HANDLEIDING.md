@@ -92,7 +92,7 @@ Onder **Onderhoud** (standaard ingeklapt links in het menu) staan hulpmiddelen d
 Druk op **/** of **Ctrl + F**, of klik bovenin op de zoekbalk. Hij zoekt in je hele bibliotheek.
 - **Plaats:** wijk, stad, streek of land, ook in het Engels: `kioto`, `okinawa`, `hong kong`.
 - **Datum:** `oktober 2025`, `15 oktober`, `10 tot 15 oktober`, `zomer`, `weekend`, `vorige maand`, `'s avonds`.
-- **Soort en app:** `video`, `whatsapp`, `snapchat`, `screenshots`, `drone`. **Toestel:** `redmi`.
+- **Soort en app:** `video`, `whatsapp`, `snapchat`, `screenshots`, `drone`. **Toestel:** `pixel`.
 - **Map of bestandsnaam:** `stage`, `wa0012`.
 - **Combineren:** `japan video november`. **Weglaten:** `taiwan zonder whatsapp`.
 - **`zonder locatie`** laat de foto's zien die nog geen plaats hebben.

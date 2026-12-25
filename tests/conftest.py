@@ -17,7 +17,7 @@ def nep_telefoon(tmp, staat="device", **extra):
 
 
 def zet_staat(d, staat, **extra):
-    st = {"staat": staat, "model": "Redmi_Note_15_Pro_5G", "serial": "ABC123"}
+    st = {"staat": staat, "model": "Pixel_9_Pro", "serial": "ABC123"}
     p = os.path.join(d, "state.json")
     if os.path.exists(p):
         oud = json.load(open(p))

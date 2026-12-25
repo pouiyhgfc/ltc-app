@@ -4,7 +4,7 @@ import pytest
 import testdata
 from kern import bibliotheek as bb, media, metadata as md
 
-TZ_TRIPS = [{"van": "2026-09-14", "tot": "2026-09-20", "tz": "Asia/Manila", "map": "2026/2026-09 Filipijnen (Davao)"}]
+TZ_TRIPS = [{"van": "2026-09-14", "tot": "2026-09-20", "tz": "Asia/Kuching", "map": "2026/2026-09 Maleisië (Kuching)"}]
 
 
 def _cfg(tmp_path):
@@ -49,7 +49,7 @@ def test_proef_tijd_houden_en_volgorde(tmp_path):
     assert n["a.jpg"]["oud"] == "2026-09-10 08:30" and n["a.jpg"]["nieuw"] == "2026-09-14 08:30"
     assert n["b.jpg"]["oud"] is None and n["b.jpg"]["nieuw"] == "2026-09-14 12:00"
     assert n["c.jpg"]["nieuw"] == "2026-09-14 12:01"
-    assert n["a.jpg"]["tz"] == "Asia/Manila"
+    assert n["a.jpg"]["tz"] == "Asia/Kuching"
     plan = md.proef(cfg, TZ_TRIPS, [a, b], datum="2026-09-14", tijd="09:00")
     assert [i["nieuw"] for i in plan["items"]] == ["2026-09-14 09:00", "2026-09-14 09:00"]
     assert [i["zet"] for i in plan["items"]] == ["2026-09-14T09:00:00", "2026-09-14T09:00:01"]
@@ -74,13 +74,13 @@ def test_uitvoeren_foto_kopie_en_ongedaan(tmp_path):
     p = _foto(cfg, "2026/x/a.jpg", "2026:01:01 10:00:00", gps=(52.0, 4.0))
     origineel = open(p, "rb").read()
     plan = md.proef(cfg, TZ_TRIPS, [p], datum="2026-09-15", tijd="14:20",
-                    plek={"lat": 7.07, "lon": 125.61}, plaats="Davao", land="Filipijnen")
+                    plek={"lat": 1.55, "lon": 110.33}, plaats="Kuching", land="Maleisië")
     res = md.uitvoeren(cfg, plan, log)
     assert res["gedaan"] == 1 and res["fouten"] == []
     m = _lees(p)
     assert m["DateTimeOriginal"] == "2026:09:15 14:20:00" and m["OffsetTimeOriginal"] == "+08:00"
-    assert abs(m["GPSLatitude"] - 7.07) < 1e-4 and abs(m["GPSLongitude"] - 125.61) < 1e-4    # bewust overschreven
-    assert m["City"] == "Davao" and m["Country"] == "Filipijnen"
+    assert abs(m["GPSLatitude"] - 1.55) < 1e-4 and abs(m["GPSLongitude"] - 110.33) < 1e-4    # bewust overschreven
+    assert m["City"] == "Kuching" and m["Country"] == "Maleisië"
     kopie = os.path.join(cfg["quarantaine"], md.BACKUP, "2026", "x", "a.jpg")
     assert open(kopie, "rb").read() == origineel
     assert bb.ongedaan(cfg, log) == {"teruggezet": 1, "overgeslagen": 0}
@@ -117,11 +117,11 @@ def test_veranderd_sinds_proef_overgeslagen(tmp_path):
 def test_alleen_plek_houdt_datum(tmp_path):
     cfg, log = _cfg(tmp_path)
     p = _foto(cfg, "2026/a.jpg", "2026:03:03 11:00:00")
-    plan = md.proef(cfg, TZ_TRIPS, [p], plek={"lat": 7.07, "lon": 125.61})
+    plan = md.proef(cfg, TZ_TRIPS, [p], plek={"lat": 1.55, "lon": 110.33})
     assert plan["items"][0]["nieuw"] == plan["items"][0]["oud"] == "2026-03-03 11:00"
     md.uitvoeren(cfg, plan, log)
     m = _lees(p)
-    assert m["DateTimeOriginal"] == "2026:03:03 11:00:00" and abs(m["GPSLatitude"] - 7.07) < 1e-4
+    assert m["DateTimeOriginal"] == "2026:03:03 11:00:00" and abs(m["GPSLatitude"] - 1.55) < 1e-4
 
 
 def test_drone_video_datum_terug_te_lezen(tmp_path):
@@ -130,7 +130,7 @@ def test_drone_video_datum_terug_te_lezen(tmp_path):
     m = media.exif("exiftool", [v])
     assert media.datum(v, media.meta_van(m, v), [])[0] is None          # drone: niet vertrouwd
     plan = md.proef(cfg, TZ_TRIPS, [v], datum="2026-09-14")
-    assert plan["items"][0]["nieuw"] == "2026-09-14 11:00" and plan["items"][0]["tz"] == "Asia/Manila"   # 03:00 UTC
+    assert plan["items"][0]["nieuw"] == "2026-09-14 11:00" and plan["items"][0]["tz"] == "Asia/Kuching"   # 03:00 UTC
     assert md.uitvoeren(cfg, plan, log)["gedaan"] == 1
     m = media.exif("exiftool", [v])
     d, bron = media.datum(v, media.meta_van(m, v), [])                    # geen trips nodig: offset staat erin
@@ -147,22 +147,22 @@ def test_drone_foto_datum_wel_vertrouwd(tmp_path):
 
 def test_inhoud_geeft_tijd_en_gps(tmp_path):
     cfg, _ = _cfg(tmp_path)
-    _foto(cfg, "2026/a.jpg", "2026:09:15 08:05:00", gps=(7.07, 125.61))
+    _foto(cfg, "2026/a.jpg", "2026:09:15 08:05:00", gps=(1.55, 110.33))
     it = bb.inhoud(cfg, "2026", [])["dagen"][0]["items"][0]
-    assert it["tijd"] == "08:05" and abs(it["gps"][0] - 7.07) < 1e-4
+    assert it["tijd"] == "08:05" and abs(it["gps"][0] - 1.55) < 1e-4
 
 
 def test_huidig_toont_gemeenschappelijke_waarden(tmp_path):
     """19 dec: het paneel vult in wat er al in zit; verschilt het per foto, dan leeg + in 'verschilt'."""
     cfg, _ = _cfg(tmp_path)
-    a = _foto(cfg, "2026/a.jpg", "2026:09:28 08:44:00", gps=(7.07, 125.61))
-    b = _foto(cfg, "2026/b.jpg", "2026:09:28 10:15:00", gps=(7.07, 125.61))
+    a = _foto(cfg, "2026/a.jpg", "2026:09:28 08:44:00", gps=(1.55, 110.33))
+    b = _foto(cfg, "2026/b.jpg", "2026:09:28 10:15:00", gps=(1.55, 110.33))
     for p in (a, b):
-        testdata.exif(p, "-XMP:City=Davao", "-XMP:Country=Filipijnen")
+        testdata.exif(p, "-XMP:City=Kuching", "-XMP:Country=Maleisië")
     h = md.huidig(cfg, TZ_TRIPS, [a, b])
     assert h["datum"] == "2026-09-28" and h["tijd"] is None
-    assert h["plaats"] == "Davao" and h["land"] == "Filipijnen"
-    assert h["gps"] == [7.07, 125.61] and h["met_gps"] == 2 and h["aantal"] == 2
+    assert h["plaats"] == "Kuching" and h["land"] == "Maleisië"
+    assert h["gps"] == [1.55, 110.33] and h["met_gps"] == 2 and h["aantal"] == 2
     assert h["verschilt"] == ["tijd"]
     een = md.huidig(cfg, TZ_TRIPS, [a])
     assert een["tijd"] == "08:44" and een["verschilt"] == []
@@ -184,13 +184,13 @@ def test_proef_maakt_plaats_en_land_netjes_en_waarschuwt(tmp_path):
     from kern import plaatsen as pl
     cfg, log = _cfg(tmp_path)
     a = _foto(cfg, "2026/a.jpg", "2026:09:28 08:44:00")
-    plan = md.proef(cfg, TZ_TRIPS, [a], plaats="davao", land="filipijnen")
-    assert plan["items"][0]["plaats"] == "Davao" and plan["items"][0]["land"] == "Filipijnen"
-    assert plan["waarschuwingen"] == [] and "Davao" in plan["melding"]
+    plan = md.proef(cfg, TZ_TRIPS, [a], plaats="kuching", land="maleisië")
+    assert plan["items"][0]["plaats"] == "Kuching" and plan["items"][0]["land"] == "Maleisië"
+    assert plan["waarschuwingen"] == [] and "Kuching" in plan["melding"]
     md.uitvoeren(cfg, plan, log)
-    assert "Davao" in pl.bekend(cfg)["plaatsen"]
-    w = md.proef(cfg, TZ_TRIPS, [a], plaats="Davoa", land="Filipinen")["waarschuwingen"]
-    assert any("Davao" in x for x in w) and any("Filipijnen" in x for x in w)
+    assert "Kuching" in pl.bekend(cfg)["plaatsen"]
+    w = md.proef(cfg, TZ_TRIPS, [a], plaats="Kuchign", land="Maleisi")["waarschuwingen"]
+    assert any("Kuching" in x for x in w) and any("Maleisië" in x for x in w)
 
 
 def test_proef_standaardiseert_plaats_met_land(tmp_path):

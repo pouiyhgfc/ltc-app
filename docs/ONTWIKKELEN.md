@@ -22,7 +22,7 @@ De programmamap wordt bij een update vervangen; instellingen staan in `%LOCALAPP
 3. De browser opent de app op de stap die nu aan de beurt is.
    - Opnieuw beginnen: `python demo.py` (oude demo wordt opzij gezet, niet gewist).
 
-## Met je echte bestanden (pas na de demo, samen met Claude)
+## Met je echte bestanden (pas na de demo)
 - Kopieer `config.voorbeeld.json` naar `config.json` en controleer de paden.
 - Zet je trips in `trips.json` (of via het scherm Trips).
 - Start `python app.py`.
@@ -36,5 +36,8 @@ De programmamap wordt bij een update vervangen; instellingen staan in `%LOCALAPP
 Er bestaat geen wis-functie. Dubbelen gaan naar quarantaine, twijfel naar `_Twijfel`.
 Elke actie eerst proefdraaien; uitvoeren kan alleen met een verse proef (max. 15 minuten oud).
 
-## Testen (voor Claude)
-`zelftest.bat` (schrijft `zelftest.log`), en in de cloud ook `python tests/ui_test.py screenshots` en `python tests/ui_monkey.py`
+## Testen
+`zelftest.bat` (schrijft `zelftest.log`), en `python tests/ui_test.py screenshots` en `python tests/ui_monkey.py`
+
+## Geen persoonlijke gegevens
+De repo is openbaar. Gebruik in tests, voorbeelden en schermafbeeldingen alleen verzonnen namen, reizen en plekken, nooit je eigen mappen, data of coördinaten.

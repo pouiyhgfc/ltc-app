@@ -1,5 +1,5 @@
-"""Trips bijwerken (16 dec 2026, ontwerp docs/superpowers/specs/2026-12-16-trips-scherm-design.md).
-Idries' trips (naam, van, tot) bepalen waar elke foto hoort: in de map van de kortste trip waar zijn dag in valt,
+"""Trips bijwerken (16 dec 2026).
+Je trips (naam, van, tot) bepalen waar elke foto hoort: in de map van de kortste trip waar zijn dag in valt,
 anders los in de jaarmap. Alleen bestanden direct in een jaarmap of direct in een tripmap doen mee;
 Albums, Screenshots, _-mappen en submappen van tripmappen blijven staan. Nooit wissen, nooit overschrijven."""
 import os, re
@@ -96,7 +96,7 @@ def voer_uit(plan, vg, stop, log):
         if os.path.exists(it["bestand"]):
             gedaan.append({"van": it["bestand"], "naar": veilig_verplaatsen(it["bestand"], it["doel"], log)})
         vg(i + 1, len(plan["items"]), it["naam"])
-    # lege tripmappen opruimen (alleen leeg; mag van Idries, 12 dec)
+    # lege tripmappen opruimen (alleen leeg; 12 dec)
     bronmappen = sorted({os.path.dirname(it["bestand"]) for it in plan["items"] if TRIPMAP.match(os.path.basename(os.path.dirname(it["bestand"])))},
                         key=len, reverse=True)
     for m in bronmappen:

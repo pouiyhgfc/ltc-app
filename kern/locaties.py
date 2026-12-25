@@ -1,6 +1,6 @@
 """Locaties aanvullen (15 dec 2026): Snapchat-bestanden zonder GPS krijgen een plek, in het bestand zelf.
 
-Alleen Snapchat-bestanden (naam begint met 'Snapchat-'): WhatsApp-foto's vult Idries zelf in, camerafoto's hebben al GPS.
+Alleen Snapchat-bestanden (naam begint met 'Snapchat-'): WhatsApp-foto's vul je zelf in, camerafoto's hebben al GPS.
 
 Bronnen, in volgorde:
   1. een Snapchat-export (mydata_*.zip met json/memories_history.json + memories/): hetzelfde beeld (dHash, afstand <= 4)

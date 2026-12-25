@@ -29,7 +29,7 @@ JAAR = re.compile(r"^\d{4}$")
 
 
 def vind_plat(bib):
-    """Alles in de jaarmappen (12 dec, keuze Idries): elk bestand in een submap van een jaarmap gaat naar die jaarmap.
+    """Alles in de jaarmappen (12 dec, bewuste keuze): elk bestand in een submap van een jaarmap gaat naar die jaarmap.
     Albums en Screenshots & app-afbeeldingen zijn geen jaarmappen en blijven zoals ze zijn."""
     items = []
     for jaar in sorted(os.listdir(bib)) if os.path.isdir(bib) else []:

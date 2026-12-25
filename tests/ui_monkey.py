@@ -63,20 +63,20 @@ def trips_opslaan(pw, poort):
     page.get_by_role("button", name="Trip toevoegen").click()
     rij = page.locator("table.trips tbody tr").last
     rij.locator('[data-k="van"]').fill("2026-12-10"); rij.locator('[data-k="tot"]').fill("2026-12-14")
-    rij.locator('[data-k="map"]').fill("2026/2026-12 Tainan"); rij.locator('[data-k="plaats"]').fill("Tainan")
-    rij.locator('[data-k="coord"]').fill("22.99, 120.21"); rij.locator('[data-k="tz"]').fill("Asia/Taipei")
+    rij.locator('[data-k="map"]').fill("2026/2026-12 Malakka"); rij.locator('[data-k="plaats"]').fill("Malakka")
+    rij.locator('[data-k="coord"]').fill("2.19, 102.25"); rij.locator('[data-k="tz"]').fill("Asia/Singapore")
     page.get_by_role("button", name="Opslaan").click()
     expect(page.locator(".melding.goed")).to_contain_text("Opgeslagen", timeout=10000)
     t = json.load(urllib.request.urlopen(base + "/api/trips"))
-    tainan = [x for x in t if x["map"].endswith("Tainan")][0]
-    assert tainan["locatie"] == {"plaats": "Tainan", "land": "", "lat": 22.99, "lon": 120.21}, tainan
+    malakka = [x for x in t if x["map"].endswith("Malakka")][0]
+    assert malakka["locatie"] == {"plaats": "Malakka", "land": "", "lat": 2.19, "lon": 102.25}, malakka
     # foute invoer: tot voor van -> nette fout, niets opgeslagen (na opslaan is de tabel opnieuw getekend)
-    rij = page.locator("table.trips tbody tr", has=page.locator('[data-k="map"][value="2026/2026-12 Tainan"]'))
+    rij = page.locator("table.trips tbody tr", has=page.locator('[data-k="map"][value="2026/2026-12 Malakka"]'))
     rij.locator('[data-k="tot"]').fill("2026-12-01")
     page.get_by_role("button", name="Opslaan").click()
     expect(page.locator(".melding.fout")).to_contain_text("na", timeout=10000)
     t2 = json.load(urllib.request.urlopen(base + "/api/trips"))
-    assert [x for x in t2 if x["map"].endswith("Tainan")][0]["tot"] == "2026-12-14"
+    assert [x for x in t2 if x["map"].endswith("Malakka")][0]["tot"] == "2026-12-14"
     br.close(); srv.shutdown()
 
 

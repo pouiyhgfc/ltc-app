@@ -146,7 +146,7 @@ def herken(cfg, plaats="", land="", trips=()):
 
 
 def netjes(cfg, waarde, soort, trips=(), land=""):
-    """Standaardnaam als de app hem herkent (Munich -> München, philippines -> Filipijnen), anders netjes getypt."""
+    """Standaardnaam als de app hem herkent (Munich -> München, malaysia -> Maleisië), anders netjes getypt."""
     v = re.sub(r"\s+", " ", (waarde or "").strip())
     if not v:
         return ""

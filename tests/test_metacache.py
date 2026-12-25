@@ -3,7 +3,7 @@ import json, os, threading, pytest
 import testdata
 from kern import bibliotheek as bb, media, metacache
 
-DAVAO = "2026/2026-09 Filipijnen (Davao)"
+KUCHING = "2026/2026-09 Maleisië (Kuching)"
 
 
 @pytest.fixture
@@ -28,18 +28,18 @@ def teller(monkeypatch):
 
 
 def test_tweede_inhoud_gebruikt_cache(bib, teller):
-    eerste = bb.inhoud(bib, DAVAO, [])
+    eerste = bb.inhoud(bib, KUCHING, [])
     assert teller["n"] == 1
-    tweede = bb.inhoud(bib, DAVAO, [])
+    tweede = bb.inhoud(bib, KUCHING, [])
     assert teller["n"] == 1 and tweede == eerste
 
 
 def test_veranderd_bestand_wordt_opnieuw_gelezen(bib, teller):
-    bb.inhoud(bib, DAVAO, [])
-    p = os.path.join(bib["bibliotheek"], *DAVAO.split("/"), "IMG_20260926_101500.jpg")
+    bb.inhoud(bib, KUCHING, [])
+    p = os.path.join(bib["bibliotheek"], *KUCHING.split("/"), "IMG_20260926_101500.jpg")
     testdata.exif(p, "-DateTimeOriginal=2026:09:29 08:00:00")   # grootte én mtime veranderen
     teller["paden"].clear()
-    r = bb.inhoud(bib, DAVAO, [])
+    r = bb.inhoud(bib, KUCHING, [])
     assert [os.path.basename(x) for x in teller["paden"]] == ["IMG_20260926_101500.jpg"]
     assert "2026-09-29" in [d["dag"] for d in r["dagen"]]
 
@@ -73,14 +73,14 @@ def test_mislukte_exiftool_wordt_niet_onthouden(bib, monkeypatch):
 
 
 def test_kapotte_db_herstelt(bib, teller):
-    bb.inhoud(bib, DAVAO, [])
+    bb.inhoud(bib, KUCHING, [])
     open(os.path.join(bib["werkmap"], metacache.NAAM), "wb").write(b"dit is geen database" * 100)
     bb._MAPCACHE.clear()                                         # 19 dec: anders komt de map uit het geheugen
-    r = bb.inhoud(bib, DAVAO, [])
+    r = bb.inhoud(bib, KUCHING, [])
     assert r["dagen"] and os.path.exists(os.path.join(bib["werkmap"], metacache.NAAM + ".kapot"))
     teller["n"] = 0
     bb._MAPCACHE.clear()
-    bb.inhoud(bib, DAVAO, [])
+    bb.inhoud(bib, KUCHING, [])
     assert teller["n"] == 0                                      # opnieuw opgebouwd en weer bruikbaar
 
 
@@ -88,7 +88,7 @@ def test_opwarmen_vult_cache_en_stopt(bib, teller):
     n = metacache.opwarmen(bib, threading.Event())
     assert n >= 3
     teller["n"] = 0
-    bb.inhoud(bib, DAVAO, [])
+    bb.inhoud(bib, KUCHING, [])
     assert teller["n"] == 0
     stop = threading.Event(); stop.set()
     assert metacache.opwarmen(bib, stop) == 0
@@ -108,7 +108,7 @@ def test_opwarmen_wacht_zolang_actie_loopt(bib, teller):
 
 def test_map_laden_zonder_stat_per_bestand(bib, monkeypatch):
     """19 dec: op Windows kost elke losse stat/isfile tijd (virusscanner); scandir geeft het al."""
-    bb.inhoud(bib, DAVAO, [])
+    bb.inhoud(bib, KUCHING, [])
     bb._MAPCACHE.clear()
     echt_stat, echt_isfile = os.stat, os.path.isfile
 
@@ -120,18 +120,18 @@ def test_map_laden_zonder_stat_per_bestand(bib, monkeypatch):
         return f
     monkeypatch.setattr(os, "stat", geen_media(echt_stat, "stat"))
     monkeypatch.setattr(os.path, "isfile", geen_media(echt_isfile, "isfile"))
-    assert bb.inhoud(bib, DAVAO, [])["dagen"]
+    assert bb.inhoud(bib, KUCHING, [])["dagen"]
 
 
 def test_map_uit_geheugen_tot_er_iets_verandert(bib, monkeypatch):
-    eerste = bb.inhoud(bib, DAVAO, [])
+    eerste = bb.inhoud(bib, KUCHING, [])
     tel = {"n": 0}
     echt = metacache.lees
     monkeypatch.setattr(metacache, "lees", lambda *a, **k: (tel.__setitem__("n", tel["n"] + 1), echt(*a, **k))[1])
-    assert bb.inhoud(bib, DAVAO, []) == eerste and tel["n"] == 0             # niets veranderd: direct uit het geheugen
-    assert bb.inhoud(bib, DAVAO, [{"naam": "x", "van": "2026-01-01", "tot": "2026-01-02", "tz": "Asia/Tokyo"}]) and tel["n"] == 1
-    d = os.path.join(bib["bibliotheek"], *DAVAO.split("/"))
+    assert bb.inhoud(bib, KUCHING, []) == eerste and tel["n"] == 0             # niets veranderd: direct uit het geheugen
+    assert bb.inhoud(bib, KUCHING, [{"naam": "x", "van": "2026-01-01", "tot": "2026-01-02", "tz": "Asia/Tokyo"}]) and tel["n"] == 1
+    d = os.path.join(bib["bibliotheek"], *KUCHING.split("/"))
     p = os.path.join(d, sorted(f for f in os.listdir(d) if f.endswith(".jpg"))[0])
     os.rename(p, p + ".weg")                                                  # bestand weg: opnieuw opbouwen
-    na = bb.inhoud(bib, DAVAO, [])
+    na = bb.inhoud(bib, KUCHING, [])
     assert sum(len(x["items"]) for x in na["dagen"]) == sum(len(x["items"]) for x in eerste["dagen"]) - 1

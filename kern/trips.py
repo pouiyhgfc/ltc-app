@@ -1,5 +1,5 @@
 """Triplijst (trips.json). Een trip: van, tot (JJJJ-MM-DD), map (relatief aan de bibliotheek),
-locatie (lat, lon, plaats, land) of null bij trips met meerdere plekken, tz (bijv. Asia/Manila)."""
+locatie (lat, lon, plaats, land) of null bij trips met meerdere plekken, tz (bijv. Asia/Kuching)."""
 import re
 from kern.bestanden import lees_json, schrijf_json_atomair
 
@@ -66,7 +66,7 @@ def overzicht(pad, bib):
 
 
 def migreer(trips_pad):
-    """Eenmalig (16 dec): het oude voorstel apart zetten als tijdzonebron, Idries' eigen lijst begint leeg.
+    """Eenmalig (16 dec): het oude voorstel apart zetten als tijdzonebron, je eigen lijst begint leeg.
     Doet niets als het voorstel-bestand al bestaat. Geeft True als er gemigreerd is."""
     import os, shutil
     doel = os.path.join(os.path.dirname(trips_pad), VOORSTEL)
@@ -134,7 +134,7 @@ def valideer(trips):
             fouten.append(f"{naam}: datum moet JJJJ-MM-DD zijn")
             continue
         if not re.match(r"^\d{4}/", t.get("map", "")) or _ONGELDIG.search(t["map"]) or t["map"].endswith((" ", ".")):
-            fouten.append(f"{naam}: map moet beginnen met het jaar (bijv. 2026/2026-09 Davao) en geen tekens als : ? * bevatten")
+            fouten.append(f"{naam}: map moet beginnen met het jaar (bijv. 2026/2026-09 Kuching) en geen tekens als : ? * bevatten")
         try:
             from zoneinfo import ZoneInfo
             ZoneInfo(t.get("tz") or THUIS_TZ)

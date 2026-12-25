@@ -205,14 +205,14 @@ def test_whatsapp_in_galerij_album_niet_geblokkeerd_door_oude_namenlijst(omgevin
     ctx.cfg["telefoon_mappen"] = ["DCIM/Camera", "Pictures"]
     os.makedirs(ctx.cfg["werkmap"], exist_ok=True)
     extra = os.path.join(ctx.cfg["werkmap"], "opgehaald_namen.txt")         # 15 dec: extra_namen.txt is hierin opgegaan
-    open(extra, "w", encoding="utf-8").write("IMG-20240526-WA0000.jpg\nSnapchat-790331023.jpg\nIMG_9.jpg\n")
-    telbestand(d, "Pictures/Gallery/owner/davao/IMG-20240526-WA0000.jpg", b"a" * 11)
-    telbestand(d, "DCIM/Camera/Snapchat-790331023.jpg", b"s" * 12)
+    open(extra, "w", encoding="utf-8").write("IMG-20240526-WA0000.jpg\nSnapchat-700000002.jpg\nIMG_9.jpg\n")
+    telbestand(d, "Pictures/Gallery/owner/kuching/IMG-20240526-WA0000.jpg", b"a" * 11)
+    telbestand(d, "DCIM/Camera/Snapchat-700000002.jpg", b"s" * 12)
     telbestand(d, "DCIM/Camera/IMG_9.jpg", b"z" * 9)                      # gewone naam + oude lijst: overslaan
     bib_foto(ctx, "2024/IMG-20240601-WA0001.jpg", b"q" * 5)
     telbestand(d, "Pictures/Gallery/owner/x/IMG-20240601-WA0001.jpg", b"q" * 5)   # zelfde naam+grootte: overslaan
     tb, s = proef(ctx, "ophalen")
-    assert sorted(i["naam"] for i in s["items"]) == ["IMG-20240526-WA0000.jpg", "Snapchat-790331023.jpg"]
+    assert sorted(i["naam"] for i in s["items"]) == ["IMG-20240526-WA0000.jpg", "Snapchat-700000002.jpg"]
 
 
 def test_verborgen_en_prullenbak_nooit_ophalen(omgeving):

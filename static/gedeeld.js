@@ -37,7 +37,7 @@ const vul = (c, ...kids) => c.replaceChildren(...kids.flat().filter((k) => k != 
 const thumbOpnieuw = (img) => { const n = +(img.dataset.poging || 0); if (n >= 3) return; img.dataset.poging = n + 1;
   setTimeout(() => { img.src = img.src.replace(/&r=\d+$/, "") + "&r=" + (n + 1); }, 1500 * (n + 1)); };
 const thumb = (pad, alt) => el("img", { class: "duim", src: "/api/thumb?pad=" + encodeURIComponent(pad), alt: alt || "", loading: "lazy", onerror: (e) => thumbOpnieuw(e.target), onload: (e) => e.target.classList.add("geladen"), decoding: "async" });
-// Pad zoals jij het kent: vanaf de bibliotheek (2026/2026-09 Davao/...), altijd met /.
+// Pad zoals jij het kent: vanaf de bibliotheek (2026/2026-09 Kuching/...), altijd met /.
 const kort = (p) => {
   const s = (p || "").replace(/\\/g, "/"), i = s.lastIndexOf("/Fotobibliotheek/");
   return i >= 0 ? s.slice(i + "/Fotobibliotheek/".length) : s.split("/").slice(-2).join("/");
