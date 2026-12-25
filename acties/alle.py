@@ -337,8 +337,8 @@ class Locaties(Actie):
               "Doe dit vóór Datums herstellen: dan krijgen snaps ook de juiste tijdzone.")
 
     def _exports(self, ctx):
-        d = ctx.cfg.get("snapchat_exports") or os.path.join(ctx.cfg["werkmap"], "snapchat-export")
-        os.makedirs(d, exist_ok=True)
+        from kern import snapdatums
+        d = snapdatums.exportmap(ctx.cfg)
         return d, sorted(os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(".zip"))
 
     def vereisten(self, ctx):

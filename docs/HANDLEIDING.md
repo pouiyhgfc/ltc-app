@@ -45,6 +45,8 @@ Als je een keer nieuwe foto's van je telefoon wilt verwerken en alles weer bij w
 
 In **Nieuwe foto's** volg je de vier stappen bovenaan van links naar rechts: **1 Ophalen** (kopieert nieuwe foto's en video's van je telefoon naar de importmap), **2 Sorteren** (ruimt ze op naar de juiste plek in je bibliotheek), **3 Nakijken** (twijfelgevallen en datums afronden) en **4 Klaar**. Rechtsboven staat daarnaast de knop **Vernieuwen**: die gebruik je alleen als je foto's op je telefoon zelf hebt verplaatst of weggegooid en dat ook op je laptop wilt overnemen (het programma waarschuwt je vanzelf als dat nodig is). De tekst onder elke stap laat steeds zien hoeveel bestanden er nog wachten of klaar zijn. Zodra alle stappen groen of leeg zijn, is je hele import verwerkt.
 
+**Snaps zonder gegevens:** heb je snaps opgehaald zonder plek of datum, dan staat bovenaan **Kies deze datums in Snapchat**, met de eerste en laatste dag. Vraag die periode aan bij Snapchat (My Data), zet de zip in de exportmap en draai na het sorteren **Onderhoud > Locaties aanvullen**. Perioden die je al hebt gedownload tellen niet meer mee.
+
 ---
 
 ### Bibliotheek

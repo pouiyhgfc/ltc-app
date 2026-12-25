@@ -74,13 +74,59 @@ function StappenScherm(naam, kies) {
   teken();
 }
 
+// ---------- 25 dec: welke datums vraag je aan in Snapchat? Staat er alleen als er snaps zonder plek of datum zijn. ----------
+function snapDag(iso) { return new Date(iso + "T12:00").toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" }); }
+function snapPeriode(p) { return p.van === p.tot ? snapDag(p.van) : `${snapDag(p.van)} t/m ${snapDag(p.tot)}`; }
+function SnapDatums(waar) {
+  const vak = el("section", { class: "snapvak", hidden: true, "aria-label": "Snapchat-datums" });
+  let vorige = null, bezig = false;
+  const laad = async () => {
+    if (bezig) return;
+    bezig = true;
+    let d;
+    try { d = await API.get("/api/snapdatums?waar=" + waar); } catch (e) { return; } finally { bezig = false; }
+    vak.hidden = !d.aantal && !d.al_gedownload;
+    if (vak.hidden) return;
+    const n = (x, w) => `${x} ${x === 1 ? "snap" : "snaps"} ${w}`;
+    const mist = [d.zonder_plek ? `${d.zonder_plek} zonder plek` : "", d.zonder_datum ? `${d.zonder_datum} zonder datum` : ""].filter(Boolean).join(", ");
+    const naarLocaties = waar === "bibliotheek" && huidig !== "locaties"
+      ? el("button", { class: "linkknop", type: "button", onclick: () => gaNaar("locaties") }, "Locaties aanvullen") : null;
+    vul(vak,
+      d.aantal ? [
+        el("h3", {}, "Kies deze datums in Snapchat"),
+        el("p", { class: "snapdatum" }, snapPeriode(d.totaal)),
+        el("p", { class: "leeg" }, `${n(d.aantal, waar === "import" ? "net opgehaald" : "in je bibliotheek")}: ${mist}.`),
+        d.perioden.length > 1 ? el("details", {}, el("summary", {}, `Of los aanvragen: ${d.perioden.length} kortere perioden`),
+          el("ul", {}, d.perioden.map((p) => el("li", {}, `${snapPeriode(p)} (${p.n})`)))) : null,
+        el("details", {}, el("summary", {}, "Hoe werkt dat?"), el("ol", {},
+          el("li", {}, "Snapchat: Instellingen > Mijn gegevens (My Data). Zet Export your Memories en Export JSON Files aan."),
+          el("li", {}, "Kies de datums hierboven en verstuur. Je krijgt een mail als het klaarstaat."),
+          el("li", {}, "Zet de zip in de exportmap. ", el("button", { class: "linkknop", type: "button", onclick: () => API.post("/api/snapdatums/open").catch(() => {}) }, "Map openen")),
+          el("li", {}, "Sorteer je import en draai daarna Onderhoud > Locaties aanvullen."))),
+      ] : null,
+      d.al_gedownload ? el("p", { class: "leeg" }, `${n(d.al_gedownload, d.al_gedownload === 1 ? "valt" : "vallen")} in een periode die je al hebt gedownload. `, naarLocaties) : null);
+  };
+  const stop = opStatus((s) => {                          // na een actie (ophalen, sorteren, locaties) opnieuw tellen
+    if (vorige !== null && !vak.isConnected) return stop && stop();
+    const t = s.taak || {}, nu = `${t.id}:${t.fase === "klaar"}`;
+    if (nu !== vorige) { vorige = nu; laad(); }
+  });
+  return vak;
+}
+
 function openWerk(id, werk) {
   openStapId = id;
+  if (id === "ophalen" || id === "sorteren") {
+    const doel = el("div");
+    werk.dataset.token = "";
+    vul(werk, SnapDatums("import"), doel);
+    return openPaneel(doel, id);
+  }
   if (id === "klaar") {
     const allesKlaar = !lamp("import").aantal && !lamp("twijfel").aantal;
     werk.dataset.token = "";
     return vul(werk,
-      Kop("Klaar", allesKlaar ? "Alle nieuwe foto's zijn verwerkt en nagekeken." : "Er wachten nog foto's bij Ophalen, Sorteren of Nakijken."),
+      SnapDatums("bibliotheek"), Kop("Klaar", allesKlaar ? "Alle nieuwe foto's zijn verwerkt en nagekeken." : "Er wachten nog foto's bij Ophalen, Sorteren of Nakijken."),
       el("p", { class: "leeg" }, allesKlaar ? "Je kunt je bibliotheek bekijken of bijwerken naar je telefoon." : "Werk eerst de openstaande stappen hierboven af."),
       el("div", { class: "knoppen" },
         el("button", { class: "knop hoofd", onclick: () => gaNaar("bibliotheek") }, "Naar bibliotheek"),
@@ -760,7 +806,7 @@ const SCHERMEN = {
   trips:        { icoon: "trips", label: "Trips",               groep: "hoofd" },
   exporteren:   { icoon: "tel", label: "Naar telefoon",       groep: "hoofd",     maak: (stap) => StappenScherm("exporteren", stap) },
   datumherstel: { icoon: "datum", label: "Datums herstellen",   groep: "onderhoud" },
-  locaties:     { icoon: "locatie", label: "Locaties aanvullen",  groep: "onderhoud" },
+  locaties:     { icoon: "locatie", label: "Locaties aanvullen",  groep: "onderhoud", maak: () => { const doel = el("div"); vul(main, doel, SnapDatums("bibliotheek")); return openPaneel(doel, "locaties"); } },
   plat:         { icoon: "map", label: "Alles in jaarmappen", groep: "onderhoud" },
   dagmappen:    { icoon: "samen", label: "Dagmappen opheffen",  groep: "onderhoud" },
   quarantaine:  { icoon: "quar", label: "Quarantaine",         groep: "onderhoud" },

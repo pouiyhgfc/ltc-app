@@ -9,7 +9,7 @@ sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
-from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken, beeld, nieuwe_versie
+from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken, beeld, nieuwe_versie, snapdatums
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
@@ -366,6 +366,9 @@ def maak_handler(app):
                     return self._json({"lampjes": l, "volgende": sensoren.volgende_stap(l, sensoren.net_opgehaald(ctx)), "taak": app.taken.status()})
                 if p == "/api/versie":                      # 25 dec: is er een nieuwere uitgave?
                     return self._json(nieuwe_versie.kijk(HIER, ctx.cfg["werkmap"]))
+                if p == "/api/snapdatums":                 # 25 dec: welke datums aanvragen in Snapchat
+                    waar = "bibliotheek" if q.get("waar", [""])[0] == "bibliotheek" else "import"
+                    return self._json(snapdatums.overzicht(ctx.cfg, ctx.tijdzone_trips(), waar))
                 if p == "/api/overzicht":
                     from kern.overzicht import overzicht
                     t = app.taken.status() or {}
@@ -503,6 +506,8 @@ def maak_handler(app):
                     return self._json(bibliotheek.map_weggooien(ctx.cfg, body.get("map"), ctx.log, ctx.trips()))
                 if p == "/api/bib/samenvoegen":
                     return self._json(bibliotheek.voeg_samen(ctx.cfg, body.get("bron"), body.get("doel"), ctx.log, ctx.trips()))
+                if p == "/api/snapdatums/open":
+                    return self._json(snapdatums.open_map(ctx.cfg))
                 if p == "/api/quarantaine/open":
                     return self._json(quarantaine.open_in_verkenner(ctx.cfg, body.get("rel", "")))
                 return self._json({"fout": "onbekend adres"}, 404)
