@@ -491,6 +491,112 @@ def sleep_greep(page, greep, doel_x, doel_y):
     page.mouse.up()
 
 
+def test_bewerk_auto_en_schuiven(page, cfg):
+    page.locator('.kmap[title="2026"]').click()
+    foto = page.locator('.kfoto[data-pad$="bewerk-foto.jpg"]')
+    expect(foto).to_have_count(1, timeout=15000)
+    foto.click()
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+
+    # Volgorde in het paneel: Auto (met Sterkte), Belichting, Contrast, Schaduwen, Lichte delen, Verzadiging, Warmte, Rechtzetten
+    volgorde = page.locator("#bewerkpaneel #b-auto, #bewerkpaneel input[type='range']").evaluate_all(
+        "els => els.map(e => e.id)"
+    )
+    assert volgorde == [
+        "b-auto", "b-sterkte", "b-belichting", "b-contrast",
+        "b-schaduwen", "b-lichte-delen", "b-verzadiging", "b-warmte", "b-hoek",
+    ], volgorde
+    expect(page.locator("#b-sterkte-vak")).to_be_hidden()
+
+    # Zet verzadiging, draai en hoek: Auto moet deze altijd laten staan
+    zet_schuif(page, "#b-verzadiging", 0.30)
+    zet_schuif(page, "#b-hoek", 3.5)
+    page.keyboard.press("r")
+    voor_auto = page.evaluate("() => Bewerk.recept")
+
+    # Auto aan -> knop aan, Sterkte zichtbaar op 100
+    page.locator("#b-auto").click()
+    expect(page.locator("#b-auto")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#b-sterkte-vak")).to_be_visible()
+    expect(page.locator("#b-sterkte")).to_have_value("100")
+    auto_100 = page.evaluate("() => Bewerk.recept")
+    assert auto_100["verzadiging"] == voor_auto["verzadiging"]
+    assert auto_100["draai"] == voor_auto["draai"]
+    assert auto_100["hoek"] == voor_auto["hoek"]
+
+    # Auto uit klikken -> waarden van vóór de klik komen terug, Sterkte verdwijnt
+    page.locator("#b-auto").click()
+    expect(page.locator("#b-auto")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#b-sterkte-vak")).to_be_hidden()
+    auto_uit = page.evaluate("() => Bewerk.recept")
+    for k in ("belichting", "contrast", "schaduwen", "lichte_delen", "warmte", "verzadiging", "draai", "hoek"):
+        assert auto_uit[k] == voor_auto[k], (k, auto_uit, voor_auto)
+    page.locator("#b-auto").click()
+    expect(page.locator("#b-auto")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#b-sterkte-vak")).to_be_visible()
+    expect(page.locator("#b-sterkte")).to_have_value("100")
+
+    # Sterkte 0 geeft exact de waarden van vóór de klik terug
+    zet_schuif(page, "#b-sterkte", 0)
+    auto_0 = page.evaluate("() => Bewerk.recept")
+    for k in ("belichting", "contrast", "schaduwen", "lichte_delen", "warmte"):
+        assert auto_0[k] == voor_auto[k], (k, auto_0, voor_auto)
+    zet_schuif(page, "#b-sterkte", 50)
+    auto_50 = page.evaluate("() => Bewerk.recept")
+    for k in ("belichting", "contrast", "schaduwen", "lichte_delen", "warmte"):
+        verwacht = round((voor_auto[k] + auto_100[k]) / 2, 2)
+        assert abs(auto_50[k] - verwacht) <= 0.01, (k, auto_50[k], verwacht)
+
+    # Andere schuif verzetten -> Auto uit, Sterkte weg, waarden blijven staan
+    zet_schuif(page, "#b-schaduwen", 0.20)
+    expect(page.locator("#b-auto")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#b-sterkte-vak")).to_be_hidden()
+    na_hand = page.evaluate("() => Bewerk.recept")
+    assert na_hand["schaduwen"] == 0.20
+    assert na_hand["belichting"] == auto_50["belichting"]
+
+    # Ctrl+Z zet schuifstap terug én zet Auto-knop weer aan
+    page.keyboard.press("Control+z")
+    expect(page.locator("#b-auto")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#b-sterkte-vak")).to_be_visible()
+    expect(page.locator("#b-sterkte")).to_have_value("50")
+
+    # Ctrl+Z (sterkte 50->0->100), Ctrl+Z (auto aan) -> exact weer vóór Auto
+    page.keyboard.press("Control+z")
+    expect(page.locator("#b-sterkte")).to_have_value("0")
+    page.keyboard.press("Control+z")
+    expect(page.locator("#b-sterkte")).to_have_value("100")
+    page.keyboard.press("Control+z")
+    expect(page.locator("#b-auto")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#b-sterkte-vak")).to_be_hidden()
+
+    # Ctrl+Y zet Auto weer aan; opslaan + heropenen: Auto uit, waarden behouden
+    page.keyboard.press("Control+y")
+    expect(page.locator("#b-auto")).to_have_attribute("aria-pressed", "true")
+    opgeslagen = page.evaluate("() => Bewerk.recept")
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    assert bewerken.wacht_klaar(30)
+    page.wait_for_timeout(850)
+    page.keyboard.press("e")
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=10000)
+    expect(page.locator("#b-auto")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#b-sterkte-vak")).to_be_hidden()
+    heropend = page.evaluate("() => Bewerk.recept")
+    for k in ("belichting", "contrast", "schaduwen", "lichte_delen", "verzadiging", "warmte", "draai", "hoek"):
+        assert heropend[k] == opgeslagen[k], (k, heropend, opgeslagen)
+
+    # Opruimen: terug naar origineel voor de volgende tests
+    page.locator("#b-origineel").click()
+    page.wait_for_timeout(250)
+    page.keyboard.press("Escape")
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+
+
 def test_bewerk_bijsnijden(page, cfg):
     page.locator('.kmap[title="2026"]').click()
     foto = page.locator('.kfoto[data-pad$="snij-foto.jpg"]')
@@ -854,6 +960,7 @@ def route(pw, poort):
     test_groot_zoom_en_extras(page)
     test_videos(page)
     test_bewerk_foto(page, cfg)
+    test_bewerk_auto_en_schuiven(page, cfg)
     test_bewerk_bijsnijden(page, cfg)
     test_bewerk_video(page, cfg)
     test_bewerk_lastig(page, cfg)

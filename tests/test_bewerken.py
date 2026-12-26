@@ -91,6 +91,10 @@ def duur(p):
 
 def test_schoon_begrenst():
     assert bw.schoon({"belichting": 9}, False)["belichting"] == 2
+    assert bw.schoon({"schaduwen": 9}, False)["schaduwen"] == 1
+    assert bw.schoon({"schaduwen": -9}, False)["schaduwen"] == -1
+    assert bw.schoon({"lichte_delen": 9}, False)["lichte_delen"] == 1
+    assert bw.schoon({"lichte_delen": -9}, False)["lichte_delen"] == -1
     for fout in ({"x": 1}, {"draai": 45}, {"belichting": "1"}, {"belichting": float("nan")}, {"uitsnede": {"x": 0}}, [], None):
         with pytest.raises(ValueError):
             bw.schoon(fout, False)
@@ -132,6 +136,48 @@ def test_pixelformule():
     assert list(w) == [118, 100, 82]
     g = render.pas_toe(np.array([[[200, 50, 50]]], np.uint8), vol(verzadiging=-1))[0, 0]
     assert g[0] == g[1] == g[2]
+
+
+def test_schaduwen_en_lichte_delen_formule():
+    rng = np.random.default_rng(1)
+    a = rng.integers(0, 256, (64, 64, 3), dtype=np.uint8)
+    # Met 0 exact hetzelfde beeld, ook als de twee velden in het recept ontbreken (oud recept)
+    oud = {"draai": 0, "hoek": 0.0, "uitsnede": None, "belichting": 0.2, "contrast": 0.1, "verzadiging": -0.1, "warmte": 0.15}
+    assert np.array_equal(render.pas_toe(a, vol(schaduwen=0, lichte_delen=0)), a)
+    assert np.array_equal(render.pas_toe(a, oud), render.pas_toe(a, {**oud, "schaduwen": 0.0, "lichte_delen": 0.0}))
+
+    donker = np.array([[[30, 45, 25]]], np.uint8)
+    licht = np.array([[[220, 210, 195]]], np.uint8)
+    assert int(render.pas_toe(donker, vol(schaduwen=0.8)).mean()) > int(donker.mean()) + 15
+    assert int(render.pas_toe(donker, vol(schaduwen=-0.8)).mean()) < int(donker.mean()) - 10
+    assert int(render.pas_toe(licht, vol(lichte_delen=-0.8)).mean()) < int(licht.mean()) - 30
+    assert int(render.pas_toe(licht, vol(lichte_delen=0.8)).mean()) > int(licht.mean()) + 20
+
+    # Kleurverhouding (tint) blijft gelijk: zelfde schaalfactor op R, G en B
+    d_uit = render.pas_toe(np.array([[[40, 80, 60]]], np.uint8), vol(schaduwen=0.6))[0, 0].astype(float)
+    assert abs((d_uit[1] / d_uit[0]) - 2.0) < 0.08
+    assert abs((d_uit[2] / d_uit[0]) - 1.5) < 0.08
+
+
+def test_oud_recept_zonder_nieuwe_velden_geen_nieuwe_versie(cfg):
+    p = foto(cfg)
+    bw.opslaan(cfg, p, {"contrast": 0.2}, cfg["log"])
+    z = bw.zoek(cfg, p)
+    # Boots een oud opgeslagen recept na zonder 'schaduwen' en 'lichte_delen'
+    jp = os.path.join(bw._map(cfg), z["id"] + ".json")
+    data = lees_json(jp)
+    for v in data["versies"]:
+        if v["recept"]:
+            v["recept"].pop("schaduwen", None)
+            v["recept"].pop("lichte_delen", None)
+    bw._schrijf(cfg, data)
+    aantal_voor = len(lees_json(jp)["versies"])
+    sha_voor = media.sha(p)
+    # Zelfde recept met de nieuwe velden op 0 mag geen nieuwe versie opleveren
+    r_nieuw = {**render.NEUTRAAL_FOTO, "contrast": 0.2, "schaduwen": 0.0, "lichte_delen": 0.0}
+    bw.opslaan(cfg, p, r_nieuw, cfg["log"])
+    assert len(lees_json(jp)["versies"]) == aantal_voor
+    assert media.sha(p) == sha_voor
 
 
 @pytest.mark.parametrize("begin", range(1, 9))
