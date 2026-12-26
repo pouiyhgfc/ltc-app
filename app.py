@@ -295,6 +295,8 @@ def maak_handler(app):
             return self._json({"fout": "onbekend adres"}, 404)
 
         def _kijk_post(self, p, body):
+            if p == "/api/kijk/zonder_datum":                # 26 dec: icoontjes in de editor (alleen lezen)
+                return self._json({"paden": kijken.zonder_datum(ctx.cfg, body.get("paden"))})
             pad = kijken.in_bib(ctx.cfg, bewerken.volg(body.get("pad") or ""))
             if p.startswith("/api/kijk/bewerk/"):
                 return self._bewerk(self._bewerk_post, p, pad, body)

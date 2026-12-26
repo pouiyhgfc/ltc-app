@@ -90,6 +90,12 @@ Onder **Onderhoud** (standaard ingeklapt links in het menu) staan hulpmiddelen d
 
 ---
 
+## LTC Foto's: bekijken en Editor
+
+LTC Foto's begint altijd in **bekijken**: bladeren, zoeken, zoomen, diavoorstelling en volledig scherm. Aanpassen of weggooien kan dan niet per ongeluk.
+
+Klik op **Editor** (rechtsboven) voor de rest: weggooien, bewerken, draaien, de filmstrip en Openen in Verkenner. Op elke foto zie je dan ook wat er in het bestand zelf staat: een kalendertje voor de datum, een speldje voor de plaats. Geen icoontje betekent dat het ontbreekt. **Klaar** brengt je terug naar bekijken.
+
 ## LTC Foto's: zoeken
 Druk op **/** of **Ctrl + F**, of klik bovenin op de zoekbalk. Hij zoekt in je hele bibliotheek.
 - **Plaats:** wijk, stad, streek of land, ook in het Engels: `kioto`, `okinawa`, `hong kong`.
@@ -114,7 +120,7 @@ Zoeken verandert niets aan je foto's. Het zoekbestand (`data/zoek.sqlite`) mag w
 
 ## LTC Foto's: foto's en video's bewerken
 
-Open een foto of video en druk op **E** (of op **Bewerken**). Je ziet meteen wat je verandert. Ga je met **→** of **←** verder, dan wordt je bewerking op de achtergrond opgeslagen. Verander je niets, dan gebeurt er ook niets.
+Open een foto of video en druk op **E** (of zet **Editor** aan en klik op **Bewerken**). Je ziet meteen wat je verandert. Ga je met **→** of **←** verder, dan wordt je bewerking op de achtergrond opgeslagen. Verander je niets, dan gebeurt er ook niets.
 
 - **Foto:** licht, contrast, kleur, warmte, rechtzetten, **A** = automatisch, **C** = bijsnijden, **R** = draaien. Houd **\\** ingedrukt om het origineel te zien.
 - **Video:** **[** en **]** zetten begin en eind, verder draaien, geluid uit en een beeld als foto opslaan. Het begin springt naar het dichtstbijzijnde knippunt ervoor; het paneel laat zien waar.

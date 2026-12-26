@@ -225,3 +225,15 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--lijn); bo
   .kzoekbalk { padding: var(--a3) var(--a4) 0; } .kzoekpaneel { left: var(--a4); right: var(--a4); }
   .krasterkop-tekst h1 { font-size: var(--t5); }
 }
+
+/* 26 dec: bekijken (standaard) en editor */
+.kzoekbalk { display: flex; align-items: center; gap: var(--a3); }
+.kzoekvak { flex: 1; }
+.keditor { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+#editorknop { min-height: 46px; margin-left: auto; }
+.keditor[aria-pressed="true"] { border-color: var(--accent); }
+body:not(.editor) :is(#mapweg, #panelenknop, #bewerkknop, #draaiknop, #verkenner, #helpknop, #weg, #strip, .kmeta) { display: none; }
+body:not(.editor) .kgroot .vbalk { bottom: 20px; }
+#bewerkknop { display: inline-flex; align-items: center; gap: 6px; }
+.kmeta { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; padding: 3px 5px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #fff; }
+.kmeta .icoon { display: block; }

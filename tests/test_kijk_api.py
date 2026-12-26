@@ -239,3 +239,21 @@ def test_stream_houdt_bestand_niet_vast(server):
         assert p not in [os.path.realpath(f"/proc/self/fd/{f}") for f in os.listdir("/proc/self/fd")]
     os.replace(p, p + ".oud"); s.close()
     assert len(get(url + "/api/kijk/bestand?pad=" + q(p + ".oud"))[2]) == 60_000_000 if os.path.exists(p + ".oud") else True
+
+
+def test_zonder_datum(server, tmp_path):
+    """Icoontjes in de editor: alleen een datum in het bestand zelf telt, niet die uit de naam; buiten de bibliotheek komt niets terug."""
+    import testdata
+    cfg, maak = server
+    d = os.path.join(cfg["bibliotheek"], "2026")
+    met, zonder, buiten = os.path.join(d, "a.jpg"), os.path.join(d, "IMG_20260102_101500.jpg"), str(tmp_path / "buiten.jpg")
+    for p in (met, zonder, buiten):
+        Image.new("RGB", (40, 30)).save(p)
+    testdata.exif(met, "-DateTimeOriginal=2026:01:02 10:15:00")
+    basis, _ = maak()
+
+    def vraag(body):
+        r = urllib.request.Request(basis + "/api/kijk/zonder_datum", json.dumps(body).encode(), {"X-Fotobeheer": "1", "Content-Type": "application/json"})
+        return json.loads(urllib.request.urlopen(r).read())["paden"]
+    assert vraag({"paden": [met, zonder, buiten, os.path.join(d, "weg.jpg"), 3]}) == [zonder]
+    assert vraag({}) == []

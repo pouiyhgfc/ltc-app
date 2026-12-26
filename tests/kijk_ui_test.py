@@ -110,9 +110,57 @@ def test_mappen_en_raster(page):
     expect(page.locator("#groot")).to_be_hidden()
     page.reload()
     expect(page.locator(".kfoto").first).to_be_visible(timeout=15000)
+    page.locator("#editorknop").click()
     expect(page.locator('.kmap.aan[title="2026"]')).to_have_count(1)
     page.screenshot(path=os.path.join(SHOTS, "kijk-raster.png"))
     page.screenshot(path=os.path.join(TMP, "kijk_raster.png"))
+
+
+def test_standen(page):
+    """26 dec: elke start is Bekijken (rustig). Editor zet weggooien, bewerken, filmstrip en icoontjes aan."""
+    expect(page.locator(".kfoto").first).to_be_visible(timeout=20000)
+    page.locator('.kmap[title="2024/Zoektest"]').click()
+    expect(page.locator("#raster .kfoto")).to_have_count(5, timeout=20000)
+    beheer = ["#weg", "#bewerkknop", "#draaiknop", "#verkenner", "#panelenknop", "#helpknop", "#strip"]
+    expect(page.locator("#editorknop")).to_have_text("Editor")
+    expect(page.locator("#mapweg")).to_be_hidden()
+    assert page.locator(".kmeta").count() == 0
+    kn = page.locator("#raster .kfoto")
+    kn.first.focus(); page.keyboard.press("Delete")
+    expect(page.locator("#toast")).to_have_text("Zet eerst Editor aan")
+    kn.first.click()
+    expect(page.locator("#groot")).to_be_visible()
+    for k in beheer:
+        expect(page.locator(k)).to_be_hidden()
+    for k in ("#infoknop", "#diaknop", "#volscherm", "#editorgroot"):
+        expect(page.locator(k)).to_be_visible()
+    page.screenshot(path=os.path.join(TMP, "stand_kijk_groot.png"))
+    page.keyboard.press("Delete"); page.wait_for_timeout(400)
+    expect(page.locator("#teller")).to_have_text("1 van 5")
+    page.locator("#editorgroot").click()
+    for k in beheer:
+        expect(page.locator(k)).to_be_visible()
+    expect(page.locator("#editorgroot")).to_have_text("Klaar")
+    page.screenshot(path=os.path.join(TMP, "stand_editor_groot.png"))
+    page.locator("#bewerkknop").click()
+    expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=15000)
+    page.locator("#editorgroot").click()                    # Klaar sluit ook het bewerken
+    expect(page.locator("#bewerkpaneel")).to_be_hidden()
+    expect(page.locator("#weg")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("#groot")).to_be_hidden()
+    page.screenshot(path=os.path.join(TMP, "stand_kijk_raster.png"))
+    page.locator("#editorknop").click()
+    expect(page.locator("#mapweg")).to_be_visible()
+    # vier foto's met plaats; de WhatsApp-foto heeft geen plaats
+    expect(page.locator('.kmeta use[href$="#i-locatie"]')).to_have_count(4, timeout=10000)
+    wa = page.locator('.kfoto[data-pad$="IMG-20241028-WA0007.jpg"]')
+    assert wa.locator('use[href$="#i-locatie"]').count() == 0
+    page.screenshot(path=os.path.join(TMP, "stand_editor_raster.png"))
+    page.reload()                                            # opnieuw openen: weer Bekijken
+    expect(page.locator(".kfoto").first).to_be_visible(timeout=15000)
+    expect(page.locator("#editorknop")).to_have_text("Editor")
+    page.locator("#editorknop").click()
 
 
 def test_zoeken(page, cfg):
@@ -742,6 +790,7 @@ def test_bewerk_lastig(page, cfg):
     for i in range(24):
         Image.new("RGB", (900, 600), (250, 250, 255 - i)).save(os.path.join(m, f"l{i:02d}.jpg"))
     page.reload()
+    page.locator("#editorknop").click()
     page.locator('.kmap[title="2026/Lastig"]').click()
     page.locator('.kfoto[data-pad$="l00.jpg"]').click()
     klaar = lambda: page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
@@ -954,6 +1003,7 @@ def route(pw, poort):
     page.on("console", lambda m: m.type == "error" and "favicon" not in m.text and "404" not in m.text and "network" not in m.text.lower() and fouten.append(m.text))
     page.on("pageerror", lambda e: fouten.append(str(e)))
     page.goto(base + "/")
+    test_standen(page)
     test_mappen_en_raster(page)
     test_zoeken(page, cfg)
     test_zoeken_beeld(page, cfg)
