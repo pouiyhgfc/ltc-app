@@ -111,7 +111,15 @@ def _maak_testbeelden():
     lucht[120:] = np.array([150, 140, 95]) + np.sin(xx[120:, :, None] * 0.1) * 30
     lucht = np.clip(lucht + ruis(6), 0, 255).astype(np.uint8)
 
+    # 26 dec: heiig (de goede foto achter een grijze waas), flets (minder contrast) en een egale lucht zonder randen
+    heiig = np.clip(goed * 0.65 + np.array([200, 204, 209]) * 0.35 + ruis(1.0), 0, 255).astype(np.uint8)
+    flets = np.clip((goed - 127.5) * 0.6 + 127.5 + ruis(1.0), 0, 255).astype(np.uint8)
+    egaal = np.clip(np.array([165, 172, 180]) + (yy[..., None] / H) * 20 + ruis(1.0), 0, 255).astype(np.uint8)
+
     return {
+        "heiig": heiig,
+        "flets": flets,
+        "egale_lucht": egaal,
         "donker_1_5": onder(1.5),
         "donker_3": onder(3.0),
         "blauwe_lucht": lucht,
@@ -214,6 +222,15 @@ def test_auto_op_alle_testbeelden():
                 doel = beelden["goed"].astype(float)
                 f0, f1 = np.abs(arr - doel).mean(), np.abs(uit - doel).mean()
                 assert f1 <= 0.55 * f0, f"{naam}: afstand tot de goede foto {f0:.0f} -> {f1:.0f}: {auto}"
+            elif naam in ("heiig", "flets"):
+                doel = beelden["goed"].astype(float)
+                f0, f1 = np.abs(arr - doel).mean(), np.abs(uit - doel).mean()
+                # waas gaat bewust maar voor 60% weg, met hooguit 0,5 contrast
+                assert f1 <= 0.8 * f0, f"{naam}: afstand tot de goede foto {f0:.1f} -> {f1:.1f}: {auto}"
+                assert np.median(l1) <= np.median(l0) + 3, f"{naam} wordt lichter: {auto}"
+                assert auto["contrast"] >= 0.1, f"{naam}: geen contrast: {auto}"
+            elif naam == "egale_lucht":
+                assert auto["contrast"] == 0, f"egale lucht krijgt contrast: {auto}"
             elif naam == "blauwe_lucht":
                 assert abs(auto["warmte"]) <= 0.05, f"blauwe lucht krijgt een kleurcorrectie: {auto}"
             elif naam == "blauw_zweem":

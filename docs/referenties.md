@@ -43,3 +43,10 @@ Onderzocht voor de bewerkmodus in LTC Foto's (vanilla JS + pywebview, offline, z
 - Eigen recept (`berekenAutoVanPixels` in `static/bewerken.js`). Afgesteld op een steekproef echte foto's, getest op 266 foto's die daar niet bij zaten: goede foto's zelf 1,5 en 3 stops donkerder of 0,6 geler/blauwer gemaakt en gekeken of Auto terugkomt bij het origineel.
 - Afgewezen na meting: een recept met Gray-Edge, blokdetectie en zonnestand (verslag van een AI-onderzoek). Veranderde goede foto's te veel en vond kunstmatige zwemen niet. Blokjes meten kan niet op een beeld van 256 px.
 - Leerpunt: het lichtste 1% scheidt een avondfoto met lampen van een te donkere dagfoto. Een nacht zonder lichtpunten is er in pixels niet van te onderscheiden.
+
+### Ronde 2: vlak, kleurzweem en nacht (26 dec 2026)
+Een tweede AI-verslag (alle drempels waren schattingen, geen bron geopend) is nagemeten op 915 eigen foto's, met nagemaakte waas, fletsheid en zweem op 237 goede dagfoto's.
+- **Contrast uit het verslag afgewezen:** flets werd beter (99%), maar een foto met waas in 85% van de gevallen slechter. Contrast draait om 0,5 en een heiige foto ligt daarboven, dus hij wordt nog lichter. Het recept ging ook aan bij 20% van de goede foto's (grens was 5%).
+- **Gebouwd:** contrast samen met belichting, zodat zwart zakt en wit blijft staan. Waas: 98% beter, 1% slechter. Flink flets: 99% beter, 1% slechter. Goede foto's: 11% verandert, licht.
+- **Kleurzweem afgewezen:** herkent 63 tot 69%, maar verandert 14% van de goede foto's (grens was 3%). Met een strengere drempel (3%) blijft er 8 tot 11% herkenning over. Ook een regressie op eigen foto's kwam bij 3 tot 5% vals alarm niet boven 70%. De kleur van het onderwerp en een zweem zijn vaak hetzelfde getal.
+- **Nacht met het beeldmodel (nog niet gebouwd):** de drempels 0,04 en 0,05 uit het verslag gaan bij SigLIP 2 vrijwel nooit af. Wat wel werkt: "a photo taken at night" min "a photo taken during the day" > 0,01: alle 9 nachtfoto's zonder lampen, en 0 tot 1% van de te donker gemaakte dagfoto's. Het gaat om 1% van de foto's.

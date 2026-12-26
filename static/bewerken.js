@@ -709,13 +709,13 @@ void main() {
     const warmte = -zweem / 0.36 * (zweem > 0 ? 0.5 : 1) * glij(0.42, 0.22, Math.abs(zweem)) * (1 - avond);
 
     // Niet meer uitgebeten pixels dan er al waren (hooguit 0,3 procentpunt erbij)
-    const vol = (bel) => {
+    const vol = (bel, con = 0) => {
       const f = 2 ** bel, mr = (1 + 0.18 * warmte) * f, mb = (1 - 0.18 * warmte) * f;
       let c = 0;
       for (let i = 0; i < n; i++) {
         const r = data[4 * i] / 255 * mr, g = data[4 * i + 1] / 255 * f, b = data[4 * i + 2] / 255 * mb;
         const x = klem(0.2126 * r + 0.7152 * g + 0.0722 * b, 0, 1);
-        if (Math.max(r, g, b) * 2 ** (1.4 * schaduwen * (1 - x) ** 2 + 0.65 * lichte_delen * x * x) >= 254.5 / 255) c++;
+        if ((Math.max(r, g, b) * 2 ** (1.4 * schaduwen * (1 - x) ** 2 + 0.65 * lichte_delen * x * x) - 0.5) * (1 + con) + 0.5 >= 254.5 / 255) c++;
       }
       return c / n;
     };
@@ -723,8 +723,37 @@ void main() {
     for (let i = 0; i < n; i++) if (Math.max(data[4 * i], data[4 * i + 1], data[4 * i + 2]) >= 255) al++;
     while (belichting > 0 && vol(belichting) > al / n + 0.003) belichting = Math.max(0, belichting - 0.05);
 
+    // Vlak of heiig: het donkerste 1% is grijs en alles ligt dicht bij elkaar. Zwart omlaag, wit blijft staan. Contrast alleen
+    // maakt een heiige foto nog lichter (het draait om 0,5), dus belichting gaat mee. Egale lucht of dichte mist heeft geen randen: afblijven.
+    let contrast = 0;
+    const Y = new Float32Array(n);
+    let randen = 0;
+    const f0 = 2 ** belichting, fr = (1 + 0.18 * warmte) * f0, fb = (1 - 0.18 * warmte) * f0;
+    for (let i = 0; i < n; i++) {
+      const x = klem((0.2126 * data[4 * i] * fr + 0.7152 * data[4 * i + 1] * f0 + 0.0722 * data[4 * i + 2] * fb) / 255, 0, 1);
+      Y[i] = Math.min(1, x * 2 ** (1.4 * schaduwen * (1 - x) ** 2 + 0.65 * lichte_delen * x * x));
+    }
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x, a = Y[i - w - 1], b = Y[i - w + 1], c = Y[i + w - 1], d = Y[i + w + 1];
+        if (Math.hypot(b + 2 * Y[i + 1] + d - a - 2 * Y[i - 1] - c, c + 2 * Y[i + w] + d - a - 2 * Y[i - w] - b) > 0.04) randen++;
+      }
+    }
+    const R = punt(Y), zwart = R(0.01), wit = R(0.99);
+    let mate = 0.6 * glij(0.14, 0.28, zwart) * glij(0.80, 0.62, wit - zwart) * glij(0.06, 0.14, randen / n);
+    for (; mate > 0.02; mate *= 0.8) {
+      const z2 = zwart - mate * (zwart - 0.05), w2 = wit + mate * Math.max(0, 0.95 - wit);
+      const c = klem(2 * ((w2 - z2) / Math.max(wit - zwart, 0.1) * zwart - z2), 0, 0.5);
+      if (c < 0.05) break;
+      const b = klem(belichting + Math.log2(((w2 - 0.5) / (1 + c) + 0.5) / wit), -0.6, 0.9);
+      if (vol(b, c) > al / n + 0.003) continue;                                     // te veel uitgebeten: iets minder
+      belichting = b;
+      contrast = c;
+      break;
+    }
+
     const rond = (v) => (Math.abs(v) < 0.04 ? 0 : Number(v.toFixed(2)));
-    return { belichting: rond(belichting), contrast: 0, schaduwen: rond(schaduwen), lichte_delen: rond(lichte_delen), warmte: rond(warmte) };
+    return { belichting: rond(belichting), contrast: rond(contrast), schaduwen: rond(schaduwen), lichte_delen: rond(lichte_delen), warmte: rond(warmte) };
   }
 
   function berekenAutoVoorBeeld(img) {
