@@ -664,151 +664,67 @@ void main() {
     tekenNu();
   }
 
-  // ---------- Auto-verbeteren (lichtverdeling + bijna-grijze zweem + clipbewaker) ----------
+  // ---------- Auto-verbeteren ----------
+  // Afgesteld op echte foto's (goede foto's zelf donkerder en geler/blauwer gemaakt) en getest op foto's die daar niet bij zaten.
+  // Alles loopt geleidelijk over, zodat twee bijna gelijke foto's bijna hetzelfde krijgen. Bij twijfel: niets doen.
   function berekenAutoVanPixels(data, w, h) {
     const n = w * h;
-    if (!n) return { belichting: 0, contrast: 0, schaduwen: 0, lichte_delen: 0, warmte: 0 };
-    const hist = new Uint32Array(256);
-    const ksat = [];
-    const kr = [];
-    const kb = [];
-    let cntDonker = 0, cntMidden = 0, cntLicht = 0, cntFel = 0, cntWarm = 0, clip0Cnt = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const li = Math.min(255, Math.max(0, Math.round(lum)));
-      hist[li]++;
-      if (lum < 70) cntDonker++;
-      if (lum >= 75 && lum <= 185) cntMidden++;
-      if (lum > 195) cntLicht++;
-      if (lum > 235) cntFel++;
-      const mx = Math.max(r, g, b);
-      const mn = Math.min(r, g, b);
-      if (mx >= 255) clip0Cnt++;
-      const sat = (mx - mn) / Math.max(1, mx);
-      if (r - b > 20 && r >= g && sat > 0.18) cntWarm++;
-      if (lum >= 45 && mx <= 225 && sat <= 0.45 && Math.abs(g - 0.5 * (r + b)) <= 0.12 * Math.max(1, mx)) {
-        ksat.push(sat);
-        kr.push(r);
-        kb.push(b);
-      }
-    }
-    const pct = (q) => {
-      const doel = n * q;
-      let acc = 0;
-      for (let i = 0; i < 256; i++) {
-        acc += hist[i];
-        if (acc >= doel) return i / 255;
-      }
-      return 1;
-    };
-    const p5 = pct(0.05), p25 = pct(0.25), p50 = pct(0.50), p75 = pct(0.75);
-    const p95 = pct(0.95), p98 = pct(0.98), p99 = pct(0.99);
-    const fracDonker = cntDonker / n;
-    const fracMidden = cntMidden / n;
-    const fracLicht = cntLicht / n;
-    const fracFel = cntFel / n;
-    const fracWarm = cntWarm / n;
+    const nul = { belichting: 0, contrast: 0, schaduwen: 0, lichte_delen: 0, warmte: 0 };
+    if (!n) return nul;
     const klem = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    const rond = (v, d, lo, hi) => {
-      const k = klem(v, lo, hi);
-      return Math.abs(k) < d ? 0 : Number(k.toFixed(2));
+    const glij = (a, b, v) => { const t = klem((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };   // 0 bij a, 1 bij b
+    const punt = (arr) => { const g = arr.sort(); return (q) => (g.length ? g[Math.floor(q * (g.length - 1) + 0.5)] : 0); };
+    const lum = new Float32Array(n), kleur = new Float32Array(n);
+    let licht = 0, nk = 0;
+    for (let i = 0; i < n; i++) {
+      const r = data[4 * i] / 255, g = data[4 * i + 1] / 255, b = data[4 * i + 2] / 255;
+      const x = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      lum[i] = x;
+      if (x > 0.65) licht++;
+      if (x > 0.12 && x < 0.92) kleur[nk++] = Math.log((r + 0.01) / (b + 0.01));     // boven 0 = geel, onder 0 = blauw
+    }
+    const P = punt(lum), K = punt(kleur.slice(0, nk));
+    const p50 = P(0.5), p95 = P(0.95), p98 = P(0.98);
+
+    // Donker met een paar felle punten = avond. Een te donkere dagfoto mist die punten, tegenlicht heeft een groot licht vlak.
+    const avond = glij(0.34, 0.22, p50) * glij(0.32, 0.50, P(0.99)) * glij(0.20, 0.08, licht / n);
+
+    // Belichting: het midden is donker, of het lichtste deel haalt lang geen wit. Nooit verder dan het lichtste deel toelaat.
+    const ruimte = Math.log2(0.92 / Math.max(p98, 0.1));
+    const donker = glij(0.36, 0.24, p50) * Math.max(0, Math.log2(0.42 / Math.max(p50, 0.04)));
+    const dof = glij(0.82, 0.62, p98) * Math.max(0, Math.min(ruimte, Math.log2(0.50 / Math.max(p50, 0.04))));
+    let belichting = klem(Math.min(Math.max(donker, dof), ruimte) * (1 - 0.8 * avond), 0, 0.9);
+
+    // Schaduwen: wat daarna nog te donker is (tegenlicht). Lichte delen gaan dan iets terug.
+    const m = p50 * 2 ** belichting;
+    // Samen hooguit 1,3: verder komen ruis en JPEG-blokjes boven.
+    const rest = Math.min(1.3 - belichting, glij(0.36, 0.20, m) * Math.max(0, Math.log2(0.40 / Math.max(m, 0.05))));
+    const schaduwen = klem(rest / (1.4 * (1 - m) ** 2), 0, 0.8) * (1 - 0.75 * avond);
+    const lichte_delen = -0.5 * glij(0.70, 0.92, p95 * 2 ** belichting) * glij(0.15, 0.5, schaduwen);
+
+    // Warmte: alleen als bijna het hele beeld naar dezelfde kant trekt, en dan zoveel als de minst gekleurde delen.
+    // Is zelfs dat sterk gekleurd, dan is het geen zweem maar het onderwerp (zonsondergang, zee). Warm licht is vaak sfeer: half.
+    const laag = K(0.1), hoog = K(0.9);
+    const zweem = laag > 0.05 ? laag - 0.05 : hoog < -0.05 ? hoog + 0.05 : 0;
+    const warmte = -zweem / 0.36 * (zweem > 0 ? 0.5 : 1) * glij(0.42, 0.22, Math.abs(zweem)) * (1 - avond);
+
+    // Niet meer uitgebeten pixels dan er al waren (hooguit 0,3 procentpunt erbij)
+    const vol = (bel) => {
+      const f = 2 ** bel, mr = (1 + 0.18 * warmte) * f, mb = (1 - 0.18 * warmte) * f;
+      let c = 0;
+      for (let i = 0; i < n; i++) {
+        const r = data[4 * i] / 255 * mr, g = data[4 * i + 1] / 255 * f, b = data[4 * i + 2] / 255 * mb;
+        const x = klem(0.2126 * r + 0.7152 * g + 0.0722 * b, 0, 1);
+        if (Math.max(r, g, b) * 2 ** (1.4 * schaduwen * (1 - x) ** 2 + 0.65 * lichte_delen * x * x) >= 254.5 / 255) c++;
+      }
+      return c / n;
     };
+    let al = 0;
+    for (let i = 0; i < n; i++) if (Math.max(data[4 * i], data[4 * i + 1], data[4 * i + 2]) >= 255) al++;
+    while (belichting > 0 && vol(belichting) > al / n + 0.003) belichting = Math.max(0, belichting - 0.05);
 
-    const isNacht = p50 < 0.24 && p75 < 0.38 && fracLicht < 0.15;
-    const isTegenlicht = !isNacht && fracDonker >= 0.22 && fracLicht >= 0.15 && (fracMidden < 0.35 || p50 < 0.32);
-
-    // Warmte alleen bij bijna-grijze delen, niet bij nacht of warme scenes
-    let warmte = 0;
-    if (!isNacht && fracWarm <= 0.28 && ksat.length >= n * 0.08) {
-      const gesort = ksat.slice().sort((a, b) => a - b);
-      const qIdx = Math.min(gesort.length - 1, Math.floor((gesort.length - 1) * 0.35));
-      const drempel = gesort[qIdx] + 0.03;
-      let sumR = 0, sumB = 0, cnt = 0;
-      for (let i = 0; i < ksat.length; i++) {
-        if (ksat[i] <= drempel) { sumR += kr[i]; sumB += kb[i]; cnt++; }
-      }
-      if (cnt > 0) {
-        const mr = sumR / cnt, mb = sumB / cnt;
-        const diff = (mb - mr) / Math.max(1, mb + mr);
-        if (Math.abs(diff) > 0.025) {
-          warmte = klem(0.80 * (diff / 0.18), -0.45, 0.80);
-        }
-      }
-    }
-
-    let bel = 0, con = 0, sh = 0, ld = 0;
-    if (isNacht) {
-      if (p50 > 0.04) sh = klem((0.20 - p50) * 1.1, 0, 0.22);
-      if (p99 > 0.80 || fracFel > 0.003) ld = -klem((Math.max(p99, 0.85) - 0.65) * 1.3, 0.20, 0.45);
-    } else if (isTegenlicht) {
-      let totD = 0;
-      for (let i = 0; i < 70; i++) totD += hist[i];
-      let accD = 0, dMed = 0;
-      for (let i = 0; i < 70; i++) {
-        accD += hist[i];
-        if (accD >= totD * 0.5) { dMed = i / 255; break; }
-      }
-      sh = klem((0.40 - dMed) * 3.2, 0.70, 0.95);
-      if (fracWarm > 0.28) ld = -klem((p98 - 0.92) * 1.5, 0, 0.12);
-      else ld = -klem((p95 - 0.65) * 1.8, 0.30, 0.70);
-      if (p50 < 0.30 && p95 < 0.92) bel = Math.min(0.16, (0.30 - p50) * 0.7);
-    } else {
-      const bereik = p95 - p5;
-      if (p50 < 0.36) {
-        const doelB = Math.log2(0.44 / Math.max(0.12, p50)) * 0.55;
-        const kopruimte = p98 > 0.50 ? Math.log2(0.94 / p98) : 0.6;
-        bel = Math.max(0, Math.min(0.45, doelB, kopruimte));
-        if (p25 < 0.25) sh = Math.min(0.45, (0.28 - p25) * 1.8);
-      } else if (p50 > 0.64) {
-        bel = Math.max(-0.35, Math.log2(0.56 / p50) * 0.55);
-        if (p95 > 0.88 && fracWarm <= 0.28) ld = -Math.min(0.45, (p95 - 0.80) * 2.0);
-      }
-      if (bereik < 0.48) con = Math.min(0.28, (0.55 - bereik) * 0.65);
-      if (fracWarm > 0.28) {
-        bel = Math.max(-0.05, bel);
-        ld = Math.max(-0.12, ld);
-      }
-    }
-
-    bel = rond(bel, 0.05, -0.5, 0.5);
-    con = rond(con, 0.04, -0.3, 0.35);
-    sh = rond(sh, 0.05, -1, 1);
-    ld = rond(ld, 0.05, -1, 1);
-    warmte = rond(warmte, 0.04, -0.45, 0.80);
-
-    // Clipping-bewaker: aandeel pixels op 255 mag hooguit +0,3 procentpunt stijgen
-    const clip0 = clip0Cnt / n;
-    for (let pog = 0; pog < 6; pog++) {
-      const mBel = Math.pow(2, bel);
-      const mr = (1 + 0.18 * warmte) * mBel;
-      const mg = mBel;
-      const mb = (1 - 0.18 * warmte) * mBel;
-      const cF = 1 + con;
-      const heeftSch = sh !== 0 || ld !== 0;
-      let clip1Cnt = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        let r = (data[i] / 255) * mr;
-        let g = (data[i + 1] / 255) * mg;
-        let b = (data[i + 2] / 255) * mb;
-        if (heeftSch) {
-          const x = Math.max(0, Math.min(1, r * 0.2126 + g * 0.7152 + b * 0.0722));
-          const gf = Math.pow(2, 1.4 * sh * (1 - x) * (1 - x) + 0.65 * ld * x * x);
-          r *= gf; g *= gf; b *= gf;
-        }
-        r = (r - 0.5) * cF + 0.5;
-        g = (g - 0.5) * cF + 0.5;
-        b = (b - 0.5) * cF + 0.5;
-        if (Math.max(r, g, b) >= 254.5 / 255) clip1Cnt++;
-      }
-      if (clip1Cnt / n <= clip0 + 0.003) break;
-      if (bel > 0) bel = Number(Math.max(0, bel - 0.08).toFixed(2));
-      else if (ld > -0.85) ld = Number(Math.max(-0.85, ld - 0.15).toFixed(2));
-      else if (con > 0) con = Number(Math.max(0, con - 0.08).toFixed(2));
-      else break;
-    }
-
-    return { belichting: bel, contrast: con, schaduwen: sh, lichte_delen: ld, warmte };
+    const rond = (v) => (Math.abs(v) < 0.04 ? 0 : Number(v.toFixed(2)));
+    return { belichting: rond(belichting), contrast: 0, schaduwen: rond(schaduwen), lichte_delen: rond(lichte_delen), warmte: rond(warmte) };
   }
 
   function berekenAutoVoorBeeld(img) {
@@ -1417,6 +1333,7 @@ void main() {
     }
     const a = berekenAuto();
     if (!a) return;
+    if (AUTO_VELDEN.every((k) => !a[k])) { api.toast("Auto: deze foto is al goed"); return; }   // eigen schuiven blijven dan staan
     const basis = {};
     const doel = {};
     const nieuw = { ...recept };
