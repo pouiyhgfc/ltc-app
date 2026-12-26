@@ -9,14 +9,19 @@ window.Bewerk = (() => {
     uitsnede: null,
     belichting: 0,
     contrast: 0,
+    schaduwen: 0,
+    lichte_delen: 0,
     verzadiging: 0,
     warmte: 0,
   };
   const NEUTRAAL_VIDEO = { draai: 0, van: null, tot: null, stil: false };
+  const AUTO_VELDEN = ["belichting", "contrast", "schaduwen", "lichte_delen", "warmte"];
 
   const SCHUIVEN = [
     { id: "b-belichting", sleutel: "belichting", label: "Belichting", min: -2, max: 2, stap: 0.05, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
     { id: "b-contrast", sleutel: "contrast", label: "Contrast", min: -1, max: 1, stap: 0.02, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
+    { id: "b-schaduwen", sleutel: "schaduwen", label: "Schaduwen", min: -1, max: 1, stap: 0.02, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
+    { id: "b-lichte-delen", sleutel: "lichte_delen", label: "Lichte delen", min: -1, max: 1, stap: 0.02, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
     { id: "b-verzadiging", sleutel: "verzadiging", label: "Verzadiging", min: -1, max: 1, stap: 0.02, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
     { id: "b-warmte", sleutel: "warmte", label: "Warmte", min: -1, max: 1, stap: 0.02, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", ",") },
     { id: "b-hoek", sleutel: "hoek", label: "Rechtzetten", min: -45, max: 45, stap: 0.5, fmt: (v) => (v > 0 ? "+" : "") + v.toFixed(1).replace(".", ",") + "°" },
@@ -33,6 +38,7 @@ window.Bewerk = (() => {
   let toonOrigineel = false;
   let sessieId = 0;
 
+  let autoStaat = { aan: false, sterkte: 100, basis: null, doel: null };
   let stapel = [];
   let herstelStapel = [];
   let sleepBegin = null;
@@ -111,6 +117,14 @@ window.Bewerk = (() => {
     if ("uitsnede" in k) k.uitsnede = k.uitsnede ? { ...k.uitsnede } : null;
     return k;
   };
+  const kloonAuto = (a) => ({
+    aan: !!(a && a.aan),
+    sterkte: a && typeof a.sterkte === "number" ? a.sterkte : 100,
+    basis: a && a.basis ? { ...a.basis } : null,
+    doel: a && a.doel ? { ...a.doel } : null,
+  });
+  const leegAuto = () => ({ aan: false, sterkte: 100, basis: null, doel: null });
+  const maakSnapshot = () => ({ recept: kloon(recept), auto: kloonAuto(autoStaat) });
   const gelijk = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const neutraal = (s) => kloon(s === "video" ? NEUTRAAL_VIDEO : NEUTRAAL_FOTO);
   const isNeutraal = (r, s) => gelijk(r, neutraal(s));
@@ -235,6 +249,8 @@ out vec4 fragColor;
 uniform sampler2D u_tex;
 uniform float u_bel;
 uniform float u_con;
+uniform float u_sch;
+uniform float u_lic;
 uniform float u_ver;
 uniform float u_war;
 uniform float u_hoek;
@@ -268,6 +284,11 @@ void main() {
   }
   vec3 c = texture(u_tex, s).rgb;
   c *= vec3(1.0 + 0.18 * u_war, 1.0, 1.0 - 0.18 * u_war) * u_bel;
+  if (u_sch != 0.0 || u_lic != 0.0) {
+    float x = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    float g = exp2(1.4 * u_sch * (1.0 - x) * (1.0 - x) + 0.65 * u_lic * x * x);
+    c *= g;
+  }
   c = (c - 0.5) * u_con + 0.5;
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = lum + (c - lum) * u_ver;
@@ -320,6 +341,8 @@ void main() {
         tex: ctx.getUniformLocation(prog, "u_tex"),
         bel: ctx.getUniformLocation(prog, "u_bel"),
         con: ctx.getUniformLocation(prog, "u_con"),
+        sch: ctx.getUniformLocation(prog, "u_sch"),
+        lic: ctx.getUniformLocation(prog, "u_lic"),
         ver: ctx.getUniformLocation(prog, "u_ver"),
         war: ctx.getUniformLocation(prog, "u_war"),
         hoek: ctx.getUniformLocation(prog, "u_hoek"),
@@ -367,6 +390,45 @@ void main() {
     doek.style.height = dh;
   }
 
+  function pasKleur2D(d, rec) {
+    const belV = rec.belichting || 0;
+    const conV = rec.contrast || 0;
+    const schV = rec.schaduwen || 0;
+    const licV = rec.lichte_delen || 0;
+    const verV = rec.verzadiging || 0;
+    const warV = rec.warmte || 0;
+    if (!(belV || conV || schV || licV || verV || warV)) return;
+    const bel = Math.pow(2, belV);
+    const mr = (1 + 0.18 * warV) * bel;
+    const mg = bel;
+    const mb = (1 - 0.18 * warV) * bel;
+    const con = 1 + conV;
+    const ver = 1 + verV;
+    const heeftSch = schV !== 0 || licV !== 0;
+    for (let i = 0; i < d.length; i += 4) {
+      let r = (d[i] / 255) * mr;
+      let g = (d[i + 1] / 255) * mg;
+      let b = (d[i + 2] / 255) * mb;
+      if (heeftSch) {
+        const x = Math.max(0, Math.min(1, r * 0.2126 + g * 0.7152 + b * 0.0722));
+        const gf = Math.pow(2, 1.4 * schV * (1 - x) * (1 - x) + 0.65 * licV * x * x);
+        r *= gf;
+        g *= gf;
+        b *= gf;
+      }
+      r = (r - 0.5) * con + 0.5;
+      g = (g - 0.5) * con + 0.5;
+      b = (b - 0.5) * con + 0.5;
+      const lum = r * 0.2126 + g * 0.7152 + b * 0.0722;
+      r = lum + (r - lum) * ver;
+      g = lum + (g - lum) * ver;
+      b = lum + (b - lum) * ver;
+      d[i] = Math.round(Math.max(0, Math.min(1, r)) * 255);
+      d[i + 1] = Math.round(Math.max(0, Math.min(1, g)) * 255);
+      d[i + 2] = Math.round(Math.max(0, Math.min(1, b)) * 255);
+    }
+  }
+
   function teken2D(rotB, rotH, k) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const pw = Math.max(1, api.podium().clientWidth);
@@ -395,32 +457,83 @@ void main() {
     octx.drawImage(bronImg, -bronImg.naturalWidth / 2, -bronImg.naturalHeight / 2);
     octx.restore();
     ctx.drawImage(offCanvas, k.x, k.y, k.w, k.h, 0, 0, cw, ch);
-    if (!toonOrigineel && (recept.belichting || recept.contrast || recept.verzadiging || recept.warmte)) {
+    if (!toonOrigineel && (recept.belichting || recept.contrast || recept.schaduwen || recept.lichte_delen || recept.verzadiging || recept.warmte)) {
       const id = ctx.getImageData(0, 0, cw, ch);
-      const d = id.data;
-      const bel = Math.pow(2, recept.belichting);
-      const mr = (1 + 0.18 * recept.warmte) * bel;
-      const mg = bel;
-      const mb = (1 - 0.18 * recept.warmte) * bel;
-      const con = 1 + recept.contrast;
-      const ver = 1 + recept.verzadiging;
-      for (let i = 0; i < d.length; i += 4) {
-        let r = (d[i] / 255) * mr;
-        let g = (d[i + 1] / 255) * mg;
-        let b = (d[i + 2] / 255) * mb;
-        r = (r - 0.5) * con + 0.5;
-        g = (g - 0.5) * con + 0.5;
-        b = (b - 0.5) * con + 0.5;
-        const lum = r * 0.2126 + g * 0.7152 + b * 0.0722;
-        r = lum + (r - lum) * ver;
-        g = lum + (g - lum) * ver;
-        b = lum + (b - lum) * ver;
-        d[i] = Math.round(Math.max(0, Math.min(1, r)) * 255);
-        d[i + 1] = Math.round(Math.max(0, Math.min(1, g)) * 255);
-        d[i + 2] = Math.round(Math.max(0, Math.min(1, b)) * 255);
-      }
+      pasKleur2D(id.data, recept);
       ctx.putImageData(id, 0, 0);
     }
+  }
+
+  // Test- en verificatiehulp: past de echte WebGL2-shader of echte pasKleur2D toe op een afbeelding.
+  function tekenOpCanvas(img, rec, zonderGL = false) {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const r = { ...NEUTRAAL_FOTO, ...(rec || {}) };
+    const uit = document.createElement("canvas");
+    uit.width = w;
+    uit.height = h;
+    if (!zonderGL) {
+      const gc = document.createElement("canvas");
+      gc.width = w;
+      gc.height = h;
+      const ctx = gc.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlpha: false, antialias: false });
+      if (ctx) {
+        const vs = compileerShader(ctx, ctx.VERTEX_SHADER, VS_SRC);
+        const fs = compileerShader(ctx, ctx.FRAGMENT_SHADER, FS_SRC);
+        const prog = vs && fs ? ctx.createProgram() : null;
+        if (prog) {
+          ctx.attachShader(prog, vs);
+          ctx.attachShader(prog, fs);
+          ctx.linkProgram(prog);
+          if (ctx.getProgramParameter(prog, ctx.LINK_STATUS)) {
+            const buf = ctx.createBuffer();
+            ctx.bindBuffer(ctx.ARRAY_BUFFER, buf);
+            ctx.bufferData(ctx.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), ctx.STATIC_DRAW);
+            const posLoc = ctx.getAttribLocation(prog, "a_pos");
+            ctx.enableVertexAttribArray(posLoc);
+            ctx.vertexAttribPointer(posLoc, 2, ctx.FLOAT, false, 0, 0);
+            const tex = ctx.createTexture();
+            ctx.bindTexture(ctx.TEXTURE_2D, tex);
+            ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_S, ctx.CLAMP_TO_EDGE);
+            ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_T, ctx.CLAMP_TO_EDGE);
+            ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MIN_FILTER, ctx.LINEAR);
+            ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MAG_FILTER, ctx.LINEAR);
+            ctx.pixelStorei(ctx.UNPACK_FLIP_Y_WEBGL, false);
+            ctx.texImage2D(ctx.TEXTURE_2D, 0, ctx.RGBA, ctx.RGBA, ctx.UNSIGNED_BYTE, img);
+            ctx.viewport(0, 0, w, h);
+            ctx.useProgram(prog);
+            ctx.activeTexture(ctx.TEXTURE0);
+            ctx.bindTexture(ctx.TEXTURE_2D, tex);
+            ctx.uniform1i(ctx.getUniformLocation(prog, "u_tex"), 0);
+            ctx.uniform1f(ctx.getUniformLocation(prog, "u_bel"), Math.pow(2, r.belichting || 0));
+            ctx.uniform1f(ctx.getUniformLocation(prog, "u_con"), 1 + (r.contrast || 0));
+            ctx.uniform1f(ctx.getUniformLocation(prog, "u_sch"), r.schaduwen || 0);
+            ctx.uniform1f(ctx.getUniformLocation(prog, "u_lic"), r.lichte_delen || 0);
+            ctx.uniform1f(ctx.getUniformLocation(prog, "u_ver"), 1 + (r.verzadiging || 0));
+            ctx.uniform1f(ctx.getUniformLocation(prog, "u_war"), r.warmte || 0);
+            ctx.uniform1f(ctx.getUniformLocation(prog, "u_hoek"), (r.hoek || 0) * Math.PI / 180);
+            ctx.uniform1f(ctx.getUniformLocation(prog, "u_draai"), r.draai || 0);
+            ctx.uniform4f(ctx.getUniformLocation(prog, "u_kader"), 0, 0, 1, 1);
+            ctx.uniform2f(ctx.getUniformLocation(prog, "u_maat"), w, h);
+            ctx.uniform1i(ctx.getUniformLocation(prog, "u_orig"), 0);
+            ctx.drawArrays(ctx.TRIANGLE_STRIP, 0, 4);
+            const octx = uit.getContext("2d", { willReadFrequently: true });
+            octx.drawImage(gc, 0, 0);
+            const los = ctx.getExtension("WEBGL_lose_context");
+            if (los) los.loseContext();
+            return uit;
+          }
+        }
+        const los = ctx.getExtension("WEBGL_lose_context");
+        if (los) los.loseContext();
+      }
+    }
+    const octx = uit.getContext("2d", { willReadFrequently: true });
+    octx.drawImage(img, 0, 0, w, h);
+    const id = octx.getImageData(0, 0, w, h);
+    pasKleur2D(id.data, r);
+    octx.putImageData(id, 0, 0);
+    return uit;
   }
 
   function tekenNu() {
@@ -443,6 +556,8 @@ void main() {
       gl.uniform1i(glLoc.tex, 0);
       gl.uniform1f(glLoc.bel, Math.pow(2, recept.belichting));
       gl.uniform1f(glLoc.con, 1 + recept.contrast);
+      gl.uniform1f(glLoc.sch, recept.schaduwen || 0);
+      gl.uniform1f(glLoc.lic, recept.lichte_delen || 0);
       gl.uniform1f(glLoc.ver, 1 + recept.verzadiging);
       gl.uniform1f(glLoc.war, recept.warmte);
       gl.uniform1f(glLoc.hoek, recept.hoek * Math.PI / 180);
@@ -549,41 +664,172 @@ void main() {
     tekenNu();
   }
 
-  // ---------- Auto-verbeteren (histogram van de bron) ----------
-  function berekenAuto() {
-    if (!bronImg) return null;
+  // ---------- Auto-verbeteren (lichtverdeling + bijna-grijze zweem + clipbewaker) ----------
+  function berekenAutoVanPixels(data, w, h) {
+    const n = w * h;
+    if (!n) return { belichting: 0, contrast: 0, schaduwen: 0, lichte_delen: 0, warmte: 0 };
+    const hist = new Uint32Array(256);
+    const ksat = [];
+    const kr = [];
+    const kb = [];
+    let cntDonker = 0, cntMidden = 0, cntLicht = 0, cntFel = 0, cntWarm = 0, clip0Cnt = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const li = Math.min(255, Math.max(0, Math.round(lum)));
+      hist[li]++;
+      if (lum < 70) cntDonker++;
+      if (lum >= 75 && lum <= 185) cntMidden++;
+      if (lum > 195) cntLicht++;
+      if (lum > 235) cntFel++;
+      const mx = Math.max(r, g, b);
+      const mn = Math.min(r, g, b);
+      if (mx >= 255) clip0Cnt++;
+      const sat = (mx - mn) / Math.max(1, mx);
+      if (r - b > 20 && r >= g && sat > 0.18) cntWarm++;
+      if (lum >= 45 && mx <= 225 && sat <= 0.45 && Math.abs(g - 0.5 * (r + b)) <= 0.12 * Math.max(1, mx)) {
+        ksat.push(sat);
+        kr.push(r);
+        kb.push(b);
+      }
+    }
+    const pct = (q) => {
+      const doel = n * q;
+      let acc = 0;
+      for (let i = 0; i < 256; i++) {
+        acc += hist[i];
+        if (acc >= doel) return i / 255;
+      }
+      return 1;
+    };
+    const p5 = pct(0.05), p25 = pct(0.25), p50 = pct(0.50), p75 = pct(0.75);
+    const p95 = pct(0.95), p98 = pct(0.98), p99 = pct(0.99);
+    const fracDonker = cntDonker / n;
+    const fracMidden = cntMidden / n;
+    const fracLicht = cntLicht / n;
+    const fracFel = cntFel / n;
+    const fracWarm = cntWarm / n;
+    const klem = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const rond = (v, d, lo, hi) => {
+      const k = klem(v, lo, hi);
+      return Math.abs(k) < d ? 0 : Number(k.toFixed(2));
+    };
+
+    const isNacht = p50 < 0.24 && p75 < 0.38 && fracLicht < 0.15;
+    const isTegenlicht = !isNacht && fracDonker >= 0.22 && fracLicht >= 0.15 && (fracMidden < 0.35 || p50 < 0.32);
+
+    // Warmte alleen bij bijna-grijze delen, niet bij nacht of warme scenes
+    let warmte = 0;
+    if (!isNacht && fracWarm <= 0.28 && ksat.length >= n * 0.08) {
+      const gesort = ksat.slice().sort((a, b) => a - b);
+      const qIdx = Math.min(gesort.length - 1, Math.floor((gesort.length - 1) * 0.35));
+      const drempel = gesort[qIdx] + 0.03;
+      let sumR = 0, sumB = 0, cnt = 0;
+      for (let i = 0; i < ksat.length; i++) {
+        if (ksat[i] <= drempel) { sumR += kr[i]; sumB += kb[i]; cnt++; }
+      }
+      if (cnt > 0) {
+        const mr = sumR / cnt, mb = sumB / cnt;
+        const diff = (mb - mr) / Math.max(1, mb + mr);
+        if (Math.abs(diff) > 0.025) {
+          warmte = klem(0.80 * (diff / 0.18), -0.45, 0.80);
+        }
+      }
+    }
+
+    let bel = 0, con = 0, sh = 0, ld = 0;
+    if (isNacht) {
+      if (p50 > 0.04) sh = klem((0.20 - p50) * 1.1, 0, 0.22);
+      if (p99 > 0.80 || fracFel > 0.003) ld = -klem((Math.max(p99, 0.85) - 0.65) * 1.3, 0.20, 0.45);
+    } else if (isTegenlicht) {
+      let totD = 0;
+      for (let i = 0; i < 70; i++) totD += hist[i];
+      let accD = 0, dMed = 0;
+      for (let i = 0; i < 70; i++) {
+        accD += hist[i];
+        if (accD >= totD * 0.5) { dMed = i / 255; break; }
+      }
+      sh = klem((0.40 - dMed) * 3.2, 0.70, 0.95);
+      if (fracWarm > 0.28) ld = -klem((p98 - 0.92) * 1.5, 0, 0.12);
+      else ld = -klem((p95 - 0.65) * 1.8, 0.30, 0.70);
+      if (p50 < 0.30 && p95 < 0.92) bel = Math.min(0.16, (0.30 - p50) * 0.7);
+    } else {
+      const bereik = p95 - p5;
+      if (p50 < 0.36) {
+        const doelB = Math.log2(0.44 / Math.max(0.12, p50)) * 0.55;
+        const kopruimte = p98 > 0.50 ? Math.log2(0.94 / p98) : 0.6;
+        bel = Math.max(0, Math.min(0.45, doelB, kopruimte));
+        if (p25 < 0.25) sh = Math.min(0.45, (0.28 - p25) * 1.8);
+      } else if (p50 > 0.64) {
+        bel = Math.max(-0.35, Math.log2(0.56 / p50) * 0.55);
+        if (p95 > 0.88 && fracWarm <= 0.28) ld = -Math.min(0.45, (p95 - 0.80) * 2.0);
+      }
+      if (bereik < 0.48) con = Math.min(0.28, (0.55 - bereik) * 0.65);
+      if (fracWarm > 0.28) {
+        bel = Math.max(-0.05, bel);
+        ld = Math.max(-0.12, ld);
+      }
+    }
+
+    bel = rond(bel, 0.05, -0.5, 0.5);
+    con = rond(con, 0.04, -0.3, 0.35);
+    sh = rond(sh, 0.05, -1, 1);
+    ld = rond(ld, 0.05, -1, 1);
+    warmte = rond(warmte, 0.04, -0.45, 0.80);
+
+    // Clipping-bewaker: aandeel pixels op 255 mag hooguit +0,3 procentpunt stijgen
+    const clip0 = clip0Cnt / n;
+    for (let pog = 0; pog < 6; pog++) {
+      const mBel = Math.pow(2, bel);
+      const mr = (1 + 0.18 * warmte) * mBel;
+      const mg = mBel;
+      const mb = (1 - 0.18 * warmte) * mBel;
+      const cF = 1 + con;
+      const heeftSch = sh !== 0 || ld !== 0;
+      let clip1Cnt = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        let r = (data[i] / 255) * mr;
+        let g = (data[i + 1] / 255) * mg;
+        let b = (data[i + 2] / 255) * mb;
+        if (heeftSch) {
+          const x = Math.max(0, Math.min(1, r * 0.2126 + g * 0.7152 + b * 0.0722));
+          const gf = Math.pow(2, 1.4 * sh * (1 - x) * (1 - x) + 0.65 * ld * x * x);
+          r *= gf; g *= gf; b *= gf;
+        }
+        r = (r - 0.5) * cF + 0.5;
+        g = (g - 0.5) * cF + 0.5;
+        b = (b - 0.5) * cF + 0.5;
+        if (Math.max(r, g, b) >= 254.5 / 255) clip1Cnt++;
+      }
+      if (clip1Cnt / n <= clip0 + 0.003) break;
+      if (bel > 0) bel = Number(Math.max(0, bel - 0.08).toFixed(2));
+      else if (ld > -0.85) ld = Number(Math.max(-0.85, ld - 0.15).toFixed(2));
+      else if (con > 0) con = Number(Math.max(0, con - 0.08).toFixed(2));
+      else break;
+    }
+
+    return { belichting: bel, contrast: con, schaduwen: sh, lichte_delen: ld, warmte };
+  }
+
+  function berekenAutoVoorBeeld(img) {
+    if (!img) return null;
+    const nw = img.naturalWidth || img.width;
+    const nh = img.naturalHeight || img.height;
+    if (!nw || !nh) return null;
     const maxZ = 256;
-    const s = Math.min(1, maxZ / Math.max(bronImg.naturalWidth, bronImg.naturalHeight));
-    const w = Math.max(1, Math.round(bronImg.naturalWidth * s));
-    const h = Math.max(1, Math.round(bronImg.naturalHeight * s));
+    const s = Math.min(1, maxZ / Math.max(nw, nh));
+    const w = Math.max(1, Math.round(nw * s));
+    const h = Math.max(1, Math.round(nh * s));
     const c = document.createElement("canvas");
     c.width = w; c.height = h;
     const ctx = c.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(bronImg, 0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
     const data = ctx.getImageData(0, 0, w, h).data;
-    const hist = new Uint32Array(256);
-    let sumR = 0, sumB = 0;
-    const n = w * h;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      const l = Math.min(255, Math.max(0, Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)));
-      hist[l]++;
-      sumR += r;
-      sumB += b;
-    }
-    let acc = 0, p1 = 0, p99 = 255;
-    for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.01) { p1 = i; break; } }
-    acc = 0;
-    for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.99) { p99 = i; break; } }
-    const l1 = p1 / 255, l99 = p99 / 255;
-    const bereik = Math.max(0.15, l99 - l1);
-    const klem = (v, m = 0.5) => Math.max(-m, Math.min(m, Number(v.toFixed(2))));
-    const mid = (l1 + l99) / 2;
-    const belichting = klem(Math.log2(0.5 / Math.max(0.1, mid)));
-    const contrast = klem((0.9 / bereik - 1) * 0.6);
-    const verhouding = (sumB + 1) / (sumR + 1);
-    const warmte = klem((verhouding - 1) * 0.8);
-    return { belichting, contrast, warmte };
+    return berekenAutoVanPixels(data, w, h);
+  }
+
+  function berekenAuto() {
+    return berekenAutoVoorBeeld(bronImg);
   }
 
   // ---------- Video bewerken (Taak 7) ----------
@@ -812,7 +1058,7 @@ void main() {
       e.preventDefault();
       balk.setPointerCapture(e.pointerId);
       const isVan = !!gVan;
-      const beginStaat = kloon(recept);
+      const beginStaat = maakSnapshot();
       const beweeg = (m) => {
         const t = Number(tijdBij(m.clientX).toFixed(3));
         if (isVan) {
@@ -831,7 +1077,7 @@ void main() {
         balk.removeEventListener("pointermove", beweeg);
         balk.removeEventListener("pointerup", klaar);
         balk.removeEventListener("pointercancel", klaar);
-        if (!gelijk(beginStaat, recept)) {
+        if (!gelijk(beginStaat.recept, recept)) {
           stapel.push(beginStaat);
           herstelStapel = [];
           if (isVan) haalKnipPunt(actiefPad, recept.van || 0);
@@ -910,6 +1156,17 @@ void main() {
         if (inp) inp.value = String(recept[s.sleutel]);
         if (lbl) lbl.textContent = s.fmt(recept[s.sleutel]);
       }
+      const autoKnop = document.getElementById("b-auto");
+      if (autoKnop) {
+        autoKnop.setAttribute("aria-pressed", String(autoStaat.aan));
+        autoKnop.className = (!snijAan && autoStaat.aan) ? "knop hoofd bauto-knop" : "knop bauto-knop";
+      }
+      const stVak = document.getElementById("b-sterkte-vak");
+      const stInp = document.getElementById("b-sterkte");
+      const stLbl = document.getElementById("b-sterkte-w");
+      if (stVak) stVak.hidden = !autoStaat.aan;
+      if (stInp) stInp.value = String(autoStaat.sterkte);
+      if (stLbl) stLbl.textContent = String(Math.round(autoStaat.sterkte));
     } else {
       werkVideoVoorbeeldBij();
     }
@@ -931,11 +1188,13 @@ void main() {
     }
   }
 
-  function zetStap(nieuw) {
-    if (gelijk(nieuw, recept)) return;
-    stapel.push(kloon(recept));
+  function zetStap(nieuw, nieuwAuto) {
+    const doelAuto = nieuwAuto !== undefined ? kloonAuto(nieuwAuto) : kloonAuto(autoStaat);
+    if (gelijk(nieuw, recept) && gelijk(doelAuto, autoStaat)) return;
+    stapel.push(maakSnapshot());
     herstelStapel = [];
     recept = nieuw;
+    autoStaat = doelAuto;
     werkPaneelBij();
     if (soort === "foto") planTeken();
   }
@@ -949,8 +1208,66 @@ void main() {
       el("button", { class: "knop", type: "button", id: "b-tab-licht", "aria-pressed": String(!snijAan), title: "Licht en kleur", onclick: () => { if (snijAan) stopSnijden(false); } }, icoon("bewerk", 20), "Licht en kleur"),
       el("button", { class: "knop", type: "button", id: "b-snij", "aria-pressed": String(snijAan), title: "Bijsnijden (C)", onclick: () => { if (snijAan) stopSnijden(false); else startSnijden(); } }, icoon("snij", 20), "Bijsnijden"),
       el("button", { class: "knop", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, icoon("draai", 20), "Draaien"),
-      el("button", { class: "knop", type: "button", id: "b-orig-toon", "aria-pressed": String(toonOrigineel), title: "Origineel tonen (\\)", onclick: () => { toonOrigineel = !toonOrigineel; werkPaneelBij(); planTeken(); } }, toonOrigineel ? "Bewerkt tonen" : "Origineel tonen"),
-      el("button", { class: snijAan ? "knop" : "knop hoofd", type: "button", id: "b-auto", title: "Automatisch verbeteren (A)", onclick: doeAuto }, icoon("auto", 18), "Auto"));
+      el("button", { class: "knop", type: "button", id: "b-orig-toon", "aria-pressed": String(toonOrigineel), title: "Origineel tonen (\\)", onclick: () => { toonOrigineel = !toonOrigineel; werkPaneelBij(); planTeken(); } }, toonOrigineel ? "Bewerkt tonen" : "Origineel tonen"));
+  }
+
+  function bouwAutoBlok() {
+    const autoKnop = el("button", {
+      class: (!snijAan && autoStaat.aan) ? "knop hoofd bauto-knop" : "knop bauto-knop",
+      type: "button",
+      id: "b-auto",
+      "aria-pressed": String(autoStaat.aan),
+      title: "Automatisch verbeteren aan/uit (A)",
+      onclick: doeAuto,
+    }, icoon("auto", 18), "Auto");
+
+    const stWaarde = el("span", { class: "bwaarde", id: "b-sterkte-w" }, String(Math.round(autoStaat.sterkte)));
+    const stInp = el("input", {
+      id: "b-sterkte",
+      type: "range",
+      min: "0",
+      max: "100",
+      step: "1",
+      value: String(autoStaat.sterkte),
+      onpointerdown: () => zetSleepSchuif(true),
+      onpointerup: () => zetSleepSchuif(false),
+      onpointercancel: () => zetSleepSchuif(false),
+      onblur: () => zetSleepSchuif(false),
+      oninput: () => {
+        if (!autoStaat.aan || !autoStaat.basis || !autoStaat.doel) return;
+        if (sleepBegin === null) sleepBegin = maakSnapshot();
+        const v = Math.max(0, Math.min(100, Number(stInp.value)));
+        const f = v / 100;
+        const nieuwR = { ...recept };
+        for (const k of AUTO_VELDEN) {
+          nieuwR[k] = Number((autoStaat.basis[k] + (autoStaat.doel[k] - autoStaat.basis[k]) * f).toFixed(2));
+        }
+        recept = nieuwR;
+        autoStaat = { ...autoStaat, sterkte: v };
+        stWaarde.textContent = String(Math.round(v));
+        for (const s of SCHUIVEN) {
+          if (!AUTO_VELDEN.includes(s.sleutel)) continue;
+          const inp = document.getElementById(s.id);
+          const lbl = document.getElementById(s.id + "-w");
+          if (inp) inp.value = String(recept[s.sleutel]);
+          if (lbl) lbl.textContent = s.fmt(recept[s.sleutel]);
+        }
+        planTeken();
+      },
+      onchange: () => {
+        zetSleepSchuif(false);
+        if (sleepBegin !== null && (!gelijk(sleepBegin.recept, recept) || !gelijk(sleepBegin.auto, autoStaat))) {
+          stapel.push(sleepBegin);
+          herstelStapel = [];
+        }
+        sleepBegin = null;
+        werkPaneelBij();
+      },
+    });
+    const stVak = el("div", { class: "bschuif", id: "b-sterkte-vak", hidden: !autoStaat.aan },
+      el("label", { for: "b-sterkte" }, el("span", {}, "Sterkte"), stWaarde),
+      stInp);
+    return el("div", { class: "bauto-blok" }, autoKnop, stVak);
   }
 
   function tekenFotoPaneel() {
@@ -985,10 +1302,17 @@ void main() {
         onpointercancel: () => zetSleepSchuif(false),
         onblur: () => zetSleepSchuif(false),
         oninput: () => {
-          if (sleepBegin === null) sleepBegin = kloon(recept);
+          if (sleepBegin === null) sleepBegin = maakSnapshot();
           const v = Number(inp.value);
           recept = { ...recept, [s.sleutel]: v };
-          if (s.sleutel === "hoek") recept.uitsnede = klemUitsnede(sleepBegin.uitsnede, v);
+          if (autoStaat.aan) {
+            autoStaat = leegAuto();
+            const autoKnop = document.getElementById("b-auto");
+            if (autoKnop) { autoKnop.setAttribute("aria-pressed", "false"); autoKnop.className = "knop bauto-knop"; }
+            const stVak = document.getElementById("b-sterkte-vak");
+            if (stVak) stVak.hidden = true;
+          }
+          if (s.sleutel === "hoek") recept.uitsnede = klemUitsnede(sleepBegin.recept.uitsnede, v);
           if (s.sleutel === "hoek" && snijAan && snijKader && bronImg) {
             const { rotB, rotH } = doelMaten(recept, false);
             snijKader = klemKader(snijKader, veiligKader(rotB, rotH, v));
@@ -998,7 +1322,7 @@ void main() {
         },
         onchange: () => {
           zetSleepSchuif(false);
-          if (sleepBegin !== null && !gelijk(sleepBegin, recept)) {
+          if (sleepBegin !== null && (!gelijk(sleepBegin.recept, recept) || !gelijk(sleepBegin.auto, autoStaat))) {
             stapel.push(sleepBegin);
             herstelStapel = [];
           }
@@ -1007,7 +1331,7 @@ void main() {
         },
         ondblclick: () => {
           sleepBegin = null;
-          zetStap({ ...recept, [s.sleutel]: 0 });
+          zetStap({ ...recept, [s.sleutel]: 0 }, autoStaat.aan ? leegAuto() : autoStaat);
           planTeken();
         },
       });
@@ -1040,7 +1364,7 @@ void main() {
       ? "Sleep het kader of de grepen. Enter bevestigt, Esc annuleert."
       : "Houd \\ ingedrukt voor het origineel. Dubbelklik op een schuif voor 0.");
 
-    vul(paneel, kop, el("div", { class: "bsectie" }, schuiven), snijSectie, terug, hint);
+    vul(paneel, kop, el("div", { class: "bsectie" }, bouwAutoBlok(), schuiven), snijSectie, terug, hint);
     tekenGereedschap();
     werkPaneelBij();
   }
@@ -1082,10 +1406,26 @@ void main() {
   }
 
   function doeAuto() {
-    if (soort !== "foto") return;
+    if (soort !== "foto" || !recept) return;
+    if (autoStaat.aan) {
+      const terug = { ...recept };
+      if (autoStaat.basis) {
+        for (const k of AUTO_VELDEN) terug[k] = autoStaat.basis[k];
+      }
+      zetStap(terug, leegAuto());
+      return;
+    }
     const a = berekenAuto();
     if (!a) return;
-    zetStap({ ...recept, belichting: a.belichting, contrast: a.contrast, warmte: a.warmte });
+    const basis = {};
+    const doel = {};
+    const nieuw = { ...recept };
+    for (const k of AUTO_VELDEN) {
+      basis[k] = recept[k];
+      doel[k] = a[k];
+      nieuw[k] = a[k];
+    }
+    zetStap(nieuw, { aan: true, sterkte: 100, basis, doel });
   }
 
   function doeDraai() {
@@ -1110,6 +1450,7 @@ void main() {
         recept = neutraal(soort);
         geladenRecept = kloon(recept);
         kanTerug = false;
+        autoStaat = leegAuto();
         stapel = [];
         herstelStapel = [];
         sleepBegin = null;
@@ -1124,21 +1465,24 @@ void main() {
       }
       return;
     }
-    zetStap(neutraal(soort));
+    zetStap(neutraal(soort), leegAuto());
   }
 
   function doeOngedaanStap() {
     if (sleepBegin !== null) {
-      herstelStapel.push(kloon(recept));
-      recept = sleepBegin;
+      herstelStapel.push(maakSnapshot());
+      recept = sleepBegin.recept;
+      autoStaat = kloonAuto(sleepBegin.auto);
       sleepBegin = null;
       werkPaneelBij();
       planTeken();
       return true;
     }
     if (!stapel.length) return false;
-    herstelStapel.push(kloon(recept));
-    recept = stapel.pop();
+    herstelStapel.push(maakSnapshot());
+    const vorig = stapel.pop();
+    recept = vorig.recept;
+    autoStaat = kloonAuto(vorig.auto);
     werkPaneelBij();
     if (soort === "foto") planTeken();
     return true;
@@ -1146,8 +1490,10 @@ void main() {
 
   function doeOpnieuwStap() {
     if (!herstelStapel.length) return false;
-    stapel.push(kloon(recept));
-    recept = herstelStapel.pop();
+    stapel.push(maakSnapshot());
+    const volgend = herstelStapel.pop();
+    recept = volgend.recept;
+    autoStaat = kloonAuto(volgend.auto);
     werkPaneelBij();
     if (soort === "foto") planTeken();
     return true;
@@ -1230,6 +1576,7 @@ void main() {
     toonOrigineel = false;
     snijAan = false;
     snijKader = null;
+    autoStaat = leegAuto();
     stapel = [];
     herstelStapel = [];
     sleepBegin = null;
@@ -1293,6 +1640,7 @@ void main() {
     toonOrigineel = false;
     snijAan = false;
     snijKader = null;
+    autoStaat = leegAuto();
     bronImg = null;
     doek = null;
     doekBox = null;
@@ -1400,6 +1748,9 @@ void main() {
     toets,
     herschaal,
     peilStand,
+    berekenAutoVanPixels,
+    berekenAutoVoorBeeld,
+    tekenOpCanvas,
     get actief() { return actief; },
     get recept() { return kloon(recept); },
   };
