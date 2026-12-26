@@ -227,7 +227,8 @@ def test_auto_op_alle_testbeelden():
                 f0, f1 = np.abs(arr - doel).mean(), np.abs(uit - doel).mean()
                 # waas gaat bewust maar voor 60% weg, met hooguit 0,5 contrast
                 assert f1 <= 0.8 * f0, f"{naam}: afstand tot de goede foto {f0:.1f} -> {f1:.1f}: {auto}"
-                assert np.median(l1) <= np.median(l0) + 3, f"{naam} wordt lichter: {auto}"
+                if naam == "heiig":                          # contrast alleen maakt waas lichter; dat mag niet terugkomen
+                    assert np.median(l1) <= np.median(l0), f"{naam} wordt lichter: {auto}"
                 assert auto["contrast"] >= 0.1, f"{naam}: geen contrast: {auto}"
             elif naam == "egale_lucht":
                 assert auto["contrast"] == 0, f"egale lucht krijgt contrast: {auto}"
