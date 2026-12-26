@@ -155,13 +155,14 @@ def _tmp(cfg):
 
 def opslaan(cfg, pad, recept, log):
     pad = kijken.in_bib(cfg, pad)
-    r = schoon(recept, _eis(pad) == "video")
+    video = _eis(pad) == "video"
+    r = schoon(recept, video)
     with _tmp(cfg) as d:
         sha = media.sha(pad)
         z = zoek(cfg, pad)
         if z and not z["origineel"]:
             z = None                                         # quarantaine geleegd: de huidige versie wordt het nieuwe origineel
-        if is_neutraal(r) and not (z and z["recept"]) or (z and z["recept"] == r):
+        if is_neutraal(r) and not (z and z["recept"]) or (z and z["recept"] and schoon(z["recept"], video) == r):
             return {"pad": pad}
         bron = z["origineel"] if z else pad
         ext = os.path.splitext(pad)[1]

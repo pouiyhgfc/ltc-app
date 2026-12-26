@@ -7,9 +7,9 @@ from . import kijken, media
 JPEG = {".jpg", ".jpeg"}
 FOTO = JPEG | {".png", ".webp"} | kijken.HEIF
 VIDEO = {".mp4", ".mov"}
-NEUTRAAL_FOTO = {"draai": 0, "hoek": 0.0, "uitsnede": None, "belichting": 0.0, "contrast": 0.0, "verzadiging": 0.0, "warmte": 0.0}
+NEUTRAAL_FOTO = {"draai": 0, "hoek": 0.0, "uitsnede": None, "belichting": 0.0, "contrast": 0.0, "schaduwen": 0.0, "lichte_delen": 0.0, "verzadiging": 0.0, "warmte": 0.0}
 NEUTRAAL_VIDEO = {"draai": 0, "van": None, "tot": None, "stil": False}
-GRENS = {"hoek": 45.0, "belichting": 2.0, "contrast": 1.0, "verzadiging": 1.0, "warmte": 1.0}
+GRENS = {"hoek": 45.0, "belichting": 2.0, "contrast": 1.0, "schaduwen": 1.0, "lichte_delen": 1.0, "verzadiging": 1.0, "warmte": 1.0}
 KWART = {1: 6, 6: 3, 3: 8, 8: 1, 2: 7, 7: 4, 4: 5, 5: 2}      # EXIF-stand na 90 graden rechtsom
 # wat 'Gegevens aanpassen' kan wijzigen: moet mee als je terug gaat naar (de bytes van) het origineel
 META_FOTO = ["-DateTimeOriginal", "-CreateDate", "-OffsetTime", "-OffsetTimeOriginal", "-OffsetTimeDigitized", "-GPS:all", "-XMP:City", "-XMP:Country",
@@ -63,14 +63,18 @@ def alleen_draaien(r):
 
 def pas_toe(arr, r):
     """De pixelformule; static/bewerken.js moet precies hetzelfde rekenen. uint8 RGB in en uit."""
-    b, c, s, w = (float(r[k]) for k in ("belichting", "contrast", "verzadiging", "warmte"))
-    if not (b or c or s or w):
+    b, c, sh, ld, s, w = (float(r.get(k, 0.0)) for k in ("belichting", "contrast", "schaduwen", "lichte_delen", "verzadiging", "warmte"))
+    if not (b or c or sh or ld or s or w):
         return arr
     uit = np.empty_like(arr)
     maal = np.array([1 + 0.18 * w, 1, 1 - 0.18 * w], np.float32) * np.float32(2.0 ** b)
     lumw = np.array([0.2126, 0.7152, 0.0722], np.float32)
     for y in range(0, arr.shape[0], 512):                  # in stroken: ook 200 MP past in het geheugen
         a = arr[y:y + 512].astype(np.float32) / 255 * maal
+        if sh or ld:
+            x = np.clip(a @ lumw, 0.0, 1.0)
+            g = np.exp2(np.float32(1.4 * sh) * (1.0 - x) ** 2 + np.float32(0.65 * ld) * (x ** 2))
+            a = a * g[..., None]
         a = (a - 0.5) * np.float32(1 + c) + 0.5
         lum = (a @ lumw)[..., None]
         a = lum + (a - lum) * np.float32(1 + s)
