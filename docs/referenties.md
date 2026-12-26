@@ -38,3 +38,8 @@ Onderzocht voor de bewerkmodus in LTC Foto's (vanilla JS + pywebview, offline, z
 - **Immich** (AGPL): alleen het idee en de meettabel van modellen gebruikt, geen code. https://docs.immich.app/features/searching
 - Ronde 2: **SigLIP 2** (Google), snelle versie ViT-B-16: in de tabel van Immich 75,3% voor Nederlands bij 5,8 ms per opdracht; de zwaarste 80,1% bij 107,7 ms. Draaien met **onnxruntime** (MIT). Licentie van het model nog controleren bij het downloaden.
 - Ronde 3: **RapidOCR** (Apache 2.0), werkt offline met onnxruntime.
+
+## Auto in de foto-editor (26 dec 2026)
+- Eigen recept (`berekenAutoVanPixels` in `static/bewerken.js`). Afgesteld op een steekproef echte foto's, getest op 266 foto's die daar niet bij zaten: goede foto's zelf 1,5 en 3 stops donkerder of 0,6 geler/blauwer gemaakt en gekeken of Auto terugkomt bij het origineel.
+- Afgewezen na meting: een recept met Gray-Edge, blokdetectie en zonnestand (verslag van een AI-onderzoek). Veranderde goede foto's te veel en vond kunstmatige zwemen niet. Blokjes meten kan niet op een beeld van 256 px.
+- Leerpunt: het lichtste 1% scheidt een avondfoto met lampen van een te donkere dagfoto. Een nacht zonder lichtpunten is er in pixels niet van te onderscheiden.

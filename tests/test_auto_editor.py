@@ -104,7 +104,17 @@ def _maak_testbeelden():
     bw = np.clip(35 + 170 * (xx / W) + 20 * np.sin(yy * 0.09) + rng.normal(0, 7, (H, W)), 0, 255).astype(np.uint8)
     zw = np.stack([bw, bw, bw], axis=-1)
 
+    # 26 dec: te donkere dagfoto's (goede foto, 1,5 en 3 stops te weinig licht) en een blauwe lucht boven een gekleurde voorgrond
+    onder = lambda st: np.clip(255 * ((goed / 255.0) ** 2.2 * 2.0 ** -st) ** (1 / 2.2) + ruis(1.5), 0, 255).astype(np.uint8)
+    lucht = np.zeros((H, W, 3), np.float32)
+    lucht[:120] = np.array([95, 150, 215]) + (yy[:120, :, None] / 120) * 35
+    lucht[120:] = np.array([150, 140, 95]) + np.sin(xx[120:, :, None] * 0.1) * 30
+    lucht = np.clip(lucht + ruis(6), 0, 255).astype(np.uint8)
+
     return {
+        "donker_1_5": onder(1.5),
+        "donker_3": onder(3.0),
+        "blauwe_lucht": lucht,
         "tegenlicht": tl,
         "goed": goed,
         "zonsondergang": zon,
@@ -193,9 +203,19 @@ def test_auto_op_alle_testbeelden():
                 rb0 = float(np.mean(arr[..., 0].astype(float) - arr[..., 2].astype(float)))
                 rb1 = float(np.mean(uit[..., 0].astype(float) - uit[..., 2].astype(float)))
                 assert rb1 >= 0.9 * rb0, f"zonsondergang R-B {rb1:.1f} < 90% van {rb0:.1f}: {auto}"
-            elif naam in ("nacht_lamp", "nacht_zonder"):
+            elif naam == "nacht_lamp":
                 delta = float(np.median(l1) - np.median(l0))
                 assert delta <= 15.0, f"{naam} mediaan {delta:+.1f} (> 15): {auto}"
+            elif naam == "nacht_zonder":
+                # Bewuste keuze (26 dec): zonder één lichtpunt is nacht in cijfers gelijk aan een veel te donkere dagfoto.
+                # Zulke nachtfoto's zijn zeldzaam, dus Auto maakt lichter, maar het beeld blijft wel donker.
+                assert np.median(l1) <= 80, f"{naam} mediaan {np.median(l1):.0f} (> 80): {auto}"
+            elif naam.startswith("donker_"):
+                doel = beelden["goed"].astype(float)
+                f0, f1 = np.abs(arr - doel).mean(), np.abs(uit - doel).mean()
+                assert f1 <= 0.55 * f0, f"{naam}: afstand tot de goede foto {f0:.0f} -> {f1:.0f}: {auto}"
+            elif naam == "blauwe_lucht":
+                assert abs(auto["warmte"]) <= 0.05, f"blauwe lucht krijgt een kleurcorrectie: {auto}"
             elif naam == "blauw_zweem":
                 br0 = float(np.mean(arr[..., 2].astype(float) - arr[..., 0].astype(float)))
                 br1 = float(np.mean(uit[..., 2].astype(float) - uit[..., 0].astype(float)))
