@@ -25,6 +25,7 @@
         <input id="zoek" type="text" enterkeyhint="search" placeholder="Zoek op plaats, datum, video, WhatsApp, map…" aria-label="Zoeken in al je foto's" aria-expanded="false" aria-controls="zoekpaneel" autocomplete="off" spellcheck="false" maxlength="200">
         <button id="zoekwis" class="kwis" type="button" aria-label="Zoeken wissen" title="Wissen (Esc)" hidden><svg class="icoon" width="16" height="16" aria-hidden="true"><use href="/static/iconen.svg#i-sluit"></use></svg></button>
       </label>
+      <button id="editorknop" class="knop keditor" type="button" aria-pressed="false" title="Foto's aanpassen, weggooien en nakijken"></button>
       <div id="zoekpaneel" class="kzoekpaneel" aria-label="Snel kiezen" hidden></div>
     </div>
     <main id="raster" class="kraster" aria-live="polite"><div class="kleegstaat"><svg class="icoon kico" width="88" height="69" aria-hidden="true"><use href="/static/iconen.svg#i-leeg"></use></svg><p>Kies links een map om te beginnen.</p></div></main>
@@ -40,8 +41,9 @@
       <span id="b-stand" class="bstand" aria-live="polite" hidden></span>
     </div>
     <div class="kpil kpil-rechts">
+      <button id="editorgroot" class="knop stil keditor" type="button" aria-pressed="false" title="Foto's aanpassen, weggooien en nakijken"></button>
       <button id="panelenknop" class="knop stil ktekstknop" type="button" aria-pressed="false" aria-label="Panelen verbergen" title="Panelen verbergen / tonen (Tab)">Panelen verbergen</button>
-      <button id="bewerkknop" class="knop stil krond" type="button" aria-pressed="false" aria-label="Bewerken" title="Bewerken (E)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-bewerk"></use></svg></button>
+      <button id="bewerkknop" class="knop stil ktekstknop" type="button" aria-pressed="false" aria-label="Bewerken" title="Bewerken (E)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-bewerk"></use></svg>Bewerken</button>
       <button id="draaiknop" class="knop stil krond" type="button" aria-label="90° draaien" title="90° draaien (R)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-draai"></use></svg></button>
       <button id="infoknop" class="knop stil krond" type="button" aria-pressed="false" aria-label="Info" title="Gegevens tonen / verbergen (I)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-info"></use></svg></button>
       <button id="diaknop" class="knop stil krond" type="button" aria-pressed="false" aria-label="Diavoorstelling" title="Diavoorstelling (S)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-dia"></use></svg></button>
@@ -72,7 +74,7 @@
     <dt>Dubbelklik (foto)</dt><dd>Zoom 1× ↔ 2,5× rond klikpunt</dd>
     <dt><kbd>1</kbd> / <kbd>0</kbd></dt><dd>100% (echte pixels) / passend maken</dd>
     <dt><kbd>R</kbd></dt><dd>Foto/video 90° draaien (bewerkmodus: opgeslagen)</dd>
-    <dt><kbd>E</kbd></dt><dd>Bewerkmodus openen of sluiten</dd>
+    <dt><kbd>E</kbd></dt><dd>Foto bewerken of sluiten (zet Editor aan)</dd>
     <dt><kbd>A</kbd></dt><dd>Automatisch verbeteren (bewerkmodus, foto)</dd>
     <dt><kbd>C</kbd></dt><dd>Bijsnijden (Enter bevestigt, Esc annuleert)</dd>
     <dt><kbd>\</kbd></dt><dd>Ingedrukt houden voor origineel (bewerkmodus)</dd>
@@ -87,7 +89,7 @@
     <dt><kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd></dt><dd>Video 5 s terug / vooruit</dd>
     <dt><kbd>J</kbd> / <kbd>L</kbd> / <kbd>M</kbd></dt><dd>Video 10 s terug / vooruit / dempen</dd>
     <dt><kbd>↑</kbd> / <kbd>↓</kbd></dt><dd>Volume (bij video) of verschuiven</dd>
-    <dt><kbd>Delete</kbd></dt><dd>Weggooien naar quarantaine</dd>
+    <dt><kbd>Delete</kbd></dt><dd>Weggooien naar quarantaine (alleen met Editor aan)</dd>
     <dt><kbd>?</kbd></dt><dd>Dit overzicht openen of sluiten</dd>
   </dl>
   <form method="dialog" class="kdialoogknoppen">

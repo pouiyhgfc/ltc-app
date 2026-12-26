@@ -66,6 +66,44 @@ function toast(t) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { d.hidden = true; }, 3000);
 }
 
+// ---------- 26 dec: bekijken of editor ----------
+// Elke start begint in bekijken: alleen kijken en zoeken. Editor zet aanpassen, weggooien, filmstrip en icoontjes aan.
+let editor = false, metaVraag = 0;
+function zetEditor(aan) {
+  editor = !!aan;
+  document.body.classList.toggle("editor", editor);
+  for (const id of ["editorknop", "editorgroot"]) {
+    const k = $(id);
+    k.setAttribute("aria-pressed", String(editor));
+    k.replaceChildren(icoon(editor ? "check" : "potlood", 18), editor ? "Klaar" : "Editor");
+  }
+  if (editor) { $("toast").hidden = true; tekenMeta(); if (groot()) tekenStrip(); }
+  else {
+    if (Bewerk.actief) { Bewerk.verlaat(); toonGroot(index); }
+    if (panelenVerborgen) schakelPanelen(false);
+    sel = new Set(); $("raster").querySelectorAll(".kfoto.sel").forEach((k) => k.classList.remove("sel"));
+  }
+  requestAnimationFrame(() => { if (!groot()) return; if (Bewerk.actief) Bewerk.herschaal(); else pasBeeld(true); });
+}
+const alleenEditor = () => { if (!editor) toast("Zet eerst Editor aan"); return editor; };
+
+// Klein icoon als het bestand zelf een datum of plaats heeft. Geen icoon = ontbreekt.
+async function tekenMeta() {
+  if (!editor || !items.length) return;
+  const nr = ++metaVraag, lijst = items;
+  let zonder;
+  try { zonder = new Set((await API.post("/api/kijk/zonder_datum", { paden: lijst.map((it) => it.pad) })).paden); } catch (e) { return; }
+  if (nr !== metaVraag || lijst !== items) return;
+  for (const k of $("raster").querySelectorAll(".kfoto")) {
+    const it = items[Number(k.dataset.i)], oud = k.querySelector(".kmeta");
+    if (oud) oud.remove();
+    if (!it) continue;
+    const datum = !zonder.has(it.pad), plek = !!it.gps;
+    if (datum || plek) k.append(el("span", { class: "kmeta", title: `In het bestand: ${[datum && "datum", plek && "plaats"].filter(Boolean).join(" en ")}` },
+      datum ? icoon("datum", 13) : null, plek ? icoon("locatie", 13) : null));
+  }
+}
+
 // ---------- mappenlijst ----------
 function zetZijbalk(open_) {
   const app = $("kijkapp"), knop = $("zijbalkknop"), sluier = $("ksluier");
@@ -209,6 +247,7 @@ function tekenRaster() {
         it.waarom ? el("span", { class: "kwaarom", title: it.waarom }, it.waarom) : null);
     }))))
     : Zoek.actief ? [] : [legeStaat("leeg", "Deze map is leeg.", 88)]));
+  tekenMeta();
 }
 
 function klikRasterFoto(e) {
@@ -216,7 +255,7 @@ function klikRasterFoto(e) {
   if (!knop) return;
   const i = Number(knop.dataset.i), it = items[i];
   if (!it) return;
-  if (e.ctrlKey || e.metaKey) {
+  if (editor && (e.ctrlKey || e.metaKey)) {
     if (sel.has(it.pad)) sel.delete(it.pad); else sel.add(it.pad);
     knop.classList.toggle("sel", sel.has(it.pad));
     return;
@@ -802,7 +841,7 @@ function verwerkToets(e) {
   }
   const k = e.key;
   if (k === "?") { e.preventDefault(); schakelHelp(); return; }
-  if (k === "Tab" && groot()) { e.preventDefault(); schakelPanelen(); return; }
+  if (k === "Tab" && groot() && editor) { e.preventDefault(); schakelPanelen(); return; }
   if (groot() && Bewerk.actief && Bewerk.toets(e)) return;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "z" || k === "Z")) { e.preventDefault(); maakOngedaan(); return; }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -814,7 +853,7 @@ function verwerkToets(e) {
       let paden = [...sel];
       const f = document.activeElement;
       if (!paden.length && f && f.classList && f.classList.contains("kfoto")) paden = [f.dataset.pad];
-      if (paden.length) { e.preventDefault(); weggooi(paden); }
+      if (paden.length) { e.preventDefault(); if (alleenEditor()) weggooi(paden); }
     }
     return;
   }
@@ -833,10 +872,10 @@ function verwerkToets(e) {
     i: () => schakelInfo(),
     r: draaiBeeld,
     s: () => schakelDia(),
-    h: () => schakelStrip(),
+    h: () => { if (editor) schakelStrip(); },
     f: () => schakelVolscherm(),
-    e: () => { if (items[index]) { if (panelenVerborgen) schakelPanelen(false); $("draaiknop").hidden = true; Bewerk.open(items[index]); } },
-    Delete: () => { if (items[index]) weggooi([items[index].pad]); },
+    e: () => { if (items[index]) { if (!editor) zetEditor(true); if (panelenVerborgen) schakelPanelen(false); $("draaiknop").hidden = true; Bewerk.open(items[index]); } },
+    Delete: () => { if (items[index] && alleenEditor()) weggooi([items[index].pad]); },
   };
   const fn = acties[k] || acties[k.toLowerCase()];
   if (fn) { e.preventDefault(); fn(); }
@@ -846,6 +885,7 @@ function verwerkToets(e) {
 $("raster").addEventListener("click", klikRasterFoto);
 $("strip").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (b) toonGroot(Number(b.dataset.i)); });
 $("terug").addEventListener("click", sluitGroot);
+for (const id of ["editorknop", "editorgroot"]) $(id).addEventListener("click", () => zetEditor(!editor));
 $("verkenner").addEventListener("click", async () => {
   if (!items[index]) return;
   const k = $("verkenner"); k.disabled = true;
@@ -925,6 +965,7 @@ Bewerk.init({
 
 // ---------- start ----------
 (async () => {
+  zetEditor(false);
   $("raster").dataset.maat = rasterMaat;
   try { boom = await API.get("/api/bib/boom"); } catch (e) { boom = []; }
   tekenMappen();

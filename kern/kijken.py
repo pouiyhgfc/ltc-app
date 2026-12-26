@@ -19,6 +19,15 @@ def in_bib(cfg, pad):
     return p
 
 
+def zonder_datum(cfg, paden):
+    """Welke van deze bestanden hebben zelf geen opnamedatum? (De app schat die dan uit de naam of de bestandstijd.)"""
+    from . import datumherstel, metacache
+    bib = os.path.normcase(os.path.abspath(cfg["bibliotheek"])) + os.sep
+    paden = [p for p in (paden if isinstance(paden, list) else []) if isinstance(p, str) and os.path.normcase(os.path.abspath(p)).startswith(bib) and media.is_media(p) and os.path.isfile(p)]
+    metas = metacache.lees(cfg, paden)
+    return [p for p in paden if not datumherstel.heeft_datum(p, media.meta_van(metas, p))]
+
+
 def sleutel(pad):
     p = os.path.realpath(pad)
     st = os.stat(p)
