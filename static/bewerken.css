@@ -68,6 +68,23 @@ body.kijk .bklap { display: none; }
   border-top: 1px solid rgba(255, 255, 255, .08);
 }
 
+/* ---- Auto-blok bovenaan het paneel ---- */
+.bauto-blok {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+.bauto-knop {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 22px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bschuif[hidden] { display: none; }
+
 /* ---- schuifjes (stijl van foto-bewerken.html) ---- */
 .bschuif {
   display: flex;
