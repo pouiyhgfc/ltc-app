@@ -137,9 +137,27 @@ def test_standen(page):
     page.screenshot(path=os.path.join(TMP, "stand_kijk_groot.png"))
     page.keyboard.press("Delete"); page.wait_for_timeout(400)
     expect(page.locator("#teller")).to_have_text("1 van 5")
+    # 27 dec: wat er altijd staat blijft op zijn plek, ook als Editor er knoppen bij zet
+    vast = lambda: [round(page.locator(k).bounding_box()["x"]) for k in ("#infoknop", "#diaknop", "#volscherm", "#editorgroot")]
+    plek = vast()
     page.locator("#editorgroot").click()
     for k in beheer:
         expect(page.locator(k)).to_be_visible()
+    page.wait_for_timeout(300)
+    assert vast() == plek, "knoppen verschuiven bij Editor"
+    pan = lambda: round(page.locator("#panelenknop").bounding_box()["x"])
+    x = pan(); page.locator("#panelenknop").click(); page.wait_for_timeout(300)
+    assert pan() == x, "Panelen tonen staat ergens anders dan Panelen verbergen"
+    page.locator("#panelenknop").click()
+    # na een klik met de muis en een pijltoets: geen ring op de knop, en de spatiebalk drukt hem niet nog eens in
+    page.locator("#strip button").nth(1).click(); page.keyboard.press("ArrowLeft")
+    expect(page.locator("#teller")).to_have_text("1 van 5")
+    assert page.locator(":focus-visible").count() == 0, "er blijft een ring hangen"
+    page.locator("#infoknop").click(); page.keyboard.press(" ")
+    expect(page.locator("#info")).to_be_visible()
+    page.locator("#infoknop").click()
+    page.wait_for_timeout(300)
+    assert len({b["width"] for b in (page.locator("#strip button").nth(i).bounding_box() for i in range(5))}) == 1, "gekozen foto onderin is breder"
     expect(page.locator("#editorgroot")).to_have_text("Klaar")
     page.screenshot(path=os.path.join(TMP, "stand_editor_groot.png"))
     page.locator("#bewerkknop").click()

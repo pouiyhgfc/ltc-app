@@ -41,16 +41,17 @@
       <span id="b-stand" class="bstand" aria-live="polite" hidden></span>
     </div>
     <div class="kpil kpil-rechts">
-      <button id="editorgroot" class="knop stil keditor" type="button" aria-pressed="false" title="Foto's aanpassen, weggooien en nakijken"></button>
+      <!-- van rechts af gelezen: wat er altijd staat schuift nooit; Editor voegt links knoppen toe -->
+      <button id="draaiknop" class="knop stil krond" type="button" aria-label="90° draaien" title="90° draaien (R)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-draai"></use></svg></button>
+      <button id="weg" class="knop stil krond" type="button" aria-label="Weggooien" title="Weggooien (Delete)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-weg"></use></svg></button>
+      <button id="verkenner" class="knop stil krond" type="button" aria-label="Toon in Verkenner" title="Toon in Verkenner"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-openmap"></use></svg></button>
+      <button id="helpknop" class="knop stil krond" type="button" aria-label="Sneltoetsen" title="Sneltoetsen (?)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-vraag"></use></svg></button>
       <button id="panelenknop" class="knop stil ktekstknop" type="button" aria-pressed="false" aria-label="Panelen verbergen" title="Panelen verbergen / tonen (Tab)">Panelen verbergen</button>
       <button id="bewerkknop" class="knop stil ktekstknop" type="button" aria-pressed="false" aria-label="Bewerken" title="Bewerken (E)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-bewerk"></use></svg>Bewerken</button>
-      <button id="draaiknop" class="knop stil krond" type="button" aria-label="90° draaien" title="90° draaien (R)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-draai"></use></svg></button>
       <button id="infoknop" class="knop stil krond" type="button" aria-pressed="false" aria-label="Info" title="Gegevens tonen / verbergen (I)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-info"></use></svg></button>
       <button id="diaknop" class="knop stil krond" type="button" aria-pressed="false" aria-label="Diavoorstelling" title="Diavoorstelling (S)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-dia"></use></svg></button>
       <button id="volscherm" class="knop stil krond" type="button" aria-pressed="false" aria-label="Volledig scherm" title="Volledig scherm (F)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-vol"></use></svg></button>
-      <button id="verkenner" class="knop stil krond" type="button" aria-label="Toon in Verkenner" title="Toon in Verkenner"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-openmap"></use></svg></button>
-      <button id="helpknop" class="knop stil krond" type="button" aria-label="Sneltoetsen" title="Sneltoetsen (?)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-vraag"></use></svg></button>
-      <button id="weg" class="knop stil krond" type="button" aria-label="Weggooien" title="Weggooien (Delete)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="/static/iconen.svg#i-weg"></use></svg></button>
+      <button id="editorgroot" class="knop stil keditor" type="button" aria-pressed="false" title="Foto's aanpassen, weggooien en nakijken"></button>
     </div>
   </div>
   <aside id="info" class="kinfo" aria-label="Bestandsgegevens" hidden></aside>

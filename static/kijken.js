@@ -829,8 +829,10 @@ function toonGroot(i) {
 
 function tekenStrip() {
   const strip = $("strip");
+  let vloeiend = !!strip.querySelector("button.aan") && !document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (strip.dataset.map !== bron || strip.childElementCount !== items.length) {
     strip.dataset.map = bron;
+    vloeiend = false;                                                  // nieuwe map: meteen op de goede plek
     vul(strip, items.map((it, j) => el("button", { type: "button", "data-i": String(j), "data-pad": it.pad, title: it.naam }, kijkThumb(it.pad, it.naam))));
   }
   const oud = strip.querySelector("button.aan");
@@ -838,7 +840,7 @@ function tekenStrip() {
   const b = strip.children[index];
   if (b) {
     b.classList.add("aan");
-    strip.scrollLeft = b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2;
+    strip.scrollTo({ left: b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2, behavior: vloeiend ? "smooth" : "instant" });
   }
 }
 
@@ -945,6 +947,12 @@ $("raster").addEventListener("scroll", () => {
 window.addEventListener("resize", () => { if (groot()) { if (Bewerk.actief) Bewerk.herschaal(); else pasBeeld(); } });
 if (window.ResizeObserver) new ResizeObserver(() => { if (groot()) { if (Bewerk.actief) Bewerk.herschaal(); else pasBeeld(); } }).observe($("podium"));
 document.addEventListener("keydown", verwerkToets);
+// 27 dec: na een klik met de muis houdt de knop de focus niet vast. Anders krijgt hij bij de eerste pijltoets een oranje ring,
+// en drukt de spatiebalk hem nog een keer in. Met Tab en Enter (detail 0) blijft de focus wel staan.
+document.addEventListener("click", (e) => {
+  const k = e.detail && e.target.closest ? e.target.closest("button") : null;
+  if (k && k === document.activeElement && !k.classList.contains("kfoto") && !k.closest("dialog")) k.blur();
+});
 
 Zoek.init({
   toast, opslag,

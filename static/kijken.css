@@ -9,7 +9,7 @@ html, body.kijk { height: 100%; margin: 0; overflow: hidden; background: var(--a
 .kmerk { font-family: var(--kop); color: var(--tekst); font-weight: 500; font-size: 22px; padding: 0 var(--a3) var(--a4); letter-spacing: -.005em; }
 
 /* ---- knoppen & focus ---- */
-body.kijk .knop { display: inline-flex; align-items: center; justify-content: center; gap: var(--a2); min-height: 40px; padding: 0 var(--a4); border-radius: var(--r); white-space: nowrap; transition: background var(--snel), color var(--snel), filter var(--snel), transform var(--snel); }
+body.kijk .knop { display: inline-flex; align-items: center; justify-content: center; gap: var(--a2); min-height: 40px; padding: 0 var(--a4); border-radius: var(--r); white-space: nowrap; transition: background var(--midden) var(--curve), color var(--midden) var(--curve), filter var(--midden) var(--curve), transform var(--midden) var(--curve); }
 body.kijk .knop:hover:not(:disabled) { background: var(--hover); color: var(--tekst); }
 body.kijk .knop.hoofd:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 body.kijk .knop:active:not(:disabled) { transform: scale(.98); }
@@ -18,8 +18,11 @@ body.kijk .knop:disabled { opacity: .45; cursor: not-allowed; }
 body.kijk .knop[hidden], .kbovenin button[hidden] { display: none; }
 body.kijk .knop.krond { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 0; color: var(--tekst); }
 body.kijk .knop.ktekstknop { min-height: 44px; padding: 0 var(--a4); border-radius: 22px; border: 0; color: var(--tekst); font-size: 14px; font-weight: 500; }
-body.kijk .kpil .knop:hover:not(:disabled) { background: var(--aan); }
-body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: var(--tekst); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent); }
+/* 27 dec: aan of muis erop = een rustig licht vlak. Oranje blijft over voor de hoofdknop en voor bedienen met Tab. */
+body.kijk .knop, body.kijk .knop:hover:not(:disabled) { border-color: transparent; }
+body.kijk .kpil .knop:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
+body.kijk .kpil .knop[aria-pressed="true"], body.kijk .keditor[aria-pressed="true"] { background: rgba(255, 255, 255, .15); color: var(--tekst); font-weight: 500; }
+body.kijk .kpil .knop[aria-pressed="true"]:hover, body.kijk .keditor[aria-pressed="true"]:hover { background: rgba(255, 255, 255, .2); }
 
 /* ---- mappenlijst (stijl A) ---- */
 .kmappen { background: var(--zijbalk); border-right: 1px solid var(--lijn); display: flex; flex-direction: column; min-height: 0; padding: var(--a5) 14px var(--a5); gap: var(--a2); }
@@ -27,7 +30,7 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 .kzoekvak { display: flex; align-items: center; gap: 10px; min-height: 46px; max-width: 720px; padding: 0 var(--a2) 0 var(--a4); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow var(--snel); border-radius: var(--r); background: var(--vlak); color: var(--zacht); }
 .kzoekvak input { min-width: 0; flex: 1; padding: 0; border: 0; outline: 0; background: transparent; color: var(--tekst); font: 400 15px var(--romp); }
 .kzoekvak input::placeholder { color: var(--zacht); opacity: 1; }
-.kzoekvak:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent); }
+.kzoekvak:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
 .kwis { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; border: 0; border-radius: 50%; background: transparent; color: var(--zacht); cursor: pointer; }
 .kwis:hover { background: var(--hover); color: var(--tekst); }
 .kwis[hidden] { visibility: hidden; }
@@ -67,7 +70,7 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 .krasterkop-acties { display: flex; align-items: center; gap: var(--a2); flex-wrap: wrap; }
 .kmaten { display: inline-flex; gap: var(--a1); flex: none; }
 .kmaten .knop { padding: 0 var(--a3); font-size: var(--t2); min-width: 40px; min-height: 40px; background: var(--vlak); }
-.kmaten .knop[aria-pressed="true"] { background: var(--aan); color: var(--tekst); border-color: var(--accent); }
+body.kijk .kmaten .knop[aria-pressed="true"] { background: rgba(255, 255, 255, .15); color: var(--tekst); }
 #mapweg { min-height: 40px; padding: 0 var(--a3); }
 #raster[data-maat="s"] { --duim: 110px; }
 #raster[data-maat="m"] { --duim: 148px; }
@@ -116,7 +119,9 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 .kgroot.panelen-weg .konder,
 .kgroot.panelen-weg .kinfo,
 .kgroot.panelen-weg .bpaneel { opacity: 0; pointer-events: none; visibility: hidden; }
-.kgroot.panelen-weg .kpil-rechts > :not(#panelenknop) { display: none; }
+.kgroot.panelen-weg .kpil-rechts { background: transparent; box-shadow: none; pointer-events: none; }        /* de knop blijft op zijn plek */
+.kgroot.panelen-weg .kpil-rechts > :not(#panelenknop) { visibility: hidden; }
+body.kijk .kgroot.panelen-weg #panelenknop { pointer-events: auto; background: var(--zweef); box-shadow: var(--schaduw2), var(--zweefrand); }
 
 /* ---- tijdens slepen aan schuif: overige panelen 30% ---- */
 .kgroot.sleept-schuif .kpil-links,
@@ -150,9 +155,9 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 .kgroot.bewerk-open .vbalk { right: 328px; }
 .kvideo.verberg .vbalk { opacity: 0; pointer-events: none; }
 .vbalk button { background: transparent; border: 0; color: var(--tekst); font: inherit; min-width: 40px; height: 40px; cursor: pointer; padding: 0 6px; border-radius: var(--r); display: inline-flex; align-items: center; justify-content: center; transition: background var(--snel), transform var(--snel); }
-.vbalk button:hover { background: var(--aan); }
+.vbalk button:hover { background: rgba(255, 255, 255, .08); }
 .vbalk button:active { transform: scale(.96); }
-.vbalk button[aria-pressed="true"] { background: var(--vlak2); color: var(--accent); }
+.vbalk button[aria-pressed="true"] { background: rgba(255, 255, 255, .15); }
 .vbalk .vsnel { font-size: var(--t2); min-width: 44px; font-variant-numeric: tabular-nums; }
 #vtijd { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: var(--t2); color: var(--zacht); }
 #vlijn { position: relative; flex: 1; height: 22px; cursor: pointer; touch-action: none; }
@@ -175,9 +180,9 @@ body.kijk .kpil .knop[aria-pressed="true"] { background: var(--vlak2); color: va
 /* ---- zwevende filmstrip ---- */
 .kstrip { max-width: 100%; display: flex; align-items: center; gap: 6px; padding: var(--a2); border-radius: 18px; overflow-x: auto; background: var(--zweef); box-shadow: var(--schaduw2), var(--zweefrand); transition: opacity var(--midden) var(--curve); }
 .kstrip[hidden] { display: none; }
-.kstrip button { flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--r); overflow: hidden; background: var(--vlak2); cursor: pointer; opacity: .55; transition: opacity var(--snel), width var(--midden) var(--curve); }
+.kstrip button { flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--r); overflow: hidden; background: var(--vlak2); cursor: pointer; opacity: .5; transition: opacity var(--rustig) var(--curve), box-shadow var(--rustig) var(--curve); }
 .kstrip button:hover { opacity: .9; }
-.kstrip button.aan { width: 62px; opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
+.kstrip button.aan { opacity: 1; box-shadow: 0 0 0 2px rgba(255, 255, 255, .92); }        /* even breed als de rest: niets verspringt */
 .kstrip img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* ---- dialogen & toast ---- */
@@ -229,9 +234,14 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--lijn); bo
 /* 26 dec: bekijken (standaard) en editor */
 .kzoekbalk { display: flex; align-items: center; gap: var(--a3); }
 .kzoekvak { flex: 1; }
-.keditor { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.keditor { gap: 8px; flex: none; min-width: 108px; }                                      /* Editor en Klaar even breed */
 #editorknop { min-height: 46px; margin-left: auto; }
-.keditor[aria-pressed="true"] { border-color: var(--accent); }
+body.kijk #editorgroot { min-height: 44px; border-radius: 22px; font-size: 14px; font-weight: 500; }
+body.kijk #panelenknop { min-width: 158px; }
+body.editor .kpil-rechts > :is(#draaiknop, #weg, #verkenner, #helpknop, #panelenknop, #bewerkknop) { animation: kerbij var(--rustig) var(--curve); }
+body.editor .kstrip, .bgereedschap { animation: komhoog var(--rustig) var(--curve); }
+@keyframes kerbij { from { opacity: 0; } }
+@keyframes komhoog { from { opacity: 0; transform: translateY(8px); } }
 body:not(.editor) :is(#mapweg, #autogroep, #panelenknop, #bewerkknop, #draaiknop, #verkenner, #helpknop, #weg, #strip, .kmeta) { display: none; }
 body:not(.editor) .kgroot .vbalk { bottom: 20px; }
 #bewerkknop { display: inline-flex; align-items: center; gap: 6px; }
