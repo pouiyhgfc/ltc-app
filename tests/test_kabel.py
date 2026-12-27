@@ -59,6 +59,15 @@ def test_script_in_echte_shell(tmp_path, toybox, schil):
     with pytest.raises(t.TelefoonFout, match="ondertussen veranderd"):
         tel.verwijder_veel([(werk[2][1], werk[2][2]), (b, 99), (f"{r}/al weg", 5), (werk[5][1], werk[5][2])], ok.append, GEEN_STOP)
     assert ok == [0, 2, 3] and os.path.exists(b) and not os.path.exists(werk[2][1]) and not os.path.exists(werk[5][1])
+    # twee even grote foto's naar dezelfde plek: de tweede blijft staan en telt niet als gelukt
+    p, q = _maak(f"{r}/p/foto", b"111"), _maak(f"{r}/q/foto", b"222")
+    ok.clear()
+    with pytest.raises(t.TelefoonFout, match="bestaat op de telefoon al"):
+        tel.verplaats_veel([(p, f"{r}/z/foto", 3), (q, f"{r}/z/foto", 3)], ok.append, GEEN_STOP)
+    assert ok == [0] and open(f"{r}/z/foto", "rb").read() == b"111" and open(q, "rb").read() == b"222"
+    # een plek die in hetzelfde rijtje eerst vrijkomt mag wel
+    ok.clear(); tel.verplaats_veel([(f"{r}/z/foto", f"{r}/z/weg", 3), (q, f"{r}/z/foto", 3)], ok.append, GEEN_STOP)
+    assert ok == [0, 1] and open(f"{r}/z/weg", "rb").read() == b"111" and open(f"{r}/z/foto", "rb").read() == b"222"
 
 
 def test_bundels_passen(monkeypatch):

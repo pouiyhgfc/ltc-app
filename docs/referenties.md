@@ -57,4 +57,6 @@ Een tweede AI-verslag (alle drempels waren schattingen, geen bron geopend) is na
 - **adbutils** (MIT, 2.12.0): goede tweede keus, maar niet nodig. Gewone adb kan veel bestanden per opdracht aan, en een extra pakket moet ook in de installer.
 - Afgewezen: tar-stroom (geen controle per foto onderweg), meer overdrachten tegelijk (USB 2.0 zit al bijna vol), compressie (foto's zijn al gecomprimeerd; daarom `-Z`).
 - De telefoon heeft USB 2.0: boven ongeveer 30 tot 40 MB/s komt adb daar niet. Een andere kabel helpt dus niet.
+- Uitslag op de echte telefoon, per foto van 0,4 MB: erop 0,32 naar 0,11 s, ophalen 0,11 naar 0,04 s, verplaatsen 0,51 naar 0,07 s, verwijderen 0,18 naar 0,05 s. Grote foto's: 19 MB/s erop, 34 MB/s ophalen. De Galerij bijwerken duurt 10 s.
+- Daarna: ook op de telefoon zelf kost elk los programmaatje tijd. De groottes worden nu per 100 foto's in één keer opgevraagd, vóór en na het verplaatsen. De tijden uit de kabeltest zijn ook de basis van `kern/tijdschatting.py`.
 - Test: `tests/test_kabel.py` gebruikt de echte adb met een nagemaakte telefoon; `kabeltest.bat` meet op de echte telefoon met wegwerpbestanden.

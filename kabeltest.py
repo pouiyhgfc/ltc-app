@@ -1,5 +1,5 @@
 """Kabeltest: hoe snel gaan foto's over de kabel, oud tegen nieuw? Dubbelklik kabeltest.bat.
-Gebruikt alleen zelfgemaakte wegwerpbestanden in de map Pictures/LTC_testlab/kabeltest op je telefoon en ruimt die daarna op.
+Gebruikt alleen zelfgemaakte wegwerpbestanden in Pictures/LTC_testlab/kabeltest en Pictures/LTC_kabeltest op je telefoon en ruimt die op.
 Je eigen foto's worden niet gelezen, verplaatst of gewist. De uitslag staat ook in kabeltest.log."""
 import os, shutil, sys, tempfile, threading, time
 
@@ -7,6 +7,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
 from kern import plek
 GEGEVENS = plek.voorbereiden(HIER)
+from kern import tijdschatting
 from kern.config import laad_config
 from kern.telefoon import Telefoon, TelefoonFout
 
@@ -19,6 +20,8 @@ def meet(tel, groot=8, klein=120, oud=12, zeg=print):
     """Geeft {"tijden": {...}, "fouten": [...]}. Seconden per bestand, of MB/s bij groot."""
     from PIL import Image
     basis, tijden, fouten = f"{tel.root}/Pictures/LTC_testlab/kabeltest", {}, []
+    kijk = f"{tel.root}/Pictures/LTC_kabeltest"             # niet in LTC_testlab: daar staat .nomedia, dus die ziet de Galerij nooit
+    ruim = f"rm -rf -- '{basis}' '{kijk}'"
 
     def klok(naam, aantal, doe):
         t = time.perf_counter(); doe(); s = time.perf_counter() - t
@@ -39,7 +42,7 @@ def meet(tel, groot=8, klein=120, oud=12, zeg=print):
         niets = lambda *a: None
         gelijk = lambda a, b: os.path.isfile(b) and open(a, "rb").read() == open(b, "rb").read()
         try:
-            tel.shell(f"rm -rf -- '{basis}'")
+            tel.shell(ruim)
             wg, wk, wo = naar(g, "groot"), naar(k, "klein"), naar(o, "oud")
             zeg("1/6 Kleine foto's erop, oude manier...")
             klok("erop oud", oud, lambda: [tel.zetten(a, b) for a, b in wo])
@@ -71,21 +74,29 @@ def meet(tel, groot=8, klein=120, oud=12, zeg=print):
             zeg("6/6 Ziet de Galerij nieuwe en verplaatste foto's?")
             echt = os.path.join(d, "ltc_galerijtest.jpg")
             Image.new("RGB", (200, 150), (200, 90, 30)).save(echt)
-            ziet = lambda sub: any(f"/kabeltest/{sub}/" in x["pad"] for x in tel.galerij("LTC_testlab/kabeltest"))
-            tel.zetten(echt, f"{basis}/galerij/ltc_galerijtest.jpg")
+            ziet = lambda sub: any(f"/LTC_kabeltest/{sub}/" in x["pad"] for x in tel.galerij("LTC_kabeltest"))
+            tel.zetten(echt, f"{kijk}/galerij/ltc_galerijtest.jpg")
             tijden["galerij vanzelf"] = ziet("galerij")
             t = time.perf_counter(); tel.media_bijwerken(); tijden["galerij bijwerken duurt"] = time.perf_counter() - t
             tijden["galerij na bijwerken"] = ziet("galerij")
-            tel.verplaats(f"{basis}/galerij/ltc_galerijtest.jpg", f"{basis}/galerij2/ltc_galerijtest.jpg")
+            tel.verplaats(f"{kijk}/galerij/ltc_galerijtest.jpg", f"{kijk}/galerij2/ltc_galerijtest.jpg")
             tel.media_bijwerken()
             tijden["galerij na verplaatsen"] = ziet("galerij2") and not ziet("galerij")
         finally:
             try:
-                tel.shell(f"rm -rf -- '{basis}'")
+                tel.shell(ruim)
                 tel.media_bijwerken()
             except TelefoonFout:
                 zeg("Opruimen lukte niet (kabel los?). Draai de test nog een keer, dan ruimt hij op.")
     return {"tijden": tijden, "fouten": fouten}
+
+
+def tarief(t):
+    """Van de meting naar seconden per foto en MB per seconde, voor de tijdschatting in de app."""
+    los = lambda klein, mbs: round(max(0.005, klein - 0.4 / mbs), 4)
+    return {"erop": (los(t["erop nieuw"], t["MB/s erop"]), round(t["MB/s erop"], 1)),
+            "ophalen": (los(t["ophalen nieuw"], t["MB/s ophalen"]), round(t["MB/s ophalen"], 1)),
+            "verplaatsen": (round(t["verplaatsen nieuw"], 4), 0), "verwijderen": (round(t["verwijderen nieuw"], 4), 0)}
 
 
 def verslag(r):
@@ -108,7 +119,8 @@ def main():
     def zeg(x):
         print(x, flush=True); regels.append(str(x))
     try:
-        tel = Telefoon(laad_config(os.path.join(GEGEVENS, "config.json")))
+        cfg = laad_config(os.path.join(GEGEVENS, "config.json"))
+        tel = Telefoon(cfg)
         s = tel.toestel()
         if s["staat"] != "verbonden":
             zeg(s.get("melding") or "Telefoon niet gevonden. Sluit de kabel aan, ontgrendel je telefoon en probeer het opnieuw.")
@@ -117,6 +129,9 @@ def main():
         zeg(tel._run(["version"], serial=False)[1].split("\n")[1].strip())
         r = meet(tel, zeg=zeg)
         zeg(verslag(r))
+        if not r["fouten"]:
+            tijdschatting.bewaar_tarief(cfg, tarief(r["tijden"]))
+            zeg("De app gebruikt deze tijden voortaan voor zijn schatting.")
         return 1 if r["fouten"] else 0
     except Exception as e:
         zeg(f"Gestopt: {type(e).__name__}: {e}")

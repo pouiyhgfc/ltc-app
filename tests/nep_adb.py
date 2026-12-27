@@ -77,7 +77,7 @@ if a[:1] == ["shell"]:
             x = shlex.split(r)
             if not x:
                 continue
-            if x[0] in "vwg":
+            if x[0] in "vw":
                 if max_ is not None and n >= max_:            # kabel eruit midden in het script
                     st["breek_script_na"] = None; json.dump(st, open(ST, "w"))
                     fout("adb: error: closed")
@@ -86,23 +86,28 @@ if a[:1] == ["shell"]:
                 for q in x[2:]:
                     if q != "</dev/null":
                         os.makedirs(lokaal(q), exist_ok=True)
-            elif x[0] == "rm":
+            elif x[:2] == ["rm", "-rf"]:
                 shutil.rmtree(lokaal(x[3]), ignore_errors=True)
+            elif x[:2] == ["rm", "-f"]:
+                for q in x[3:]:
+                    if q[:1] == "/" and os.path.isfile(lokaal(q)):
+                        os.remove(lokaal(q))
             elif x[0] == ":":
                 open(lokaal(x[2]), "w").close()
-            elif x[0] == "g":
-                print("ltc", x[1], gr(lokaal(x[2])))
+            elif x[0] == "stat":
+                for q in x[3:]:
+                    if q[:1] == "/" and gr(lokaal(q)):
+                        sys.stdout.buffer.write(f"g{gr(lokaal(q))}|{q}\n".encode("utf-8"))
+            elif x[0] == "echo":
+                sys.stdout.buffer.write(b"ltc klaar\n")
             elif x[0] == "w":
-                q = lokaal(x[3]); g = gr(q)
-                if g == x[2]:
-                    os.remove(q)
-                print("ltc", x[1], "ok" if g in ("", x[2]) else "anders")
+                sys.stdout.buffer.write(f"ltc {x[1]} {'mis' if os.path.exists(lokaal(x[2])) else 'ok'}\n".encode())
             elif x[0] == "v":
-                s, d = lokaal(x[3]), lokaal(x[4]); g = gr(s)
-                u = ("ok" if gr(d) == x[2] else "weg") if not g else "anders" if g != x[2] else "bestaat" if os.path.exists(d) else "ok"
-                if u == "ok" and g:
-                    os.replace(s, d)
-                print("ltc", x[1], u)
+                a_, b_ = lokaal(x[2]), lokaal(x[3])
+                u = "bestaat" if os.path.exists(b_) and os.path.exists(a_) else "ok"
+                if u == "ok" and os.path.exists(a_):
+                    os.replace(a_, b_)
+                sys.stdout.buffer.write(f"ltc {x[1]} {u}\n".encode())
             else:
                 fout("nep-adb: scriptregel niet nagebootst: " + r)
         sys.exit(0)

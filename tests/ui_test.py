@@ -85,6 +85,8 @@ def route(pw, poort):
     expect(page.locator(".synclog")).to_be_visible()
     page.locator("#werk").get_by_role("button", name="Proefdraaien").click()
     expect(page.locator("#werk").get_by_role("button", name="Opnieuw proefdraaien")).to_be_visible(timeout=20000)
+    expect(page.locator("#werk")).to_contain_text("duurt ongeveer")          # 27 dec: tijdschatting in de proef
+    page.locator("#werk").get_by_text("duurt ongeveer").scroll_into_view_if_needed()
     page.screenshot(path=f"{UIT}/3-vangnet.png", full_page=True)
     # Vernieuwen (telefoon -> laptop) blijft kunnen, nu op eigen initiatief
     scherm(page, "importeren"); page.get_by_role("button", name="Vernieuwen").click()

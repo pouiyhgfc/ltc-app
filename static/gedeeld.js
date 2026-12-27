@@ -185,11 +185,11 @@ function ActieFlow(c, naam, opties = {}) {
     voortgang.classList.toggle("onzichtbaar", !toonVg);
     if (t.voortgang && t.voortgang.totaal) {
       balk.firstChild.style.width = Math.round((100 * t.voortgang.n) / t.voortgang.totaal) + "%";
-      vgTekst.textContent = `${t.voortgang.n} van ${t.voortgang.totaal}${t.voortgang.tekst ? " · " + t.voortgang.tekst : ""}`;
+      vgTekst.textContent = `${t.voortgang.n} van ${t.voortgang.totaal}${t.voortgang.rest ? " · " + t.voortgang.rest : ""}${t.voortgang.tekst ? " · " + t.voortgang.tekst : ""}`;
     }
     if (t.plan_id !== laatstePlan && t.samenvatting) {
       laatstePlan = t.plan_id;
-      tegels.replaceChildren(...Object.entries(t.samenvatting).map(([k, v]) => el("div", { class: "getal" }, el("strong", {}, v), el("span", {}, k))));
+      tegels.replaceChildren(...Object.entries(t.duur ? { ...t.samenvatting, "duurt ongeveer": t.duur } : t.samenvatting).map(([k, v]) => el("div", { class: "getal" }, el("strong", {}, v), el("span", {}, k))));
       const items = t.items || [];
       tabel.hidden = !items.length;
       tabel.replaceChildren(el("summary", {}, `Per bestand (${Math.min(items.length, 200)} van ${t.aantal_items || items.length})`),

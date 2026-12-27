@@ -2,6 +2,7 @@
 import os, sys, threading, time, traceback, uuid
 from datetime import datetime
 from kern.bestanden import schrijf_json_atomair, lees_json
+from kern import tijdschatting
 
 BEZIG = {"controleren", "proef", "uitvoeren", "nacontrole"}
 
@@ -61,6 +62,7 @@ class Taakbeheer:
         self._bewaar_lock = threading.RLock()   # beschermt self.taak tegen gelijktijdig lezen/schrijven
         self._stop = threading.Event()
         self._plannen = {}
+        self._klok, self._klok_start = None, 0
         self.taak = {"fase": "rust"}
         self._laatst_bewaard = 0
         self._herstel_onderbroken()
@@ -151,11 +153,24 @@ class Taakbeheer:
 
     def _vg(self, n, totaal, tekst=""):
         with self._bewaar_lock:
-            self.taak["voortgang"] = {"n": n, "totaal": totaal, "tekst": tekst}
+            self.taak["voortgang"] = {"n": n, "totaal": totaal, "tekst": tekst, **self._rest(n, totaal)}
             if tekst:
                 self._log(tekst)
                 self.taak["log"] = self.taak["log"][-1000:]
         self._bewaar()
+
+    def _rest(self, n, totaal):
+        """27 dec: "nog ongeveer 6 min". Zonder schatting vooraf (Sorteren e.d.) puur uit hoe het tot nu toe ging."""
+        if self.taak.get("fase") != "uitvoeren" or n >= totaal:
+            return {}
+        weg = time.monotonic() - self._klok_start
+        if self._klok:
+            sec = self._klok.rest(n, weg)
+        elif n >= 5 and weg >= 5:
+            sec = weg / n * (totaal - n)
+        else:
+            return {}
+        return {"rest": "nog " + ("" if sec < 50 else "ongeveer ") + tijdschatting.tekst(sec)}
 
     def _melding_fout(self, stap, e):
         from kern.telefoon import TelefoonFout
@@ -182,6 +197,9 @@ class Taakbeheer:
             plan.setdefault("items", [])
             self._plannen = {plan_id: plan}
             extra = {"waarschuwing": plan["waarschuwing"]} if plan.get("waarschuwing") else {}
+            plan["kosten"] = tijdschatting.kosten(self.ctx.cfg, actie.naam, plan["items"])
+            if plan["kosten"]:
+                extra["duur"] = tijdschatting.tekst(sum(plan["kosten"]) + tijdschatting.VAST.get(actie.naam, 0), kort=True)
             self._zet(fase="wacht", plan_id=plan_id, samenvatting=plan.get("samenvatting", {}),
                       items=plan["items"], melding=plan.get("melding", ""), **extra)
         except Gebruikersfout as e:                 # geweigerd met uitleg, niets mis
@@ -193,8 +211,16 @@ class Taakbeheer:
 
     def _uitvoeren(self, actie, plan):
         _wakker(True)
+        vast = tijdschatting.VAST.get(actie.naam, 0)
+        self._klok = tijdschatting.Klok(plan["kosten"], vast) if plan.get("kosten") else None
+        self._klok_start = time.monotonic()
         try:
             res = actie.uitvoeren(self.ctx, plan, self._vg, self._stop)
+            if self._klok:
+                try:
+                    tijdschatting.leer(self.ctx.cfg, actie.naam, self._klok.geschat(self.taak["voortgang"]["n"]) + vast, time.monotonic() - self._klok_start)
+                except Exception:
+                    self._log(traceback.format_exc())       # een schatting mag nooit een gelukte actie laten mislukken
             self.taak["resultaat"] = res
             if self._stop.is_set():
                 self._zet(fase="gestopt", melding=f"Gestopt na {self.taak['voortgang']['n']} van {len(plan['items'])}. Opnieuw starten gaat veilig verder.")

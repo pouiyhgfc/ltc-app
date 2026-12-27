@@ -22,25 +22,10 @@ TIJDELIJK = re.compile(r"verbroken|offline|te traag|niet gevonden|onvolledig|nie
 # 27 dec: elke start van adb kost ~0,15 s. Bij duizenden foto's is dat het meeste wachten, dus gaan ze in bundels.
 BUNDEL_N, BUNDEL_BYTES, BUNDEL_TEKENS = 80, 120_000_000, 20_000      # tekens: Windows staat hooguit 32.767 per opdracht toe
 RIJ_N = 100                                                          # verplaatsen of verwijderen: zoveel per keer
-# v = verplaatsen, w = verwijderen, g = grootte. Elke regel meldt zelf of hij gelukt is; nooit overschrijven, en alleen als
-# de grootte klopt met het plan. Is het bij een vorige poging (kabel eruit) al gebeurd, dan is dat ook goed.
-SCRIPT = """p() { stat -c %s "$1" 2>/dev/null; }
-v() {
-a=$(p "$3"); b=$(p "$4")
-if [ -z "$a" ]; then if [ "$b" = "$2" ]; then echo "ltc $1 ok"; else echo "ltc $1 weg"; fi; return; fi
-if [ "$a" != "$2" ]; then echo "ltc $1 anders"; return; fi
-if [ -e "$4" ]; then echo "ltc $1 bestaat"; return; fi
-mv -n "$3" "$4" 2>/dev/null
-if [ "$(p "$4")" = "$2" ] && [ ! -e "$3" ]; then echo "ltc $1 ok"; else echo "ltc $1 mis"; fi
-} </dev/null
-w() {
-a=$(p "$3")
-if [ -z "$a" ]; then echo "ltc $1 ok"; return; fi
-if [ "$a" != "$2" ]; then echo "ltc $1 anders"; return; fi
-rm -f -- "$3" 2>/dev/null
-if [ -e "$3" ]; then echo "ltc $1 mis"; else echo "ltc $1 ok"; fi
-} </dev/null
-g() { echo "ltc $1 $(p "$2")"; } </dev/null
+# Elk los programmaatje (stat, mv) kost op de telefoon ook tijd (~15 ms). Daarom vraagt de app de groottes van een heel rijtje in
+# één keer op, vóór en na. v = verplaatsen, w = kijken of hij weg is; [ -e ] zit in de shell zelf en kost niets. Nooit overschrijven.
+SCRIPT = """v() { if [ -e "$3" ]; then if [ -e "$2" ]; then echo "ltc $1 bestaat"; else echo "ltc $1 ok"; fi; else mv -n "$2" "$3" 2>/dev/null; if [ -e "$2" ]; then echo "ltc $1 mis"; else echo "ltc $1 ok"; fi; fi; } </dev/null
+w() { if [ -e "$2" ]; then echo "ltc $1 mis"; else echo "ltc $1 ok"; fi; } </dev/null
 """
 WAAROM = {"weg": "staat niet meer op de telefoon", "anders": "is ondertussen veranderd; maak een nieuwe proef",
           "bestaat": "bestaat op de telefoon al op de nieuwe plek", "mis": "lukte niet"}
@@ -245,9 +230,10 @@ class Telefoon:
     def _script(self, regels, timeout=120):
         """Veel regels in één keer naar de telefoon. Geeft {nummer: uitkomst}. Via stdin: geen limiet op de lengte."""
         def een_keer():
-            code, out, err = self._run(["shell", "sh"], timeout=timeout, invoer=(SCRIPT + "\n".join(regels) + "\n").encode("utf-8"))
+            code, out, err = self._run(["shell", "sh"], timeout=timeout, invoer=(SCRIPT + "\n".join([*regels, "echo ltc klaar"]) + "\n").encode("utf-8"))
             uit = {int(m.group(1)): m.group(2).strip() for m in re.finditer(r"^ltc (\d+) ?(.*)$", out, re.M)}
-            if len(uit) < sum(1 for r in regels if r[:2] in ("v ", "w ", "g ")):
+            uit["groottes"] = {m.group(2): int(m.group(1)) for m in re.finditer(r"^g(\d+)\|(.*)$", out, re.M)}
+            if "ltc klaar" not in out or len(uit) - 1 < sum(1 for r in regels if r[:2] in ("v ", "w ")):
                 raise TelefoonFout(vertaal(err) if err.strip() else "Verbinding met de telefoon verbroken.")
             return uit
         return self._met_herstel(een_keer)
@@ -272,31 +258,61 @@ class Telefoon:
         if fout:
             raise TelefoonFout(fout)
 
+    @staticmethod
+    def _meet(paden):
+        """Eén regel die de grootte van al deze bestanden meldt; wat er niet is ontbreekt in de uitkomst."""
+        return "stat -c 'g%s|%n' " + " ".join(shlex.quote(p) for p in paden) + " 2>/dev/null </dev/null"
+
+    def _verplaats_rij(self, deel):
+        """deel: [(nr, van, naar, grootte)] -> {nr: uitkomst}. Meten, verplaatsen, weer meten. Is het bij een vorige poging (kabel eruit)
+        al gebeurd, dan is dat ook goed."""
+        uit = {}
+        voor = self._script([self._meet([p for _, a, b, _ in deel for p in (a, b)])])["groottes"]
+        doen, bronnen = [], {a for _, a, _, _ in deel}
+        for nr, a, b, g in deel:
+            if a not in voor:
+                uit[nr] = "ok" if voor.get(b) == g else "weg"
+            elif voor[a] != g:
+                uit[nr] = "anders"
+            elif b in voor and b not in bronnen:            # staat er nu een die zelf ook nog verhuist, dan beslist het script
+                uit[nr] = "bestaat"
+            else:
+                doen.append((nr, a, b, g))
+        if doen:
+            r = self._script(self._mappen(b for _, _, b, _ in doen) + [self._regel("v", nr, a, b) for nr, a, b, _ in doen] +
+                             [self._meet([b for _, _, b, _ in doen])])
+            for nr, _, b, g in doen:
+                uit[nr] = r[nr] if r[nr] != "ok" or r["groottes"].get(b) == g else "mis"
+        return uit
+
     def verplaats_veel(self, werk, klaar, stop):
         """werk: [(van, naar, grootte)]. klaar(i) na elke gelukte; werkt als verplaats(), maar 100 per keer."""
         for s in range(0, len(werk), RIJ_N):
             if stop.is_set():
                 return
-            deel = list(enumerate(werk))[s:s + RIJ_N]
-            uit = self._script(self._mappen(d for _, (_, d, _) in deel) + [self._regel("v", i, g, a, b) for i, (a, b, g) in deel])
-            self._meld(uit, [(i, a.rsplit("/", 1)[-1]) for i, (a, _, _) in deel], klaar)
+            deel = [(i, *w) for i, w in enumerate(werk)][s:s + RIJ_N]
+            self._meld(self._verplaats_rij(deel), [(i, a.rsplit("/", 1)[-1]) for i, a, _, _ in deel], klaar)
 
     def verwijder_veel(self, werk, klaar, stop):
         """werk: [(pad, grootte)]. Alleen bestanden die de laptop kent (zie verwijder) en die nog precies zo groot zijn."""
         for s in range(0, len(werk), RIJ_N):
             if stop.is_set():
                 return
-            deel = list(enumerate(werk))[s:s + RIJ_N]
-            uit = self._script([self._regel("w", i, g, p) for i, (p, g) in deel])
-            self._meld(uit, [(i, p.rsplit("/", 1)[-1]) for i, (p, _) in deel], klaar)
+            deel = [(i, *w) for i, w in enumerate(werk)][s:s + RIJ_N]
+            er = self._script([self._meet([p for _, p, _ in deel])])["groottes"]
+            uit = {i: "ok" if p not in er else "anders" for i, p, g in deel if er.get(p) != g}
+            weg = [(i, p) for i, p, _ in deel if i not in uit]
+            if weg:
+                uit.update(self._script(["rm -f -- " + " ".join(shlex.quote(p) for _, p in weg) + " 2>/dev/null </dev/null"] +
+                                        [self._regel("w", i, p) for i, p in weg]))
+            self._meld(uit, [(i, p.rsplit("/", 1)[-1]) for i, p, _ in deel], klaar)
 
     def groottes(self, paden):
         """{pad: grootte} voor veel bestanden tegelijk; -1 = staat er niet."""
         uit = {}
         for s in range(0, len(paden), 500):
-            deel = paden[s:s + 500]
-            r = self._script([self._regel("g", i, p) for i, p in enumerate(deel)])
-            uit.update({p: int(r[i]) if r.get(i, "").isdigit() else -1 for i, p in enumerate(deel)})
+            er = self._script([self._meet(paden[s:s + 500])])["groottes"]
+            uit.update({p: er.get(p, -1) for p in paden[s:s + 500]})
         return uit
 
     @staticmethod
@@ -325,8 +341,7 @@ class Telefoon:
                     return
                 n = sum(g for _, _, g in deel)
                 self._run(["push", "-Z", *(p for _, p, _ in deel), tijd + "/"], timeout=60 + n // 500_000, stop=stop)
-                uit = self._script(self._mappen(werk[i][1] for i, _, _ in deel) +
-                                   [self._regel("v", i, g, f"{tijd}/{os.path.basename(p)}", werk[i][1]) for i, p, g in deel])
+                uit = self._verplaats_rij([(i, f"{tijd}/{os.path.basename(p)}", werk[i][1], g) for i, p, g in deel])
                 for i, p, g in deel:
                     if uit.get(i) != "ok":
                         if stop.is_set():
