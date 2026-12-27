@@ -77,6 +77,20 @@ def test_icoon_en_taakbalk_veilig_buiten_windows(tmp_path):
     assert os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "ltc.ico"))
     if sys.platform != "win32":
         assert venster.eigen_taakbalk_id() is False
+        assert venster.taakbalk_op_venster(None, "x", "x", "x", "x") is None      # echte test: uitgave/installatietest.ps1
+
+
+def test_taakbalk_id_overal_gelijk():
+    """27 dec: venster, installer en installatietest moeten dezelfde identiteit gebruiken, anders krijg je twee knoppen."""
+    import re
+    from kern import venster
+    lees = lambda *d: open(os.path.join(HIER, *d), encoding="utf-8-sig").read()
+    fotos = re.search(r'TAAKBALK_ID = "(.+?)"', lees("kijken.pyw")).group(1)
+    iss, proef = lees("uitgave", "ltc.iss"), lees("uitgave", "installatietest.ps1")
+    for script, id_ in (("kijken.pyw", fotos), ("start.pyw", venster.TAAKBALK_ID)):
+        regels = [r for r in iss.splitlines() if r.startswith("Name:") and script in r and "IconFilename" in r]
+        assert len(regels) == 2 and all(f'AppUserModelID: "{id_}"' in r for r in regels)
+        assert f'"{id_}"' in proef
 
 
 def test_icoon_heeft_alle_maten():
@@ -138,6 +152,7 @@ def test_kijken_sluiten_maakt_bewerkingen_af(monkeypatch, tmp_path):
     monkeypatch.setattr("kern.uitvoer.kopieer_naar", lambda p: None)
     monkeypatch.setattr(venster, "al_open", lambda p: False)
     monkeypatch.setattr(venster, "eigen_taakbalk_id", lambda *a: None)
+    monkeypatch.setattr(venster, "taakbalk_op_venster", lambda *a: None)
     monkeypatch.setattr(bewerken, "sluit_af", lambda s: volgorde.append("wacht") or True)
     m.main(["--log", str(tmp_path / "l.log")])
     assert volgorde == ["dicht", "wacht", "stop"]

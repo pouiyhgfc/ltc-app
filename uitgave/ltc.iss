@@ -46,10 +46,10 @@ Type: filesandordirs; Name: "{app}\hulp"
 Source: "..\bouw\app\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{userprograms}\LTC Foto's"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\kijken.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\static\ltc.ico"
-Name: "{userprograms}\LTC-app"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\start.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\static\ltc.ico"
-Name: "{userdesktop}\LTC Foto's"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\kijken.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\static\ltc.ico"; Tasks: bureaublad
-Name: "{userdesktop}\LTC-app"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\start.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\static\ltc.ico"; Tasks: bureaublad
+Name: "{userprograms}\LTC Foto's"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\kijken.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\static\ltc.ico"; AppUserModelID: "LTC.Fotos.2"
+Name: "{userprograms}\LTC-app"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\start.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\static\ltc.ico"; AppUserModelID: "LTC.App.2"
+Name: "{userdesktop}\LTC Foto's"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\kijken.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\static\ltc.ico"; AppUserModelID: "LTC.Fotos.2"; Tasks: bureaublad
+Name: "{userdesktop}\LTC-app"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\start.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\static\ltc.ico"; AppUserModelID: "LTC.App.2"; Tasks: bureaublad
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\instellen.py"" --map ""{code:Fotomap}"""; Flags: waituntilterminated; StatusMsg: "Instellingen maken..."; Check: EersteKeer

@@ -36,6 +36,9 @@ try {
   Start-Process "$([Environment]::GetFolderPath('Desktop'))\LTC-app.lnk"
   Open 8765 | Out-Null; Start-Sleep 10; Afdruk "ltc-app"
   if (-not (Get-Process pythonw | Where-Object { $_.MainWindowTitle -eq "LTC-app" })) { throw "venster LTC-app niet open" }
+  foreach ($x in @("ltc-fotos.log", "LTC.Fotos.2"), @("ltc-app.log", "LTC.App.2")) {
+    if (-not (Select-String -Path "$geg\$($x[0])" -SimpleMatch "Taakbalk: $($x[1])" -Quiet)) { throw "taakbalk-identiteit $($x[1]) staat niet op het venster" }
+  }
   Stap "LTC-app open"
   # Bijwerken terwijl beide openstaan: installer sluit ze, instellingen blijven, LTC Foto's opent weer
   $oud = (Get-FileHash "$geg\config.json").Hash; $pids = (Get-Process pythonw).Id

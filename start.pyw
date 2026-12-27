@@ -72,6 +72,7 @@ def toon_venster(url, app):
     venster.eigen_taakbalk_id()                          # 16 dec: eigen icoon in de taakbalk, niet dat van Python
     # min_size klein genoeg voor een half scherm (Windows-snap) naast een ander venster
     w = webview.create_window(TITEL, url, width=1280, height=820, min_size=(560, 480))
+    venster.taakbalk_op_venster(w, venster.TAAKBALK_ID, TITEL, os.path.abspath(__file__), os.path.join(HIER, "static", "ltc.ico"))
     klaar = {"sluiten": False}
 
     def sluit_later():

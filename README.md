@@ -26,7 +26,9 @@ Je krijgt twee programma's.
 **LTC Foto's**, om te kijken:
 - foto's en video's per map en per dag, ook HEIC van iPhones
 - zoeken op plaats, datum, soort en map, bijvoorbeeld `lissabon juli`
+- rustig bekijken als start; klik op **Editor** om te bewerken of weg te gooien
 - bijsnijden, draaien, licht en kleur aanpassen; het origineel blijft bewaard
+- **Auto** voor één foto of een hele map, met eerst een proef en alles in één keer terug te zetten
 - weggooien en terughalen met Ctrl+Z
 
 **LTC-app**, om te ordenen (voor wie zijn foto's in jaar- en tripmappen wil):

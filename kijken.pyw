@@ -8,7 +8,7 @@ from kern import plek
 GEGEVENS = plek.voorbereiden(HIER)                     # 25 dec: geïnstalleerd = instellingen buiten de programmamap
 TITEL = "LTC Foto's"
 POORT = 8766
-TAAKBALK_ID = "LTC.Fotos"
+TAAKBALK_ID = "LTC.Fotos.2"
 
 
 class VensterApi:
@@ -60,6 +60,7 @@ def main(argv=None):
     api = VensterApi()
     app.sluit = lambda: api._venster.destroy()           # voor Bijwerken
     api._venster = webview.create_window(TITEL, url, width=1280, height=820, min_size=(560, 480), js_api=api)
+    venster.taakbalk_op_venster(api._venster, TAAKBALK_ID, TITEL, os.path.abspath(__file__), os.path.join(HIER, "static", "ltc.ico"))
     webview.start(icon=os.path.join(HIER, "static", "ltc.ico"))
     from kern import bewerken
     if not bewerken.sluit_af(300):                    # 22 dec: eerst de laatste bewerkingen afmaken
