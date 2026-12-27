@@ -46,7 +46,8 @@ def test_c1_herhaling_na_breuk_geen_dubbelen(omgeving):
     assert [n for n in alle_namen(ctx) if not n.endswith(".part")] == ["n1.jpg", "n2.jpg"]
 
 
-def test_c1_gestopte_export_dan_vernieuwen_geen_dubbelen(omgeving):
+def test_c1_gestopte_export_dan_vernieuwen_geen_dubbelen(omgeving, monkeypatch):
+    monkeypatch.setattr("kern.telefoon.BUNDEL_N", 1)              # stoppen gaat sinds 27 dec per bundel
     ctx, d = omgeving
     bewaar_stand(ctx.cfg["werkmap"], "ABC123", {})
     for i in range(3):

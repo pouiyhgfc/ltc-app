@@ -50,3 +50,11 @@ Een tweede AI-verslag (alle drempels waren schattingen, geen bron geopend) is na
 - **Gebouwd:** contrast samen met belichting, zodat zwart zakt en wit blijft staan. Waas: 98% beter, 1% slechter. Flink flets: 99% beter, 1% slechter. Goede foto's: 11% verandert, licht.
 - **Kleurzweem afgewezen:** herkent 63 tot 69%, maar verandert 14% van de goede foto's (grens was 3%). Met een strengere drempel (3%) blijft er 8 tot 11% herkenning over. Ook een regressie op eigen foto's kwam bij 3 tot 5% vals alarm niet boven 70%. De kleur van het onderwerp en een zweem zijn vaak hetzelfde getal.
 - **Nacht met het beeldmodel (nog niet gebouwd):** de drempels 0,04 en 0,05 uit het verslag gaan bij SigLIP 2 vrijwel nooit af. Wat wel werkt: "a photo taken at night" min "a photo taken during the day" > 0,01: alle 9 nachtfoto's zonder lampen, en 0 tot 1% van de te donker gemaakte dagfoto's. Het gaat om 1% van de foto's.
+
+## Foto's sneller via de kabel (27 dec 2026)
+- Gemeten in de logboeken: 1114 keer verplaatsen op de telefoon kostte 784 s zonder dat er iets over de kabel ging. Elke start van adb kost ~0,14 s, en verplaatsen deed er 5 per foto.
+- Gekozen: één script per 100 verplaatsingen via `adb shell sh` (stdin), en `adb push -Z` / `adb pull -a -Z` met tot 80 foto's of 120 MB per keer via een verborgen tijdelijke map. Wat in een bundel niet lukt gaat daarna los, op de oude manier.
+- **adbutils** (MIT, 2.12.0): goede tweede keus, maar niet nodig. Gewone adb kan veel bestanden per opdracht aan, en een extra pakket moet ook in de installer.
+- Afgewezen: tar-stroom (geen controle per foto onderweg), meer overdrachten tegelijk (USB 2.0 zit al bijna vol), compressie (foto's zijn al gecomprimeerd; daarom `-Z`).
+- De telefoon heeft USB 2.0: boven ongeveer 30 tot 40 MB/s komt adb daar niet. Een andere kabel helpt dus niet.
+- Test: `tests/test_kabel.py` gebruikt de echte adb met een nagemaakte telefoon; `kabeltest.bat` meet op de echte telefoon met wegwerpbestanden.

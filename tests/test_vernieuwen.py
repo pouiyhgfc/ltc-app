@@ -1,4 +1,5 @@
 """Taak 2: Vernieuwen — wijzigingen in de bibliotheek-kopie op de telefoon naar de laptop."""
+import pytest
 import os, threading, pytest
 from conftest import telbestand, zet_staat
 from kern.telefoonstand import bewaar_stand, lees_stand, telefoon_nu
@@ -200,7 +201,8 @@ def test_export_zet_foto_uit_album_niet_dubbel_terug(omgeving):
     assert [i["naam"] for i in plan["items"] if i["uitkomst"] in ("nieuw", "gewijzigd")] == []
 
 
-def test_kabel_eruit_tijdens_export_en_morgen_verder(omgeving, monkeypatch):
+@pytest.mark.parametrize("bundel", [1, 80])
+def test_kabel_eruit_tijdens_export_en_morgen_verder(omgeving, monkeypatch, bundel):
     """23 dec: midden in een bestand afgebroken, daarna foto's op de laptop aangepast, dan verder: nergens een halve foto,
     niets kwijt, en alleen de rest gaat nog over."""
     import pytest, threading
@@ -211,14 +213,15 @@ def test_kabel_eruit_tijdens_export_en_morgen_verder(omgeving, monkeypatch):
     ctx, d, bib = opzet(omgeving, foto, {})
     telbestand(d, "DCIM/Camera/nieuw.jpg", b"n" * 77)               # nieuwe foto, nog niet opgehaald
     monkeypatch.setattr(t.Telefoon, "_wacht_op_toestel", lambda self, w: False)
+    monkeypatch.setattr(t, "BUNDEL_N", bundel)
     a = Bijwerken()
     plan = a.proef(ctx, lambda *x: None)
     zet_staat(d, "device", breek_push_na=2)
     with pytest.raises(t.TelefoonFout):
         a.uitvoeren(ctx, plan, lambda *x: None, threading.Event())
     tel = os.path.join(d, "telefoon", "Pictures", "Fotobibliotheek", "2026")
-    assert sorted(f for f in os.listdir(tel) if f.endswith(".jpg")) == ["a.jpg", "b.jpg"]       # c is half, dus nog geen .jpg
-    assert os.path.exists(os.path.join(tel, "c.jpg.ltcdeel"))
+    al = ["a.jpg", "b.jpg"] if bundel == 1 else []                      # c is half; een hele bundel krijgt pas namen als de kabel er nog in zit
+    assert sorted(os.listdir(tel) if os.path.isdir(tel) else []) == al
     # morgen: op de laptop verplaatst, aangepast en weggehaald
     os.makedirs(os.path.join(bib, "2026", "2026-12 Trip"))
     os.replace(os.path.join(bib, "2026", "a.jpg"), os.path.join(bib, "2026", "2026-12 Trip", "a.jpg"))
@@ -228,7 +231,7 @@ def test_kabel_eruit_tijdens_export_en_morgen_verder(omgeving, monkeypatch):
     a = Bijwerken()
     plan = a.proef(ctx, lambda *x: None)
     s = plan["samenvatting"]
-    assert (s["verplaatsen"], s["erop zetten"], s["verwijderen"], s["alleen op telefoon"]) == (1, 2, 0, 0)
+    assert (s["verplaatsen"], s["erop zetten"], s["verwijderen"], s["alleen op telefoon"]) == ((1, 2, 0, 0) if al else (0, 4, 0, 0))
     res = a.uitvoeren(ctx, plan, lambda *x: None, threading.Event())
     assert a.nacontrole(ctx, plan, res) == []
     alles = {os.path.relpath(os.path.join(r, f), tel).replace(os.sep, "/"): os.path.getsize(os.path.join(r, f)) for r, _, ff in os.walk(tel) for f in ff}

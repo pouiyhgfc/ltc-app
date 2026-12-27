@@ -1,5 +1,5 @@
 """De enige plek die adb aanroept. Altijd met serienummer, tijdslimiet, UTF-8 en volledige paden."""
-import os, re, shlex, subprocess, sys, time
+import os, re, shlex, shutil, subprocess, sys, time
 
 MELDINGEN = [
     (r"unauthorized", "Druk op 'Toestaan' op je telefoon (vink 'Altijd toestaan' aan)."),
@@ -19,6 +19,33 @@ class TelefoonFout(Exception):
 TIJDELIJK = re.compile(r"verbroken|offline|te traag|niet gevonden|onvolledig|niet volledig", re.I)
 
 
+# 27 dec: elke start van adb kost ~0,15 s. Bij duizenden foto's is dat het meeste wachten, dus gaan ze in bundels.
+BUNDEL_N, BUNDEL_BYTES, BUNDEL_TEKENS = 80, 120_000_000, 20_000      # tekens: Windows staat hooguit 32.767 per opdracht toe
+RIJ_N = 100                                                          # verplaatsen of verwijderen: zoveel per keer
+# v = verplaatsen, w = verwijderen, g = grootte. Elke regel meldt zelf of hij gelukt is; nooit overschrijven, en alleen als
+# de grootte klopt met het plan. Is het bij een vorige poging (kabel eruit) al gebeurd, dan is dat ook goed.
+SCRIPT = """p() { stat -c %s "$1" 2>/dev/null; }
+v() {
+a=$(p "$3"); b=$(p "$4")
+if [ -z "$a" ]; then if [ "$b" = "$2" ]; then echo "ltc $1 ok"; else echo "ltc $1 weg"; fi; return; fi
+if [ "$a" != "$2" ]; then echo "ltc $1 anders"; return; fi
+if [ -e "$4" ]; then echo "ltc $1 bestaat"; return; fi
+mv -n "$3" "$4" 2>/dev/null
+if [ "$(p "$4")" = "$2" ] && [ ! -e "$3" ]; then echo "ltc $1 ok"; else echo "ltc $1 mis"; fi
+} </dev/null
+w() {
+a=$(p "$3")
+if [ -z "$a" ]; then echo "ltc $1 ok"; return; fi
+if [ "$a" != "$2" ]; then echo "ltc $1 anders"; return; fi
+rm -f -- "$3" 2>/dev/null
+if [ -e "$3" ]; then echo "ltc $1 mis"; else echo "ltc $1 ok"; fi
+} </dev/null
+g() { echo "ltc $1 $(p "$2")"; } </dev/null
+"""
+WAAROM = {"weg": "staat niet meer op de telefoon", "anders": "is ondertussen veranderd; maak een nieuwe proef",
+          "bestaat": "bestaat op de telefoon al op de nieuwe plek", "mis": "lukte niet"}
+
+
 def vertaal(err):
     for patroon, tekst in MELDINGEN:
         if re.search(patroon, err, re.I):
@@ -34,12 +61,14 @@ class Telefoon:
         self._namen = {}           # serial -> verkoopnaam (een keer opvragen)
         self._flags = {"creationflags": 0x08000000} if sys.platform == "win32" else {}  # geen zwart venster
 
-    def _run(self, args, timeout=30, serial=True):
+    def _run(self, args, timeout=30, serial=True, invoer=None, stop=None):
         cmd = list(self.adb)
         if serial:
             cmd += ["-s", self._serial or self._zoek_serial()]
         try:
-            r = subprocess.run(cmd + args, capture_output=True, timeout=timeout, **self._flags)
+            if stop is not None:
+                return self._run_stopbaar(cmd + args, timeout, stop)
+            r = subprocess.run(cmd + args, capture_output=True, timeout=timeout, input=invoer, **self._flags)
         except subprocess.TimeoutExpired:
             raise TelefoonFout("De telefoon reageert te traag (tijdslimiet). Probeer opnieuw.")
         except FileNotFoundError:
@@ -47,6 +76,20 @@ class Telefoon:
         out = r.stdout.decode("utf-8", "replace")
         err = r.stderr.decode("utf-8", "replace")
         return r.returncode, out, err
+
+    def _run_stopbaar(self, cmd, timeout, stop):
+        """Voor een bundel foto's: op Stoppen meteen afbreken. Wat al heel over is telt daarna gewoon mee."""
+        eind = time.time() + timeout
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **self._flags) as pr:
+            while True:
+                try:
+                    out, err = pr.communicate(timeout=0.3)
+                    return pr.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+                except subprocess.TimeoutExpired:
+                    if stop.is_set() or time.time() > eind:
+                        pr.kill()
+                        pr.communicate()
+                        return -1, "", "gestopt" if stop.is_set() else "te traag"
 
     def toestel(self):
         try:
@@ -191,6 +234,155 @@ class Telefoon:
         self.shell(f"rm -f -- {shlex.quote(pad)}")
         if self.grootte(pad) != -1:
             raise TelefoonFout(f"Verwijderen op de telefoon lukte niet: {pad.rsplit('/', 1)[-1]}")
+
+    # ---- bundels ----
+
+    @property
+    def _tijdelijk(self):
+        """Buiten DCIM, Pictures en Movies: een half bestand van een losgetrokken kabel telt zo nergens mee."""
+        return f"{self.root}/.ltc_tijdelijk"
+
+    def _script(self, regels, timeout=120):
+        """Veel regels in één keer naar de telefoon. Geeft {nummer: uitkomst}. Via stdin: geen limiet op de lengte."""
+        def een_keer():
+            code, out, err = self._run(["shell", "sh"], timeout=timeout, invoer=(SCRIPT + "\n".join(regels) + "\n").encode("utf-8"))
+            uit = {int(m.group(1)): m.group(2).strip() for m in re.finditer(r"^ltc (\d+) ?(.*)$", out, re.M)}
+            if len(uit) < sum(1 for r in regels if r[:2] in ("v ", "w ", "g ")):
+                raise TelefoonFout(vertaal(err) if err.strip() else "Verbinding met de telefoon verbroken.")
+            return uit
+        return self._met_herstel(een_keer)
+
+    @staticmethod
+    def _regel(soort, nr, *delen):
+        return " ".join([soort, str(nr), *(shlex.quote(str(d)) for d in delen)])
+
+    @staticmethod
+    def _mappen(paden):
+        mappen = sorted({p.rsplit("/", 1)[0] for p in paden})
+        return ["mkdir -p " + " ".join(shlex.quote(m) for m in mappen) + " </dev/null"]
+
+    def _meld(self, uit, namen, klaar):
+        """Wat gelukt is doorgeven, ook als er verderop iets misging; pas daarna de eerste fout."""
+        fout = None
+        for i, naam in namen:
+            if uit.get(i) == "ok":
+                klaar(i)
+            elif fout is None:
+                fout = f"{naam} {WAAROM.get(uit.get(i), 'lukte niet')}."
+        if fout:
+            raise TelefoonFout(fout)
+
+    def verplaats_veel(self, werk, klaar, stop):
+        """werk: [(van, naar, grootte)]. klaar(i) na elke gelukte; werkt als verplaats(), maar 100 per keer."""
+        for s in range(0, len(werk), RIJ_N):
+            if stop.is_set():
+                return
+            deel = list(enumerate(werk))[s:s + RIJ_N]
+            uit = self._script(self._mappen(d for _, (_, d, _) in deel) + [self._regel("v", i, g, a, b) for i, (a, b, g) in deel])
+            self._meld(uit, [(i, a.rsplit("/", 1)[-1]) for i, (a, _, _) in deel], klaar)
+
+    def verwijder_veel(self, werk, klaar, stop):
+        """werk: [(pad, grootte)]. Alleen bestanden die de laptop kent (zie verwijder) en die nog precies zo groot zijn."""
+        for s in range(0, len(werk), RIJ_N):
+            if stop.is_set():
+                return
+            deel = list(enumerate(werk))[s:s + RIJ_N]
+            uit = self._script([self._regel("w", i, g, p) for i, (p, g) in deel])
+            self._meld(uit, [(i, p.rsplit("/", 1)[-1]) for i, (p, _) in deel], klaar)
+
+    def groottes(self, paden):
+        """{pad: grootte} voor veel bestanden tegelijk; -1 = staat er niet."""
+        uit = {}
+        for s in range(0, len(paden), 500):
+            deel = paden[s:s + 500]
+            r = self._script([self._regel("g", i, p) for i, p in enumerate(deel)])
+            uit.update({p: int(r[i]) if r.get(i, "").isdigit() else -1 for i, p in enumerate(deel)})
+        return uit
+
+    @staticmethod
+    def _bundels(werk):
+        """werk: [(nr, pad, grootte)] in stukken die in één opdracht passen. Nooit twee keer dezelfde naam in één bundel:
+        op de tijdelijke plek staan ze naast elkaar."""
+        nu, namen, bytes_, tekens = [], set(), 0, 0
+        for nr, pad, g in werk:
+            naam = re.split(r"[\\/]", pad)[-1].lower()
+            if nu and (len(nu) >= BUNDEL_N or bytes_ + g > BUNDEL_BYTES or tekens + len(pad) > BUNDEL_TEKENS or naam in namen):
+                yield nu
+                nu, namen, bytes_, tekens = [], set(), 0, 0
+            nu.append((nr, pad, g)); namen.add(naam)
+            bytes_ += g; tekens += len(pad) + 3
+        if nu:
+            yield nu
+
+    def zetten_veel(self, werk, klaar, stop):
+        """werk: [(bestand op laptop, plek op telefoon)]. Een bundel gaat eerst naar een verborgen tijdelijke map en krijgt pas zijn
+        echte naam als de grootte klopt. Wat in de bundel niet lukte gaat daarna los, met zetten()."""
+        tijd = self._tijdelijk
+        self._script([f"rm -rf -- {shlex.quote(tijd)}", f"mkdir -p {shlex.quote(tijd)}", f": > {shlex.quote(tijd + '/.nomedia')}"])
+        try:
+            for deel in self._bundels([(i, src, os.path.getsize(src)) for i, (src, _) in enumerate(werk)]):
+                if stop.is_set():
+                    return
+                n = sum(g for _, _, g in deel)
+                self._run(["push", "-Z", *(p for _, p, _ in deel), tijd + "/"], timeout=60 + n // 500_000, stop=stop)
+                uit = self._script(self._mappen(werk[i][1] for i, _, _ in deel) +
+                                   [self._regel("v", i, g, f"{tijd}/{os.path.basename(p)}", werk[i][1]) for i, p, g in deel])
+                for i, p, g in deel:
+                    if uit.get(i) != "ok":
+                        if stop.is_set():
+                            continue
+                        self.zetten(p, werk[i][1])
+                    klaar(i)
+        finally:
+            try:
+                self.shell(f"rm -rf -- {shlex.quote(tijd)}")
+            except TelefoonFout:
+                pass                                       # kabel eruit: de volgende keer opgeruimd
+
+    def ophalen_veel(self, werk, naar, klaar, stop, tijdelijk):
+        """werk: [(pad op telefoon, grootte)]; naar(i) geeft de plek op de laptop; klaar(i, plek) na elke gelukte.
+        Zelfde veiligheid als ophalen(): eerst naar `tijdelijk`, pas bij de juiste grootte naar de echte plek."""
+        shutil.rmtree(tijdelijk, ignore_errors=True)       # alleen eigen restjes van een onderbroken keer
+        os.makedirs(tijdelijk, exist_ok=True)
+        try:
+            for deel in self._bundels([(i, p, g) for i, (p, g) in enumerate(werk)]):
+                if stop.is_set():
+                    return
+                goed = [d for d in deel if not re.search(r'[<>:"|?*\\]|[. ]$', d[1].rsplit("/", 1)[-1])]     # namen die Windows niet kan
+                if goed:
+                    self._run(["pull", "-a", "-Z", *(p for _, p, _ in goed), tijdelijk], timeout=60 + sum(g for *_, g in goed) // 500_000, stop=stop)
+                for i, p, g in deel:
+                    t = os.path.join(tijdelijk, p.rsplit("/", 1)[-1])
+                    heel = os.path.isfile(t) and os.path.getsize(t) == g
+                    if not heel and stop.is_set():
+                        continue
+                    dst = naar(i)
+                    if heel and self._schuif(t, dst):
+                        klaar(i, dst)
+                    else:
+                        self.ophalen(p, dst, g)
+                        klaar(i, dst)
+        finally:
+            shutil.rmtree(tijdelijk, ignore_errors=True)
+
+    @staticmethod
+    def _schuif(t, dst):
+        """Hernoemen binnen dezelfde schijf; nooit over iets heen. False = doe het maar los."""
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.exists(dst):
+            raise FileExistsError(dst)
+        try:
+            os.rename(t, dst)
+            return True
+        except OSError:
+            return False                                   # andere schijf
+
+    def media_bijwerken(self):
+        """Galerij en andere apps laten zien wat er verplaatst of bijgekomen is. Mislukken is niet erg: Android doet het later zelf."""
+        try:
+            self._run(["shell", "content call --uri content://media --method scan_volume --arg external_primary"], timeout=180)
+        except TelefoonFout:
+            pass
 
     def grootte(self, pad):
         out = self.shell(f"stat -c %s {shlex.quote(pad)} 2>/dev/null").strip()

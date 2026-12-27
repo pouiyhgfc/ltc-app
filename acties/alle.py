@@ -132,16 +132,17 @@ class Ophalen(Actie):
         return plan
 
     def uitvoeren(self, ctx, plan, vg, stop):
-        gedaan = []
-        for i, it in enumerate(plan["items"]):
-            if stop.is_set():
-                break
-            dst = vrije_naam(os.path.join(ctx.cfg["import"], it["naam"]))
-            ctx.telefoon.ophalen(it["bestand"], dst, it["grootte"])
+        gedaan, items = [], plan["items"]
+
+        def klaar(i, dst):
+            it = items[i]
             gedaan.append({"van": it["bestand"], "naar": dst, "grootte": it["grootte"]})
             with open(os.path.join(ctx.cfg["werkmap"], self.GEZIEN), "a", encoding="utf-8") as f:
                 f.write(f"{it['naam']}|{it['grootte']}\n")
-            vg(i + 1, len(plan["items"]), it["naam"])
+            vg(len(gedaan), len(items), it["naam"])
+        ctx.telefoon.ophalen_veel([(it["bestand"], it["grootte"]) for it in items],
+                                  lambda i: vrije_naam(os.path.join(ctx.cfg["import"], items[i]["naam"])), klaar, stop,
+                                  os.path.join(ctx.cfg["werkmap"], "ophalen_tijdelijk"))
         from kern import synclog
         synclog.noteer(ctx.cfg["werkmap"], "ophalen", aantal=len(gedaan), MB=round(sum(g["grootte"] for g in gedaan) / 1e6))
         return {"gedaan": gedaan, "melding": f"{len(gedaan)} nieuwe bestanden opgehaald. Volgende stap: Sorteren."}
@@ -477,56 +478,73 @@ class Bijwerken(Actie):
         stand = dict(plan.get("stand_voor") or {})
         bewaar_map = _t.strftime("%Y-%m-%d %H%M%S")
         gedaan = []
+        items = [i for i in plan["items"] if i["uitkomst"] != "alleen op telefoon"]      # onbekend op de laptop: niet aankomen
+
+        def meld(it):
+            gedaan.append(it)
+            vg(len(gedaan), len(items), f"{it['uitkomst']}: {it['reden']}")
+
+        def verplaatst(it):
+            oud = stand.pop(rel(it["bestand"]), {"g": it["grootte"], "t": 0})
+            if rel(it["doel"]):                          # verplaatst binnen de bibliotheek (niet naar _Opruimen)
+                stand[rel(it["doel"])] = oud
+            meld(it)
+
+        def verwijderd(it):
+            stand.pop(rel(it["bestand"]), None)
+            meld(it)
+
+        def gezet(it):
+            stand[rel(it["doel"])] = {"g": it["grootte"], "t": int(_t.time())}
+            meld(it)
+        soort = lambda *u: [i for i in items if i["uitkomst"] in u]
         ctx.telefoon.ruim_restjes(troot.rstrip("/"))
         try:
-            for i, it in enumerate(plan["items"]):
+            w = soort("verplaatsen op telefoon")
+            ctx.telefoon.verplaats_veel([(i["bestand"], i["doel"], i["grootte"]) for i in w], lambda n: verplaatst(w[n]), stop)
+            x = soort("verwijderen op telefoon")
+            ctx.telefoon.verwijder_veel([(i["bestand"], i["grootte"]) for i in x], lambda n: verwijderd(x[n]), stop)
+            for it in soort("gewijzigd"):                      # meestal maar een paar: één voor één
                 if stop.is_set():
                     break
-                if it["uitkomst"] == "alleen op telefoon":     # onbekend op de laptop: niet aankomen
-                    continue
-                if it["uitkomst"] == "verwijderen op telefoon":
-                    ctx.telefoon.verwijder(it["bestand"])
-                    stand.pop(rel(it["bestand"]), None)
-                elif it["uitkomst"] == "gewijzigd" and it.get("oud_bekend"):
+                if it.get("oud_bekend"):
                     nieuw = it["doel"] + ".ltcnieuw"           # eerst de nieuwe versie volledig erop, dan pas de oude weg
                     ctx.telefoon.zetten(it["bestand"], nieuw)
                     ctx.telefoon.verwijder(it["doel"])
                     ctx.telefoon.verplaats(nieuw, it["doel"])
-                    stand[rel(it["doel"])] = {"g": it["grootte"], "t": int(_t.time())}
-                elif it["uitkomst"] in ("nieuw", "gewijzigd"):
-                    if it["uitkomst"] == "gewijzigd":          # op de telefoon bewerkt (laptop kent die versie niet): apart zetten
-                        ctx.telefoon.verplaats(it["doel"], f"{ctx.cfg['telefoon_root']}/{self.VERVANGEN}/{bewaar_map}/{rel(it['doel'])}")
+                else:                                          # op de telefoon bewerkt (laptop kent die versie niet): apart zetten
+                    ctx.telefoon.verplaats(it["doel"], f"{ctx.cfg['telefoon_root']}/{self.VERVANGEN}/{bewaar_map}/{rel(it['doel'])}")
                     ctx.telefoon.zetten(it["bestand"], it["doel"])
-                    stand[rel(it["doel"])] = {"g": it["grootte"], "t": int(_t.time())}
-                else:
-                    ctx.telefoon.verplaats(it["bestand"], it["doel"])
-                    oud = stand.pop(rel(it["bestand"]), {"g": it["grootte"], "t": 0})
-                    if rel(it["doel"]):                  # verplaatst binnen de bibliotheek (niet naar _Opruimen)
-                        stand[rel(it["doel"])] = oud
-                gedaan.append(it)
-                vg(i + 1, len(plan["items"]), f"{it['uitkomst']}: {it['reden']}")
+                gezet(it)
+            y = soort("nieuw")
+            if y and not stop.is_set():
+                ctx.telefoon.zetten_veel([(i["bestand"], i["doel"]) for i in y], lambda n: gezet(y[n]), stop)
+            if gedaan:
+                vg(len(gedaan), len(items), "Galerij op je telefoon bijwerken")
+                ctx.telefoon.media_bijwerken()
         finally:
             if plan.get("serial"):
                 ts.bewaar_stand(ctx.cfg["werkmap"], plan["serial"], stand)
             from kern import synclog
             t = lambda *u: sum(1 for g in gedaan if g["uitkomst"] in u)
             synclog.noteer(ctx.cfg["werkmap"], "naar_telefoon", erop=t("nieuw", "gewijzigd"), verplaatst=t("verplaatsen op telefoon"),
-                           verwijderd=t("verwijderen op telefoon"), gestopt=len(gedaan) < sum(1 for i in plan["items"] if i["uitkomst"] != "alleen op telefoon"))
+                           verwijderd=t("verwijderen op telefoon"), gestopt=len(gedaan) < len(items))
         return {"gedaan": gedaan, "melding": f"Telefoon bijgewerkt: {len(gedaan)} wijzigingen."}
 
     def nacontrole(self, ctx, plan, res):
         return self._controleer(ctx, res)
 
     def _controleer(self, ctx, res):
-        fout = []
-        for g in res["gedaan"][:300]:
+        fout, weg = [], lambda g: g["uitkomst"] in ("verwijderen op telefoon", "verplaatsen op telefoon")
+        nu = ctx.telefoon.groottes([g["doel"] for g in res["gedaan"] if g.get("doel")] + [g["bestand"] for g in res["gedaan"] if weg(g)])
+        for g in res["gedaan"]:                                # 27 dec: alles, niet alleen de eerste 300
             if g["uitkomst"] == "verwijderen op telefoon":
-                if ctx.telefoon.grootte(g["bestand"]) != -1:
+                if nu[g["bestand"]] != -1:
                     fout.append(f"{g['naam']} staat nog op de telefoon")
                 continue
-            if ctx.telefoon.grootte(g["doel"]) != g["grootte"]:
+            if nu[g["doel"]] != g["grootte"]:
                 fout.append(f"{g['naam']} staat niet goed op de telefoon")
-            elif g["uitkomst"] not in ("nieuw", "gewijzigd") and ctx.telefoon.grootte(g["bestand"]) != -1:
+            elif weg(g) and nu[g["bestand"]] != -1:
                 fout.append(f"{g['naam']} staat nog op de oude plek op de telefoon")
         return fout
 

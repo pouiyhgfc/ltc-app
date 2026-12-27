@@ -178,7 +178,8 @@ class Vernieuwen(Actie):
         volgorde = {"verplaatsen": 0, "naar quarantaine": 1, "vervangen door telefoon": 2, "ophalen": 3}
         werk = sorted((i for i in plan["items"] if i["uitkomst"] in volgorde), key=lambda i: volgorde[i["uitkomst"]])
         leeg_kandidaten = set()
-        for n, it in enumerate(werk):
+        los, nieuw = [i for i in werk if i["uitkomst"] != "ophalen"], [i for i in werk if i["uitkomst"] == "ophalen"]
+        for n, it in enumerate(los):
             if stop.is_set():
                 break
             doel = self._pad(ctx, it["rel"])
@@ -190,17 +191,20 @@ class Vernieuwen(Actie):
                 sub = os.path.dirname(it["rel"]).split("/") if "/" in it["rel"] else []
                 naar = veilig_verplaatsen(doel, os.path.join(ctx.cfg["quarantaine"], Q_MAP, *sub), ctx.log)
                 leeg_kandidaten.add(os.path.dirname(doel))
-            elif it["uitkomst"] == "vervangen door telefoon":   # laptopversie bewaren, dan telefoonversie ophalen
+            else:                                                # vervangen door telefoon: laptopversie bewaren, dan telefoonversie ophalen
                 sub = os.path.dirname(it["rel"]).split("/") if "/" in it["rel"] else []
                 veilig_verplaatsen(doel, os.path.join(ctx.cfg["quarantaine"], "Vervangen door telefoon", *sub), ctx.log)
                 ctx.telefoon.ophalen(it["bestand"], doel, it["grootte"])
                 naar = doel
-            else:
-                os.makedirs(os.path.dirname(doel), exist_ok=True)
-                naar = vrije_naam(doel)                     # nooit overschrijven: anders ' (2)'
-                ctx.telefoon.ophalen(it["bestand"], naar, it["grootte"])
             gedaan.append({**it, "naar": naar})
             vg(n + 1, len(werk), f"{it['uitkomst']}: {it['rel']}")
+
+        def klaar(i, naar):
+            gedaan.append({**nieuw[i], "naar": naar})
+            vg(len(gedaan), len(werk), f"ophalen: {nieuw[i]['rel']}")
+        if nieuw and not stop.is_set():                      # vrije_naam: nooit overschrijven, anders ' (2)'
+            ctx.telefoon.ophalen_veel([(i["bestand"], i["grootte"]) for i in nieuw], lambda i: vrije_naam(self._pad(ctx, nieuw[i]["rel"])),
+                                      klaar, stop, os.path.join(ctx.cfg["werkmap"], "ophalen_tijdelijk"))
         self._ruim_lege_mappen(bib, leeg_kandidaten)
         if not stop.is_set():
             ts.bewaar_stand(ctx.cfg["werkmap"], plan["serial"], plan["stand_nu"])

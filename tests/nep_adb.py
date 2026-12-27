@@ -1,5 +1,5 @@
 """Nagebootste adb voor tests. Staat in $NEP_ADB_DIR/state.json, telefoonopslag in $NEP_ADB_DIR/telefoon.
-Ondersteunt: devices -l, [-s SERIAL] shell CMD, pull [-a] SRC DST, push SRC DST.
+Ondersteunt: devices -l, [-s SERIAL] shell CMD, shell sh (script via stdin), pull [-a] [-Z] SRC... DST, push [-Z] SRC... DST.
 state.json: staat = device|unauthorized|none|offline|twee, breek_na = n (n-de pull breekt af),
 breek_eenmalig = true (de volgende pull breekt één keer af, daarna weer normaal: kabel wiebelt)."""
 import json, os, shutil, sys
@@ -60,6 +60,52 @@ if a[:1] == ["shell"]:
     # In Python nagebootst (werkt ook op Windows): alleen de commando's die kern/telefoon.py gebruikt.
     import re, shlex
     cmd = " ".join(a[1:])
+    if cmd.startswith("content call "):
+        st["scans"] = st.get("scans", 0) + 1
+        json.dump(st, open(ST, "w"))
+        sys.exit(0)
+    m = re.match(r"rm -rf -- (.+)$", cmd)
+    if m:
+        shutil.rmtree(lokaal(shlex.split(m.group(1))[0]), ignore_errors=True); sys.exit(0)
+    if cmd == "sh":                         # kern/telefoon.py SCRIPT; de echte tekst draait in test_kabel.py door een echte sh
+        st["scripts"] = st.get("scripts", 0) + 1
+        json.dump(st, open(ST, "w"))
+        max_ = st.get("breek_script_na")
+        gr = lambda q: str(os.path.getsize(q)) if os.path.isfile(q) else ""
+        n = 0
+        for r in sys.stdin.buffer.read().decode("utf-8").split("} </dev/null\n")[-1].split("\n"):
+            x = shlex.split(r)
+            if not x:
+                continue
+            if x[0] in "vwg":
+                if max_ is not None and n >= max_:            # kabel eruit midden in het script
+                    st["breek_script_na"] = None; json.dump(st, open(ST, "w"))
+                    fout("adb: error: closed")
+                n += 1
+            if x[0] == "mkdir":
+                for q in x[2:]:
+                    if q != "</dev/null":
+                        os.makedirs(lokaal(q), exist_ok=True)
+            elif x[0] == "rm":
+                shutil.rmtree(lokaal(x[3]), ignore_errors=True)
+            elif x[0] == ":":
+                open(lokaal(x[2]), "w").close()
+            elif x[0] == "g":
+                print("ltc", x[1], gr(lokaal(x[2])))
+            elif x[0] == "w":
+                q = lokaal(x[3]); g = gr(q)
+                if g == x[2]:
+                    os.remove(q)
+                print("ltc", x[1], "ok" if g in ("", x[2]) else "anders")
+            elif x[0] == "v":
+                s, d = lokaal(x[3]), lokaal(x[4]); g = gr(s)
+                u = ("ok" if gr(d) == x[2] else "weg") if not g else "anders" if g != x[2] else "bestaat" if os.path.exists(d) else "ok"
+                if u == "ok" and g:
+                    os.replace(s, d)
+                print("ltc", x[1], u)
+            else:
+                fout("nep-adb: scriptregel niet nagebootst: " + r)
+        sys.exit(0)
     if cmd == "getprop ro.product.marketname":
         print(st.get("marketname", ""))
         sys.exit(0)
@@ -149,6 +195,20 @@ if a[:1] == ["pull"]:
     behoud = rest[:1] == ["-a"]
     if behoud:
         rest = rest[1:]
+    if rest[:1] == ["-Z"]:
+        rest = rest[1:]
+        st["bundels"] = st.get("bundels", 0) + 1
+        for r in rest[:-1]:
+            q, d_ = lokaal(r), os.path.join(rest[-1], r.rsplit("/", 1)[-1])
+            n = st.get("pulls", 0); st["pulls"] = n + 1
+            if st.get("breek_eenmalig") or (st.get("breek_na") is not None and n >= st["breek_na"]):
+                st["breek_eenmalig"] = False; json.dump(st, open(ST, "w"))
+                open(d_, "wb").write(open(q, "rb").read()[: os.path.getsize(q) // 2])
+                fout("adb: error: failed to copy: connection reset (kabel eruit)")
+            if os.path.exists(q):
+                shutil.copy2(q, d_)
+        json.dump(st, open(ST, "w"))
+        sys.exit(0)
     src, dst = lokaal(rest[0]), rest[1]
     if not os.path.exists(src):
         fout(f"adb: error: failed to stat remote object '{rest[0]}': No such file or directory")
@@ -165,6 +225,19 @@ if a[:1] == ["pull"]:
         fout("adb: error: failed to copy: connection reset (kabel eruit)")
     (shutil.copy2 if behoud else shutil.copyfile)(src, dst)
     print(f"{rest[0]}: 1 file pulled.")
+    sys.exit(0)
+
+if a[:2] == ["push", "-Z"]:
+    st["bundels"] = st.get("bundels", 0) + 1
+    for src in a[2:-1]:
+        d_ = os.path.join(lokaal(a[-1]), os.path.basename(src))
+        n = st.get("pushes", 0); st["pushes"] = n + 1
+        if st.get("breek_push_na") is not None and n >= st["breek_push_na"]:
+            open(d_, "wb").write(open(src, "rb").read()[: os.path.getsize(src) // 2])
+            st["staat"] = "none"; json.dump(st, open(ST, "w"))
+            fout("adb: error: failed to copy: device offline (kabel eruit)")
+        shutil.copy2(src, d_)
+    json.dump(st, open(ST, "w"))
     sys.exit(0)
 
 if a[:1] == ["push"]:
