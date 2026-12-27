@@ -82,6 +82,7 @@ function zetEditor(aan) {
     if (Bewerk.actief) { Bewerk.verlaat(); toonGroot(index); }
     if (panelenVerborgen) schakelPanelen(false);
     sel = new Set(); $("raster").querySelectorAll(".kfoto.sel").forEach((k) => k.classList.remove("sel"));
+    werkAutoKnopBij();
   }
   requestAnimationFrame(() => { if (!groot()) return; if (Bewerk.actief) Bewerk.herschaal(); else pasBeeld(true); });
 }
@@ -171,10 +172,13 @@ function zetRasterMaat(m) {
   opslag.schrijf("maat", m);
 }
 
+let ankerFoto = null;                                                  // begin van een reeks met Shift+klik
 function kiesEnkeleFoto(knop, pad) {
   sel = new Set([pad]);
   $("raster").querySelectorAll(".kfoto.sel").forEach((k) => k.classList.remove("sel"));
   knop.classList.add("sel");
+  ankerFoto = Number(knop.dataset.i);
+  werkAutoKnopBij();
 }
 
 function beweegRasterFocus(k) {
@@ -231,9 +235,22 @@ function rasterKop() {
       el("div", { class: "kmapmeta" }, open || items.length ? periodeTekst(dagen, items) : "0 foto's")),
     el("div", { class: "krasterkop-acties" },
       open ? null : el("button", { class: "knop", type: "button", id: "zoekvolgorde", title: "Volgorde omdraaien", onclick: Zoek.andereVolgorde }, icoon("wissel", 18), Zoek.volgordeTekst), maten,
+      items.some((it) => !it.video) ? el("button", { class: "knop", type: "button", id: "autogroep", title: "Eerst zie je een proef; Ctrl+klik of Shift+klik kiest losse foto's", onclick: startAutoGroep }, icoon("auto", 18), autoGroepTekst()) : null,
       !open || beschermd(open) ? null : el("button", { class: "knop", type: "button", id: "mapweg",
         "aria-label": "Map weggooien", title: "Deze map weggooien (naar de quarantaine)", onclick: vraagMapWeg }, icoon("weg", 18), "Map weggooien")));
 }
+
+// 27 dec: Auto op veel foto's. Twee of meer gekozen: alleen die, anders alles wat in het raster staat.
+const gekozen = () => (sel.size > 1 ? items.filter((it) => sel.has(it.pad)) : items);
+const autoGroepTekst = () => (sel.size > 1 ? `Auto op ${sel.size} gekozen` : open ? "Auto op deze map" : "Auto op alles hier");
+function startAutoGroep() {
+  AutoGroep.open(gekozen(), sel.size > 1 ? `${sel.size} gekozen` : open ? mapLabel(open) : "zoekresultaat");
+}
+function werkAutoKnopBij() {
+  const k = $("autogroep");
+  if (k) k.replaceChildren(icoon("auto", 18), autoGroepTekst());
+}
+
 
 function tekenRaster() {
   $("raster").dataset.maat = rasterMaat;
@@ -255,9 +272,19 @@ function klikRasterFoto(e) {
   if (!knop) return;
   const i = Number(knop.dataset.i), it = items[i];
   if (!it) return;
+  if (editor && e.shiftKey && ankerFoto !== null && ankerFoto < items.length) {
+    e.preventDefault();
+    const [a, b] = ankerFoto < i ? [ankerFoto, i] : [i, ankerFoto];
+    sel = new Set(items.slice(a, b + 1).map((x) => x.pad));
+    $("raster").querySelectorAll(".kfoto").forEach((k) => k.classList.toggle("sel", sel.has(k.dataset.pad)));
+    werkAutoKnopBij();
+    return;
+  }
   if (editor && (e.ctrlKey || e.metaKey)) {
+    ankerFoto = i;
     if (sel.has(it.pad)) sel.delete(it.pad); else sel.add(it.pad);
     knop.classList.toggle("sel", sel.has(it.pad));
+    werkAutoKnopBij();
     return;
   }
   kiesEnkeleFoto(knop, it.pad);
@@ -318,6 +345,7 @@ async function maakOngedaan() {
   zetActieBezig(true);
   try {
     const r = await API.post("/api/bib/ongedaan", {});
+    AutoGroep.peil(false);
     if (r.geannuleerd) { toast("Bewerking geannuleerd"); Bewerk.peilStand(); if (groot()) toonGroot(index); return; }
     toast(`${r.teruggezet || 0} teruggezet`);
     if (!r.teruggezet) return;
@@ -326,7 +354,7 @@ async function maakOngedaan() {
     const wasGroot = groot(), oud = index;
     try { boom = await API.get("/api/bib/boom"); } catch (e) { /* oude aantallen laten staan */ }
     delete $("strip").dataset.map;
-    const weer = () => { if (wasGroot && items.length) toonGroot(Math.min(oud, items.length - 1)); else if (wasGroot) sluitGroot(); };
+    const weer = () => { if (wasGroot && !groot()) return; if (wasGroot && items.length) toonGroot(Math.min(oud, items.length - 1)); else if (wasGroot) sluitGroot(); };
     if (open) await openMap(open, weer);
     else { tekenMappen(); if (Zoek.actief) await Zoek.herlaad(weer); }
   } catch (e) { toast(e.message || "Terugzetten lukte niet."); }
@@ -961,6 +989,23 @@ Bewerk.init({
   zetLader,
   volume: () => volume,
   zetVolume: (v) => { volume = v; opslag.schrijf("vol", volume); },
+});
+
+AutoGroep.init({
+  toast,
+  ververs: async () => {                                               // na opslaan of terugzetten: nieuwe miniaturen, en je blijft op dezelfde plek
+    globaleVersie = ++versieTeller;
+    delete $("strip").dataset.map;
+    const y = $("raster").scrollTop, pad = groot() && items[index] ? items[index].pad : null;
+    const weer = () => {
+      $("raster").scrollTop = y;
+      if (!pad || Bewerk.actief) return;
+      const i = items.findIndex((it) => it.pad === pad);
+      if (i >= 0) toonGroot(i); else if (items.length) toonGroot(Math.min(index, items.length - 1)); else sluitGroot();
+    };
+    if (open) await openMap(open, weer);
+    else if (Zoek.actief) await Zoek.herlaad(weer);
+  },
 });
 
 // ---------- start ----------

@@ -103,11 +103,17 @@ def _in_bib(cfg, pad):
 
 
 @_met_slot
-def _bewaar_batch(cfg, batch):
+def _bewaar_batch(cfg, batch, groep=None):
+    """`groep` (27 dec, Auto op veel foto's): alles met hetzelfde kenmerk is samen één stap voor Ctrl+Z."""
     if not batch:
         return
     pad = os.path.join(cfg["werkmap"], BATCHES)
-    alle = (lees_json(pad, []) or []) + [batch]
+    alle = lees_json(pad, []) or []
+    zelfde = next((b for b in reversed(alle) if groep and b and b[0].get("groep") == groep), None)
+    if zelfde is not None:
+        zelfde.extend(batch)
+    else:
+        alle.append(batch)
     schrijf_json_atomair(pad, alle[-MAX_BATCHES:])
 
 
@@ -273,18 +279,28 @@ def map_weggooien(cfg, rel, log, trips=None):
 
 
 @_met_slot
-def ongedaan(cfg, log):
-    """Laatste verplaatsing terugzetten (alleen wat nog op de doelplek staat en waarvan de oude plek vrij is)."""
+def ongedaan(cfg, log, groep=None):
+    """Laatste verplaatsing terugzetten (alleen wat nog op de doelplek staat en waarvan de oude plek vrij is).
+    Met `groep`: juist die groep foto's, ook als er daarna nog iets anders gedaan is."""
     pad = os.path.join(cfg["werkmap"], BATCHES)
     alle = lees_json(pad, []) or []
-    if not alle:
+    nr = next((i for i in range(len(alle) - 1, -1, -1) if not groep or (alle[i] and alle[i][0].get("groep") == groep)), None)
+    if nr is None:
         return {"teruggezet": 0, "overgeslagen": 0}
     terug, over = 0, 0
+    later = []                                           # in gebruik door een ander programma: blijft staan voor een volgende keer
     opruimen = set()
-    for st in reversed(alle[-1]):
+    for st in reversed(alle[nr]):
         if st.get("soort") == "bewerk":               # 22 dec: vorige versie terug, bewerkte versie naar quarantaine
             from kern.bewerken import zet_terug
-            if zet_terug(cfg, st, log):
+            try:
+                gelukt = zet_terug(cfg, st, log)
+            except (OSError, RuntimeError):
+                if not st.get("groep"):
+                    raise
+                later.insert(0, st)                       # één foto die niet lukt houdt de rest van de groep niet tegen
+                continue
+            if gelukt:
                 terug += 1
             else:
                 over += 1
@@ -308,5 +324,5 @@ def ongedaan(cfg, log):
             over += 1
     for d in sorted(opruimen, key=len, reverse=True):
         _ruim_leeg_omhoog(d, (cfg["bibliotheek"], cfg.get("quarantaine")), cfg["bibliotheek"])
-    schrijf_json_atomair(pad, alle[:-1])
-    return {"teruggezet": terug, "overgeslagen": over}
+    schrijf_json_atomair(pad, alle[:nr] + ([later] if later else []) + alle[nr + 1:])
+    return {"teruggezet": terug, "overgeslagen": over, **({"in_gebruik": len(later)} if later else {})}

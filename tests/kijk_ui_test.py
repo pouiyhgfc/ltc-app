@@ -960,6 +960,78 @@ def test_videos(page):
     expect(page.locator("#groot")).to_be_hidden()
 
 
+def test_autogroep(page, cfg):
+    """27 dec: Auto op veel foto's: proef, uitvinken, uitvoeren, alles terug; en een deel kiezen met Shift+klik."""
+    from kern import media
+    m = os.path.join(cfg["bibliotheek"], "2026", "Autotest")
+    os.makedirs(m, exist_ok=True)
+    rng = np.random.default_rng(5); yy, xx = np.mgrid[0:400, 0:600]
+    goed = np.clip(np.stack([25 + 205 * (xx / 600) + 15 * np.sin(yy * .05)] * 3, -1) + rng.normal(0, 6, (400, 600, 3)), 0, 255)
+    for i in range(6):
+        a = goed if i == 5 else 255 * ((goed / 255) ** 2.2 * 2.0 ** -(1.2 + i * .3)) ** (1 / 2.2)
+        Image.fromarray(a.astype(np.uint8)).save(os.path.join(m, f"a{i}.jpg"), quality=92)
+    shutil.copyfile(os.path.join(HIER, "sjabloon.mp4"), os.path.join(m, "film.mp4"))
+    pad = lambda i: os.path.join(m, f"a{i}.jpg")
+    voor = [media.sha(pad(i)) for i in range(6)]
+    nu = lambda: [media.sha(pad(i)) != voor[i] for i in range(6)]
+    page.reload()
+    page.locator('.kmap[title="2026/Autotest"]').click()
+    expect(page.locator("#raster .kfoto")).to_have_count(7, timeout=20000)
+    expect(page.locator("#autogroep")).to_be_hidden()        # in Bekijken niet
+    page.locator("#editorknop").click()
+    expect(page.locator("#autogroep")).to_have_text("Auto op deze map")
+    page.locator("#autogroep").click()
+    expect(page.locator(".kautokaart")).to_have_count(5, timeout=20000)
+    expect(page.locator(".kautostand")).to_have_text("5 foto's veranderen · 1 al goed · 1 video overgeslagen")
+    expect(page.locator("#autodoen")).to_have_text("Uitvoeren (5)")
+    page.wait_for_timeout(200)
+    page.screenshot(path=os.path.join(TMP, "auto_proef.png"))
+    assert [k[-6:] for k in page.locator(".kautokaart").evaluate_all("(a) => a.map((k) => k.dataset.pad)")] == [f"a{i}.jpg" for i in range(5)]
+    assert page.locator(".kautokaart").evaluate_all("""(a) => a.every((k) => { const v = k.querySelector("input").getBoundingClientRect(), r = k.getBoundingClientRect();
+        return v.height >= 14 && v.bottom <= r.bottom && k.querySelector(".kautouitleg").getBoundingClientRect().bottom <= r.bottom; })"""), "vinkje of uitleg valt buiten de kaart"
+    page.locator('.kautokaart[data-pad$="a1.jpg"] .kautobeeld').click()
+    expect(page.locator(".kgroter canvas")).to_have_count(2)
+    page.screenshot(path=os.path.join(TMP, "auto_groter.png"))
+    page.keyboard.press("Escape")
+    expect(page.locator(".kgroter")).to_have_count(0)
+    expect(page.locator("#autoscherm")).to_be_visible()
+    page.locator("#autoalles").click()
+    expect(page.locator("#autodoen")).to_be_disabled()
+    page.locator("#autoalles").click()
+    page.locator('.kautokaart[data-pad$="a0.jpg"] input').uncheck()
+    expect(page.locator("#autodoen")).to_have_text("Uitvoeren (4)")
+    assert nu() == [False] * 6, "de proef heeft iets veranderd"
+    page.locator("#autodoen").click()
+    expect(page.locator("#autoscherm")).to_have_count(0)
+    expect(page.locator("#autobalk")).to_contain_text("4 foto's met Auto aangepast", timeout=60000)
+    assert nu() == [False, True, True, True, True, False], nu()
+    page.wait_for_timeout(300)
+    page.screenshot(path=os.path.join(TMP, "auto_balk.png"))
+    # nog een keer: wat al gedaan is telt niet meer mee; annuleren verandert niets; de vorige groep kan van hier uit terug
+    page.locator("#autogroep").click()
+    expect(page.locator(".kautostand")).to_have_text("1 foto verandert · 1 al goed · 4 al bewerkt · 1 video overgeslagen", timeout=20000)
+    expect(page.locator("#autovorige")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.locator("#autoterug").click()
+    expect(page.locator("#toast")).to_have_text("4 teruggezet", timeout=30000)
+    assert nu() == [False] * 6, nu()
+    expect(page.locator("#autobalk")).to_be_hidden()
+    # een deel kiezen: Ctrl+klik en dan Shift+klik
+    kn = lambda i: page.locator(f'#raster .kfoto[data-pad$="a{i}.jpg"]')
+    kn(1).click(modifiers=["Control"]); kn(3).click(modifiers=["Shift"])
+    expect(page.locator("#raster .kfoto.sel")).to_have_count(3)
+    expect(page.locator("#autogroep")).to_have_text("Auto op 3 gekozen")
+    page.locator("#autogroep").click()
+    expect(page.locator("#autodoen")).to_have_text("Uitvoeren (3)", timeout=20000)
+    page.locator("#autodoen").click()
+    expect(page.locator("#autobalk")).to_contain_text("3 foto's met Auto aangepast", timeout=60000)
+    assert nu() == [False, True, True, True, False, False], nu()
+    page.keyboard.press("Control+z")                         # Ctrl+Z is ook één stap
+    expect(page.locator("#toast")).to_have_text("3 teruggezet", timeout=30000)
+    assert nu() == [False] * 6
+    expect(page.locator("#autobalk")).to_be_hidden()
+
+
 def test_grote_map(page):
     t0 = time.perf_counter()
     page.locator('.kmap[title="2025/GroteMap"]').click()
@@ -1015,6 +1087,7 @@ def route(pw, poort):
     test_bewerk_video(page, cfg)
     test_bewerk_lastig(page, cfg)
     test_weggooien_en_map(page, cfg)
+    test_autogroep(page, cfg)
     test_grote_map(page)
     test_smal_venster(page)
     br.close(); srv.shutdown()

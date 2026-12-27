@@ -1,7 +1,7 @@
 """Bewerkmodus van LTC Foto's (22 dec): recepten onthouden, veilig opslaan, terugzetten en de wachtrij.
 Nooit overschrijven: de huidige versie staat eerst als gecontroleerde kopie in de quarantaine.
 Een foto wordt herkend aan zijn inhoud (grootte + sha), dus verplaatsen en Ctrl+Z houden het recept kloppend."""
-import contextlib, os, shutil, tempfile, threading, uuid
+import contextlib, os, shutil, tempfile, threading, time, uuid
 from collections import OrderedDict, deque
 from datetime import timedelta
 from . import bibliotheek as bb, kijken, media, render
@@ -44,8 +44,16 @@ def _index(cfg):
 
 
 def _schrijf(cfg, j):
-    schrijf_json_atomair(os.path.join(_map(cfg), j["id"] + ".json"), j)
-    _INDEX.pop(_map(cfg), None)
+    """Schrijft en werkt de index bij. Niet alles opnieuw inlezen: bij Auto op 1000 foto's zou dat een miljoen keer lezen zijn."""
+    d = _map(cfg)
+    _, grootte, data = _index(cfg)
+    schrijf_json_atomair(os.path.join(d, j["id"] + ".json"), j)
+    data[j["id"]] = j
+    for i, v in enumerate(j["versies"]):
+        plek = grootte.setdefault(v["grootte"], [])
+        if (j["id"], i) not in plek:
+            plek.append((j["id"], i))
+    _INDEX[d] = (os.stat(d).st_mtime_ns, grootte, data)
 
 
 def _orig_pad(cfg, j):
@@ -153,7 +161,7 @@ def _tmp(cfg):
         yield d
 
 
-def opslaan(cfg, pad, recept, log):
+def opslaan(cfg, pad, recept, log, groep=None):
     pad = kijken.in_bib(cfg, pad)
     video = _eis(pad) == "video"
     r = schoon(recept, video)
@@ -162,6 +170,8 @@ def opslaan(cfg, pad, recept, log):
         z = zoek(cfg, pad)
         if z and not z["origineel"]:
             z = None                                         # quarantaine geleegd: de huidige versie wordt het nieuwe origineel
+        if groep and z and z["recept"]:
+            return {"pad": pad}                              # intussen zelf bewerkt: Auto blijft eraf
         if is_neutraal(r) and not (z and z["recept"]) or (z and z["recept"] and schoon(z["recept"], video) == r):
             return {"pad": pad}
         bron = z["origineel"] if z else pad
@@ -174,10 +184,10 @@ def opslaan(cfg, pad, recept, log):
         meta = bool(z and z["meta"])
         groottes = set(z["groottes"] if z else ()) | {os.path.getsize(pad)}
         render.maak(cfg, bron, pad, nieuw_best, r, groottes, meta)
-        return {"pad": _plaats(cfg, pad, sha, nieuw_best, z, r, meta, log)}
+        return {"pad": _plaats(cfg, pad, sha, nieuw_best, z, r, meta, log, groep)}
 
 
-def _plaats(cfg, pad, sha, nieuw_best, z, r, meta, log):
+def _plaats(cfg, pad, sha, nieuw_best, z, r, meta, log, groep=None):
     ext = os.path.splitext(nieuw_best)[1]
     with bb.SLOT:                                            # niet tegelijk met weggooien, verplaatsen of Ctrl+Z
         if not os.path.isfile(pad) or media.sha(pad) != sha:
@@ -193,7 +203,10 @@ def _plaats(cfg, pad, sha, nieuw_best, z, r, meta, log):
             stam = os.path.splitext(os.path.basename(z["origineel"] if is_neutraal(r) and z else pad))[0]
             doel = veilig_kopieren(nieuw_best, vrije_naam(os.path.join(os.path.dirname(pad), stam + ext)), log)
             veilig_verplaatsen(pad, os.path.join(cfg["quarantaine"], TUSSEN, _rel_map(cfg, pad)), log)
-        bb._bewaar_batch(cfg, [{"soort": "bewerk", "pad": doel, "kopie": kopie, "terug": pad}])
+        st = {"soort": "bewerk", "pad": doel, "kopie": kopie, "terug": pad}
+        if groep:                                            # sha: terugzetten slaat over wat je daarna zelf nog hebt veranderd
+            st.update(groep=groep, sha=media.sha(nieuw_best), tijd=int(time.time()))
+        bb._bewaar_batch(cfg, [st], groep)
     _vergeet(pad, doel)
     return doel
 
@@ -213,6 +226,8 @@ def zet_terug(cfg, st, log):
     """Ctrl+Z van één bewerking: de versie van daarvoor terug, de bewerkte versie naar de quarantaine."""
     pad, kopie, terug = st["pad"], st["kopie"], st["terug"]
     if not os.path.isfile(pad) or not os.path.isfile(kopie) or (terug != pad and os.path.exists(terug)):
+        return False
+    if st.get("sha") and media.sha(pad) != st["sha"]:
         return False
     opzij = os.path.normpath(os.path.join(cfg["quarantaine"], ONGEDAAN, _rel_map(cfg, pad)))
     if terug == pad:
@@ -253,13 +268,14 @@ def frame(cfg, pad, sec, log, trips=()):
 # ---- wachtrij: → wacht nooit ----
 
 _COND = threading.Condition()
-_RIJ = OrderedDict()                                         # sleutel -> (cfg, pad, recept, log, naam)
+_RIJ = OrderedDict()                                         # sleutel -> (cfg, pad, recept, log, naam, groep)
 _BEZIG = {}                                                  # hooguit één: sleutel -> recept
 _KLAAR, _FOUTEN = deque(maxlen=50), deque(maxlen=50)
 _HERNOEMD = {}                                               # a.heic -> a.jpg, voor vragen met de oude naam
 _TELLER = [0]
 _CONCEPT = {"nr": 0, "werk": None}
 _DRAAD = [None]
+_GROEP = {"id": None, "totaal": 0, "klaar": 0, "fout": 0, "gestopt": False, "nu": None}      # Auto op veel foto's
 
 
 def _k(pad):
@@ -292,6 +308,7 @@ def concept(cfg, pad, recept, log, nr=None):
 
 def sluit_af(sec):
     with _COND:
+        _groep_eruit()                                        # wat al klaar is blijft; de rest is onveranderd
         w, _CONCEPT["werk"] = _CONCEPT["werk"], None
     if w:
         with contextlib.suppress(ValueError):                 # foto intussen weg
@@ -307,11 +324,15 @@ def zet_in_rij(cfg, pad, recept, log, naam=None, nr=None):
         _nieuwer(nr)
         _CONCEPT["werk"] = None
         _RIJ.pop(_k(pad), None)                               # nieuwste telt
-        _RIJ[_k(pad)] = (cfg, pad, r, log, naam or pad)
-        if not (_DRAAD[0] and _DRAAD[0].is_alive()):
-            _DRAAD[0] = threading.Thread(target=_werk, daemon=True, name="bewerken")
-            _DRAAD[0].start()
-        _COND.notify_all()
+        _RIJ[_k(pad)] = (cfg, pad, r, log, naam or pad, None)
+        _start_draad()
+
+
+def _start_draad():
+    if not (_DRAAD[0] and _DRAAD[0].is_alive()):
+        _DRAAD[0] = threading.Thread(target=_werk, daemon=True, name="bewerken")
+        _DRAAD[0].start()
+    _COND.notify_all()
 
 
 def _werk():
@@ -331,12 +352,14 @@ def _werk_een():
             _COND.wait(20)
         if not _RIJ:
             return False
-        k, (cfg, pad, r, log, naam) = _RIJ.popitem(last=False)
+        k = next((k for k, w in _RIJ.items() if not w[5]), None) or next(iter(_RIJ))       # wat je zelf net deed gaat voor
+        cfg, pad, r, log, naam, groep = _RIJ.pop(k)
         _BEZIG[k] = r
+        _GROEP["nu"] = groep
     uit = fout = None
     try:
         pad = volg(pad)
-        uit = opslaan(cfg, pad, r, log)["pad"]
+        uit = opslaan(cfg, pad, r, log, groep)["pad"]
     except Exception as e:
         fout = str(e) if isinstance(e, (ValueError, RuntimeError)) else f"{type(e).__name__}: {e}"
         print(f"Bewerken mislukt: {pad}: {fout}")
@@ -345,10 +368,15 @@ def _werk_een():
         if fout is None:
             if _k(uit) != _k(pad):
                 _HERNOEMD[_k(pad)] = uit
+        if groep:
+            if groep == _GROEP["id"]:
+                _GROEP["fout" if fout else "klaar"] += 1
+        elif fout is None:
             _KLAAR.append({"nr": _TELLER[0], "oud": naam, "pad": os.path.join(os.path.dirname(naam), os.path.basename(uit))})
         else:
             _FOUTEN.append({"nr": _TELLER[0], "pad": naam, "fout": fout})
         _BEZIG.clear()
+        _GROEP["nu"] = None
         _COND.notify_all()
     return True
 
@@ -379,6 +407,96 @@ def vrij_map(cfg, rel):
         for k in [k for k in _RIJ if k.startswith(m)]:
             _RIJ.pop(k)
         _COND.wait_for(lambda: not any(k.startswith(m) for k in _BEZIG), 300)
+
+
+# ---- Auto op veel foto's (27 dec): één groep tegelijk, in dezelfde wachtrij ----
+
+def _groep_eruit():
+    """Alles van de groep dat nog wacht vervalt (aanroepen met _COND)."""
+    weg = [k for k, w in _RIJ.items() if w[5]]
+    for k in weg:
+        _RIJ.pop(k)
+    if weg:
+        _GROEP["gestopt"] = True
+    return len(weg)
+
+
+def groep_vooraf(cfg, paden):
+    """Welke foto's komen in aanmerking? Video's en wat je al zelf hebt bewerkt niet."""
+    uit = {"foto": [], "bewerkt": 0, "video": 0, "anders": 0}
+    for p in paden if isinstance(paden, list) else []:
+        try:
+            q = kijken.in_bib(cfg, volg(p))
+            soort = _eis(q)
+        except (ValueError, TypeError):
+            uit["anders"] += 1
+            continue
+        if soort == "video":
+            uit["video"] += 1
+        elif huidig(cfg, q)["kan_terug"]:
+            uit["bewerkt"] += 1
+        else:
+            uit["foto"].append({"pad": p, "bytes": os.path.getsize(q)})
+    return uit
+
+
+def groep_start(cfg, werk, log):
+    """werk: [{"pad", "recept"}]. Eerst alles controleren, dan pas in de rij."""
+    rij, nodig = {}, 0
+    for w in werk if isinstance(werk, list) else []:
+        try:
+            p = kijken.in_bib(cfg, volg(w["pad"]))
+            r = schoon(w.get("recept"), False)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+        if bewerkbaar(p) == "foto" and not is_neutraal(r):
+            rij[_k(p)] = (cfg, p, r, log, w["pad"])
+            nodig += os.path.getsize(p)
+    if not rij:
+        raise ValueError("Geen foto's om te bewerken")
+    os.makedirs(cfg["quarantaine"], exist_ok=True)
+    if shutil.disk_usage(cfg["quarantaine"]).free < nodig * 1.2 + 2e9:
+        raise ValueError("Te weinig vrije ruimte om de originelen te bewaren")
+    with _COND:
+        if _groep_bezig():
+            raise ValueError("Er loopt nog een groep; wacht tot die klaar is")
+        id_ = uuid.uuid4().hex[:16]
+        _GROEP.update(id=id_, totaal=0, klaar=0, fout=0, gestopt=False)
+        for k, w in rij.items():
+            if k not in _RIJ and k not in _BEZIG:             # daar ben je zelf net mee bezig
+                _RIJ[k] = (*w, id_)
+                _GROEP["totaal"] += 1
+        _start_draad()
+    return id_
+
+
+def _groep_bezig():
+    return any(w[5] for w in _RIJ.values()) or _GROEP["nu"] is not None
+
+
+def groep_stop():
+    """Stoppen: de foto die nu bezig is wordt afgemaakt. Geeft het kenmerk van de groep als er iets te stoppen viel."""
+    with _COND:
+        liep = _groep_bezig()
+        _groep_eruit()
+        _COND.wait_for(lambda: not _groep_bezig(), 300)
+        return _GROEP["id"] if liep else None
+
+
+def groep_stand(cfg):
+    """Voortgang, en de laatste groep die nog in één keer terug kan (ook na opnieuw opstarten)."""
+    with _COND:
+        s = {**{k: _GROEP[k] for k in ("id", "totaal", "klaar", "fout", "gestopt")}, "bezig": _groep_bezig()}
+    alle = lees_json(os.path.join(cfg["werkmap"], bb.BATCHES), []) or []
+    b = next((b for b in reversed(alle) if b and b[0].get("groep")), None)
+    s["laatste"] = {"id": b[0]["groep"], "aantal": len(b), "tijd": b[0].get("tijd")} if b else None
+    return s
+
+
+def groep_vooraan():
+    """Is het nieuwste dat wacht een groep? Dan gaat Ctrl+Z daarover."""
+    with _COND:
+        return bool(_RIJ) and bool(next(reversed(_RIJ.values()))[5])
 
 
 def voor_ongedaan():

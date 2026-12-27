@@ -126,6 +126,8 @@ Open een foto of video en druk op **E** (of zet **Editor** aan en klik op **Bewe
 - **Video:** **[** en **]** zetten begin en eind, verder draaien, geluid uit en een beeld als foto opslaan. Het begin springt naar het dichtstbijzijnde knippunt ervoor; het paneel laat zien waar.
 - **Ongedaan maken:** **Ctrl+Z** gaat stap voor stap terug, ook na het opslaan. **Terug naar origineel** (Shift+R) werkt ook weken later nog.
 - **HEIC-foto's** worden na bewerken een JPG.
+- **Auto op veel foto's:** zet **Editor** aan en klik op **Auto op deze map**. Je ziet eerst een proef met voor en na, alleen van foto's die echt veranderen. Vink uit wat je niet mooi vindt (klik op een foto voor groot) en klik op **Uitvoeren**. Alleen een deel? Kies foto's met **Ctrl+klik**, of een reeks met **Shift+klik**. Video's en foto's die al bewerkt zijn slaat hij over.
+- **Alles terugzetten** draait de hele groep in één keer terug, ook later nog via **Vorige keer** in het Auto-scherm. Wat je daarna zelf nog hebt veranderd, blijft zoals het is. Sluit je de app halverwege, dan stopt hij; de rest is dan onveranderd.
 - Het origineel staat in de quarantaine onder **Bewerkt-origineel**. Leeg je die map, dan kun je niet meer terug naar het origineel. De map **Bewerkt-tussenversie** bevat eerdere bewerkingen; die mag weg als je ruimte nodig hebt, maar Ctrl+Z van die bewerkingen werkt dan niet meer.
 
 ---

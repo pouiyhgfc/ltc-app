@@ -232,8 +232,37 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--lijn); bo
 .keditor { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 #editorknop { min-height: 46px; margin-left: auto; }
 .keditor[aria-pressed="true"] { border-color: var(--accent); }
-body:not(.editor) :is(#mapweg, #panelenknop, #bewerkknop, #draaiknop, #verkenner, #helpknop, #weg, #strip, .kmeta) { display: none; }
+body:not(.editor) :is(#mapweg, #autogroep, #panelenknop, #bewerkknop, #draaiknop, #verkenner, #helpknop, #weg, #strip, .kmeta) { display: none; }
 body:not(.editor) .kgroot .vbalk { bottom: 20px; }
 #bewerkknop { display: inline-flex; align-items: center; gap: 6px; }
 .kmeta { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; padding: 3px 5px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #fff; }
 .kmeta .icoon { display: block; }
+
+/* 27 dec: Auto op veel foto's */
+#autogroep { min-height: 40px; padding: 0 var(--a3); }
+.kautoscherm { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--achter); color: var(--tekst); }
+.kautoscherm[open] { display: flex; flex-direction: column; }
+.kautoscherm > header { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--a3) var(--a5); padding: var(--a4) clamp(16px, 3vw, 40px); border-bottom: 1px solid var(--lijn); }
+.kautoscherm h2 { margin: 0; font: 400 var(--t5)/1.2 var(--kop); }
+.kautotitel { min-width: 0; flex: 1 1 320px; }
+.kautotitel p { margin: 4px 0 0; color: var(--zacht); font-size: var(--t2); }
+.kautoruimte:empty { display: none; }
+.kautoknoppen { display: flex; flex-wrap: wrap; gap: var(--a2); }
+.kautolijst { flex: 1; min-height: 0; overflow-y: auto; padding: var(--a4) clamp(16px, 3vw, 40px); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); grid-auto-rows: max-content; align-content: start; gap: var(--a4); }
+.kautoleeg { grid-column: 1 / -1; padding: 60px 0; text-align: center; color: var(--zacht); }
+.kautokaart { background: var(--vlak); border-radius: var(--r); overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto 260px; }
+.kautobeeld { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.kautoscherm figure { position: relative; margin: 0; min-width: 0; }
+.kautobeeld img { display: block; width: 100%; height: 210px; object-fit: contain; background: var(--vlak2); }
+.kautoscherm figcaption { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .68); color: #fff; font: 500 var(--t1)/1.5 var(--romp); }
+.kautokaart label { display: flex; align-items: center; gap: var(--a2); min-height: 44px; padding: 0 var(--a3); font-size: var(--t2); cursor: pointer; }
+.kautokaart input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+.kautonaam { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kautouitleg { flex: 0 1 auto; color: var(--zacht); text-align: right; }
+.kautokaart:has(input:not(:checked)) .kautobeeld { opacity: .35; }
+.kgroter-beelden { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 8px; align-items: center; justify-content: center; cursor: zoom-out; }
+.kgroter-beelden figure { display: flex; max-height: 100%; flex: 0 1 auto; }
+.kgroter-beelden canvas { max-width: 100%; max-height: calc(100dvh - 110px); object-fit: contain; }
+.kautobalk { position: fixed; left: 50%; bottom: var(--a5); transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: var(--a3); max-width: calc(100vw - 32px); padding: 8px 10px 8px 18px; border-radius: var(--r); background: var(--zweef); color: var(--tekst); box-shadow: var(--schaduw2), var(--zweefrand); font-size: var(--t2); }
+.kautobalk[hidden], .kgroot:not([hidden]) ~ .kautobalk { display: none; }
+.kautobalk:not([hidden]) ~ .ktoast { bottom: 96px; }

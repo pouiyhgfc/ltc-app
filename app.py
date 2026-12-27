@@ -283,6 +283,8 @@ def maak_handler(app):
         def _kijk_get(self, p, q):
             if p == "/api/kijk/bewerk/stand":
                 return self._json(bewerken.stand())
+            if p == "/api/kijk/auto/stand":
+                return self._json(bewerken.groep_stand(ctx.cfg))
             pad = kijken.in_bib(ctx.cfg, bewerken.volg(q.get("pad", [""])[0]))
             if p.startswith("/api/kijk/bewerk/"):
                 return self._bewerk(self._bewerk_get, p, pad, q)
@@ -295,6 +297,13 @@ def maak_handler(app):
             return self._json({"fout": "onbekend adres"}, 404)
 
         def _kijk_post(self, p, body):
+            if p == "/api/kijk/auto/vooraf":                 # 27 dec: Auto op veel foto's
+                return self._json(bewerken.groep_vooraf(ctx.cfg, body.get("paden")))
+            if p in ("/api/kijk/auto/start", "/api/kijk/auto/stop"):
+                try:
+                    return self._json({"id": bewerken.groep_start(ctx.cfg, body.get("werk"), ctx.log) if p.endswith("start") else bewerken.groep_stop()})
+                except ValueError as e:                      # melding voor op het scherm
+                    return self._json({"fout": str(e)}, 400)
             if p == "/api/kijk/zonder_datum":                # 26 dec: icoontjes in de editor (alleen lezen)
                 return self._json({"paden": kijken.zonder_datum(ctx.cfg, body.get("paden"))})
             pad = kijken.in_bib(ctx.cfg, bewerken.volg(body.get("pad") or ""))
@@ -485,6 +494,10 @@ def maak_handler(app):
                 if p == "/api/bib/weggooien":              # 17 dec: Delete -> quarantaine (Ctrl+Z = ongedaan)
                     return self._json(bibliotheek.weggooien(ctx.cfg, [bewerken.vrij(x) for x in body.get("paden", [])], ctx.log))
                 if p == "/api/bib/ongedaan":
+                    groep = body.get("groep") or None         # 27 dec: een hele Auto-groep in één keer
+                    if groep or bewerken.groep_vooraan():
+                        groep = bewerken.groep_stop() if not groep else (bewerken.groep_stop(), groep)[1]
+                        return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log, groep))
                     wachtte = bewerken.voor_ongedaan()        # 22 dec: nog niet opgeslagen bewerking vervalt gewoon
                     if wachtte:
                         return self._json({"teruggezet": 0, "overgeslagen": 0, "geannuleerd": wachtte})
