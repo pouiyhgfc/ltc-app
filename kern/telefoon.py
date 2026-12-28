@@ -38,6 +38,11 @@ def vertaal(err):
     return "Onbekende fout van adb: " + err.strip()[:200]
 
 
+def _tekst(b):
+    """adb.exe op Windows maakt van elke \\n een \\r\\n. Hier meteen weg: anders heet een foto ineens "a.jpg\\r" en lijkt hij verdwenen."""
+    return b.decode("utf-8", "replace").replace("\r\n", "\n")
+
+
 class Telefoon:
     def __init__(self, cfg):
         self.adb = cfg["adb"] if isinstance(cfg["adb"], list) else [cfg["adb"]]
@@ -58,9 +63,7 @@ class Telefoon:
             raise TelefoonFout("De telefoon reageert te traag (tijdslimiet). Probeer opnieuw.")
         except FileNotFoundError:
             raise TelefoonFout("adb is niet gevonden. Controleer het pad naar adb in config.json.")
-        out = r.stdout.decode("utf-8", "replace")
-        err = r.stderr.decode("utf-8", "replace")
-        return r.returncode, out, err
+        return r.returncode, _tekst(r.stdout), _tekst(r.stderr)
 
     def _run_stopbaar(self, cmd, timeout, stop):
         """Voor een bundel foto's: op Stoppen meteen afbreken. Wat al heel over is telt daarna gewoon mee."""
@@ -69,7 +72,7 @@ class Telefoon:
             while True:
                 try:
                     out, err = pr.communicate(timeout=0.3)
-                    return pr.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+                    return pr.returncode, _tekst(out), _tekst(err)
                 except subprocess.TimeoutExpired:
                     if stop.is_set() or time.time() > eind:
                         pr.kill()
@@ -300,11 +303,11 @@ class Telefoon:
                 return
             deel = [(i, *w) for i, w in enumerate(werk)][s:s + RIJ_N]
             er = self._script([self._meet([p for _, p, _ in deel])])["groottes"]
-            uit = {i: "ok" if p not in er else "anders" for i, p, g in deel if er.get(p) != g}
-            weg = [(i, p) for i, p, _ in deel if i not in uit]
-            if weg:
-                uit.update(self._script(["rm -f -- " + " ".join(shlex.quote(p) for _, p in weg) + " 2>/dev/null </dev/null"] +
-                                        [self._regel("w", i, p) for i, p in weg]))
+            uit = {i: "anders" for i, p, g in deel if p in er and er[p] != g}
+            weg = [shlex.quote(p) for _, p, g in deel if er.get(p) == g]
+            # ook van wat er volgens de meting niet meer was: echt kijken of hij weg is
+            uit.update(self._script((["rm -f -- " + " ".join(weg) + " 2>/dev/null </dev/null"] if weg else []) +
+                                    [self._regel("w", i, p) for i, p, _ in deel if i not in uit]))
             self._meld(uit, [(i, p.rsplit("/", 1)[-1]) for i, p, _ in deel], klaar)
 
     def groottes(self, paden):

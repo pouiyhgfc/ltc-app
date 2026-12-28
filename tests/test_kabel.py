@@ -1,5 +1,6 @@
 """Sneller via de kabel (27 dec): bundels en scripts. Eerst het script door een echte shell, daarna alles door de échte adb met een
-nagemaakte telefoon (nep_adbd.py). Zonder adb of op Windows worden die laatste overgeslagen; daar is kabeltest.bat voor."""
+nagemaakte telefoon (nep_adbd.py). Zonder adb worden die laatste overgeslagen. Op Windows draait de kabeltest hier met de echte
+adb.exe als LTC_ADB is ingevuld (dat doet de workflow Uitgave)."""
 import os, shutil, subprocess, sys, threading, time
 import pytest
 from kern import telefoon as t
@@ -8,8 +9,12 @@ NAMEN = ["gewoon.jpg", "met spatie (2).jpg", "l'été \"x\" $HOME `ls`.jpg", "ص
 GEEN_STOP = threading.Event()
 
 
+WIN = sys.platform == "win32"
+ADB = os.environ.get("LTC_ADB") or (None if WIN else shutil.which("adb"))
+
+
 def _tel(root):
-    return t.Telefoon({"adb": "adb", "telefoon_root": str(root)})
+    return t.Telefoon({"adb": ADB or "adb", "telefoon_root": str(root).replace(os.sep, "/")})
 
 
 def _maak(p, inhoud):
@@ -84,23 +89,34 @@ def test_bundels_passen(monkeypatch):
 # ---------- door de echte adb ----------
 @pytest.fixture
 def echt(tmp_path, toybox, monkeypatch):
-    if sys.platform == "win32" or not shutil.which("adb") or not os.access("/storage/emulated" if os.path.isdir("/storage/emulated") else "/", os.W_OK):
+    if not ADB:
         pytest.skip("geen adb")
+    if not WIN:                                            # doe alsof het adb.exe is: \\n wordt \\r\\n
+        class AlsWindows:
+            def __getattr__(self, n):
+                return getattr(subprocess, n)
+
+            def run(self, *a, **k):
+                r = subprocess.run(*a, **k)
+                r.stdout = r.stdout.replace(b"\n", b"\r\n")
+                return r
+        monkeypatch.setattr(t, "subprocess", AlsWindows())
     from nep_adbd import NepTelefoon
     monkeypatch.setenv("ANDROID_ADB_SERVER_PORT", "5499")
     monkeypatch.setenv("HOME", str(tmp_path))
     nep = NepTelefoon(path=toybox)
     root = tmp_path / "opslag"; root.mkdir()
     tel = _tel(root); tel._serial = f"127.0.0.1:{nep.poort}"
-    subprocess.run(["adb", "connect", tel._serial], capture_output=True, timeout=20)
+    subprocess.run([ADB, "connect", tel._serial], capture_output=True, timeout=20)
     for _ in range(50):
-        if subprocess.run(["adb", "-s", tel._serial, "get-state"], capture_output=True).stdout.strip() == b"device":
+        if subprocess.run([ADB, "-s", tel._serial, "get-state"], capture_output=True).stdout.strip() == b"device":
             break
         time.sleep(0.1)
-    yield tel, nep, str(root), tmp_path
-    subprocess.run(["adb", "kill-server"], capture_output=True, timeout=20); nep.dicht()
+    yield tel, nep, tel.root, tmp_path
+    subprocess.run([ADB, "kill-server"], capture_output=True, timeout=20); nep.dicht()
 
 
+@pytest.mark.skipif(WIN, reason="namen die Windows niet kent")
 def test_heen_en_terug_door_echte_adb(echt):
     tel, nep, r, tmp = echt
     src = [_maak(str(tmp / "laptop" / f"m{i}" / n), os.urandom(3000 + i)) for i, n in enumerate(NAMEN * 2)]     # elke naam twee keer
@@ -120,6 +136,7 @@ def test_heen_en_terug_door_echte_adb(echt):
         assert q.read_bytes() == open(p, "rb").read() and int(q.stat().st_mtime) == 1_700_000_000       # datum behouden
 
 
+@pytest.mark.skipif(WIN, reason="op Linux getest")
 def test_kabel_wiebelt_door_echte_adb(echt, monkeypatch):
     """Verbinding valt weg midden in een bundel en komt terug: alles komt goed aan, nergens een half bestand."""
     tel, nep, r, tmp = echt
@@ -141,6 +158,7 @@ def test_kabel_wiebelt_door_echte_adb(echt, monkeypatch):
     assert sorted(os.listdir(f"{r}/Bieb")) == sorted(os.path.basename(p) for p in src)
 
 
+@pytest.mark.skipif(WIN, reason="op Linux getest")
 def test_stoppen_midden_in_een_bundel(echt):
     tel, nep, r, tmp = echt
     src = [_maak(str(tmp / "laptop" / f"{i}.jpg"), os.urandom(20_000_000)) for i in range(5)]
@@ -164,3 +182,13 @@ def test_kabeltest_door_echte_adb(echt):
     assert uit["fouten"] == []
     assert not os.path.exists(f"{r}/Pictures/LTC_testlab/kabeltest") and os.path.exists(eigen)
     assert "precies gelijk" in kabeltest.verslag(uit)
+
+
+def test_verwijderen_gelooft_geen_lege_meting(tmp_path):
+    """28 dec: leest de app de groottes niet goed, dan telt een foto die er nog staat nooit als verwijderd."""
+    tel, p = _tel(tmp_path), "/storage/emulated/0/a.jpg"
+    tel._run = lambda args, invoer=None, **k: (0, ("ltc 0 mis\n" if "\nw 0 " in invoer.decode() else "") + "ltc klaar\n", "")
+    ok = []
+    with pytest.raises(t.TelefoonFout):
+        tel.verwijder_veel([(p, 5)], ok.append, GEEN_STOP)
+    assert ok == []

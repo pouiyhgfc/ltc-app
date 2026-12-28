@@ -30,6 +30,14 @@ jobs:
       - name: Installeren en openen, zoals een gebruiker
         shell: pwsh
         run: ./uitgave/installatietest.ps1 -Versie ${{ steps.v.outputs.versie }}
+      - name: Kabel testen met de echte adb.exe en een nagemaakte telefoon
+        shell: pwsh
+        run: |
+          $env:LTC_ADB = "$env:LOCALAPPDATA\LTC-gegevens\platform-tools\adb.exe"
+          if (-not (Test-Path $env:LTC_ADB)) { throw "adb.exe ontbreekt" }
+          python -m pip install -q pytest pillow
+          python -m pytest -q -rs tests/test_kabel.py -k "kabeltest or bundels or lege_meting"
+          if ($LASTEXITCODE) { throw "kabeltest mislukt" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: installatietest, path: bouw/test/, if-no-files-found: ignore }

@@ -2,11 +2,27 @@
 Ondersteunt: devices -l, [-s SERIAL] shell CMD, shell sh (script via stdin), pull [-a] [-Z] SRC... DST, push [-Z] SRC... DST.
 state.json: staat = device|unauthorized|none|offline|twee, breek_na = n (n-de pull breekt af),
 breek_eenmalig = true (de volgende pull breekt één keer af, daarna weer normaal: kabel wiebelt)."""
-import json, os, shutil, sys
+import io, json, os, shutil, sys
 
 # Echte adb schrijft UTF-8; Windows zet Python standaard op de console-codering (cp1252) en
 # crasht dan op Arabische/Chinese bestandsnamen.
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+class AlsAdbExe(io.BufferedIOBase):
+    """28 dec: adb.exe op Windows maakt van elke \\n een \\r\\n. De echte test liep daarop stuk, dus doet deze dat overal ook."""
+    def __init__(self, echt):
+        self.echt = echt
+
+    def writable(self):
+        return True
+
+    def write(self, b):
+        self.echt.write(bytes(b).replace(b"\n", b"\r\n"))
+        return len(b)
+
+    def flush(self):
+        self.echt.flush()
+
+
+sys.stdout = io.TextIOWrapper(AlsAdbExe(sys.stdout.buffer), encoding="utf-8", errors="replace", newline="\n", write_through=True)
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 D = os.environ["NEP_ADB_DIR"]
