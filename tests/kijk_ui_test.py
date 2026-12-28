@@ -1092,6 +1092,8 @@ def route(pw, poort):
     fouten = []
     page.on("console", lambda m: m.type == "error" and "favicon" not in m.text and "404" not in m.text and "network" not in m.text.lower() and fouten.append(m.text))
     page.on("pageerror", lambda e: fouten.append(str(e)))
+    los = []
+    page.on("request", lambda r: "iconen.svg" in r.url and los.append(r.url))
     page.goto(base + "/")
     test_standen(page)
     test_mappen_en_raster(page)
@@ -1108,6 +1110,7 @@ def route(pw, poort):
     test_autogroep(page, cfg)
     test_grote_map(page)
     test_smal_venster(page)
+    assert not los, "iconen komen uit de pagina zelf; los ophalen laat ze even verdwijnen"
     br.close(); srv.shutdown()
     return fouten
 

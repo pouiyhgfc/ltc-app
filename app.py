@@ -242,6 +242,17 @@ def maak_handler(app):
             self.end_headers()
             self.wfile.write(b)
 
+        def _pagina(self, naam):
+            """28 dec: iconen in de pagina zelf. Als los bestand haalde het venster ze bij elk nieuw icoon opnieuw op en was het zolang leeg."""
+            html, iconen = (open(os.path.join(STATIC, n), encoding="utf-8").read() for n in (naam, "iconen.svg"))
+            iconen = iconen.replace("<svg ", '<svg width="0" height="0" style="position:absolute" aria-hidden="true" ', 1)
+            b = html.replace("</body>", iconen + "</body>", 1).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
         def _stream(self, pad, ctype):
             """18 dec (kijkstand): bestand in blokken sturen, met Range zodat je in video's kunt doorspoelen."""
             n = os.path.getsize(pad)
@@ -368,7 +379,7 @@ def maak_handler(app):
                     except ValueError:
                         return self._json({"fout": "geen toegang"}, 403)
                 if p in ("/", "/index.html"):
-                    return self._bestand(os.path.join(STATIC, "kijken.html" if app.kijken else "index.html"))
+                    return self._pagina("kijken.html" if app.kijken else "index.html")
                 if p.startswith("/static/"):
                     naam = os.path.basename(p)
                     return self._bestand(os.path.join(STATIC, naam), cache=naam.endswith(".woff2"))

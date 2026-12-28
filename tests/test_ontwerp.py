@@ -14,8 +14,13 @@ def lees(p):
 def test_elk_gebruikt_icoon_bestaat():
     er = set(re.findall(r'<symbol id="i-([\w-]+)"', lees(os.path.join(STATIC, "iconen.svg"))))
     js = "\n".join(lees(p) for p in TEKST)
-    nodig = set(re.findall(r'icoon\(\s*"([\w-]+)"', js)) | set(re.findall(r'icoon: "([\w-]+)"', js)) | set(re.findall(r'iconen\.svg#i-([\w-]+)', js))
+    nodig = set(re.findall(r'icoon\(\s*"([\w-]+)"', js)) | set(re.findall(r'icoon: "([\w-]+)"', js)) | set(re.findall(r'href="#i-([\w-]+)', js))
     assert nodig and not nodig - er
+
+
+def test_iconen_zitten_in_de_pagina():
+    """28 dec: een los icoonbestand werd bij elk nieuw icoon opnieuw opgehaald; het icoon was dan even weg."""
+    assert not [p for p in TEKST if "iconen.svg#" in lees(p)]
 
 
 def test_iconen_in_een_kleur():
