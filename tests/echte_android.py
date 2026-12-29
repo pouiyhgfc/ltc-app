@@ -92,7 +92,7 @@ def main(werk="/tmp/proef", tussen=lambda tel, oud: None):
     tel = Telefoon({"adb": "adb", "telefoon_root": "/storage/emulated/0"})
     print(tel.toestel(), tel.shell("getprop ro.build.version.release; pm list packages --show-versioncode | grep providers.media").split(), flush=True)
     for _ in range(60):                                      # vlak na het opstarten is de opslag er nog niet
-        if "klaar" in tel.shell("mkdir -p /sdcard/Pictures && : > /sdcard/Pictures/.proef && rm /sdcard/Pictures/.proef && echo klaar"):
+        if "klaar" in tel._run(["shell", "d=/sdcard/.ltc_proef; mkdir -p $d && : > $d/.nomedia && rm -rf $d && echo klaar"])[1]:
             break
         time.sleep(3)
     time.sleep(10)
