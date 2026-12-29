@@ -38,6 +38,18 @@ jobs:
           python -m pip install -q pytest pillow
           python -m pytest -q -rs tests/test_kabel.py -k "kabeltest or bundels or lege_meting"
           if ($LASTEXITCODE) { throw "kabeltest mislukt" }
+      - name: Laptop en telefoon samen (nagemaakte telefoon, echte ExifTool)
+        shell: pwsh
+        run: |
+          $et = Get-ChildItem "$env:LOCALAPPDATA\LTC-gegevens" -Recurse -Filter "exiftool*.exe" | Select-Object -First 1
+          if (-not $et) { throw "exiftool ontbreekt" }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\et" | Out-Null
+          Copy-Item "$($et.DirectoryName)\*" "$env:RUNNER_TEMP\et" -Recurse
+          if (-not (Test-Path "$env:RUNNER_TEMP\et\exiftool.exe")) { Rename-Item "$env:RUNNER_TEMP\et\$($et.Name)" exiftool.exe }
+          $env:PATH = "$env:RUNNER_TEMP\et;$env:PATH"
+          python -m pip install -q imageio-ffmpeg pillow-heif timezonefinder numpy
+          python -m pytest -q -rs tests/test_telefoonlijst.py tests/test_zelfde.py tests/test_vangnet.py tests/test_vernieuwen.py tests/test_sync.py
+          if ($LASTEXITCODE) { throw "samenwerking mislukt" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: installatietest, path: bouw/test/, if-no-files-found: ignore }
