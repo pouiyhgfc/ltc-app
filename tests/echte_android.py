@@ -91,6 +91,11 @@ def main(werk="/tmp/proef", tussen=lambda tel, oud: None):
     shutil.rmtree(werk, ignore_errors=True)
     tel = Telefoon({"adb": "adb", "telefoon_root": "/storage/emulated/0"})
     print(tel.toestel(), tel.shell("getprop ro.build.version.release; pm list packages --show-versioncode | grep providers.media").split(), flush=True)
+    for _ in range(60):                                      # vlak na het opstarten is de opslag er nog niet
+        if "klaar" in tel.shell("mkdir -p /sdcard/Pictures && : > /sdcard/Pictures/.proef && rm /sdcard/Pictures/.proef && echo klaar"):
+            break
+        time.sleep(3)
+    time.sleep(10)
     t0 = time.time()
     a = maak(werk + "/a", n(5595)); b = maak(werk + "/b", n(4246), 20000)
     print(f"gemaakt {time.time() - t0:.0f} s", flush=True)
