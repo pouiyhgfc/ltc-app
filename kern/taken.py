@@ -140,7 +140,8 @@ class Taakbeheer:
         if "fase" in kw:
             self._log(f"fase: {kw['fase']}")
             if kw["fase"] not in BEZIG:
-                self.taak["eind"] = datetime.now().isoformat(timespec="seconds")
+                with self._bewaar_lock:
+                    self.taak["eind"] = datetime.now().isoformat(timespec="seconds")
         self._bewaar(force="fase" in kw)
 
     def _bewaar(self, force=False):
@@ -221,7 +222,8 @@ class Taakbeheer:
                     tijdschatting.leer(self.ctx.cfg, actie.naam, self._klok.geschat(self.taak["voortgang"]["n"]) + vast, time.monotonic() - self._klok_start)
                 except Exception:
                     self._log(traceback.format_exc())       # een schatting mag nooit een gelukte actie laten mislukken
-            self.taak["resultaat"] = res
+            with self._bewaar_lock:                         # 30 dec: het scherm kan net de status lezen
+                self.taak["resultaat"] = res
             if self._stop.is_set():
                 self._zet(fase="gestopt", melding=f"Gestopt na {self.taak['voortgang']['n']} van {len(plan['items'])}. Opnieuw starten gaat veilig verder.")
                 return
