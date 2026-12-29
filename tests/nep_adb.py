@@ -76,9 +76,34 @@ if a[:1] == ["shell"]:
     # In Python nagebootst (werkt ook op Windows): alleen de commando's die kern/telefoon.py gebruikt.
     import re, shlex
     cmd = " ".join(a[1:])
-    if cmd.startswith("content call "):
+    if cmd.startswith("content call --uri content://media "):
         st["scans"] = st.get("scans", 0) + 1
         json.dump(st, open(ST, "w"))
+        sys.exit(0)
+    if cmd == "pm list packages nl.ltc.galerij":
+        print("package:nl.ltc.galerij") if st.get("ltc_galerij") else None
+        sys.exit(0)
+    if cmd.startswith("monkey ") or "nl.ltc.galerij.laptop" in cmd:      # LTC Galerij: krijgt een lijst en meldt wat hij ziet
+        BIN = os.path.join(D, "lijst")
+        if st.get("ltc_galerij") == "oud":
+            fout("Error while accessing provider:nl.ltc.galerij.laptop\njava.lang.IllegalStateException: Could not find provider")
+        if "content write" in cmd:
+            open(BIN + ".nieuw", "wb").write(sys.stdin.buffer.read())
+        elif "content call" in cmd:
+            t = open(BIN + ".nieuw", encoding="utf-8").read().split("\n")
+            goed = t[0].startswith("LTC1\t") and t[-2:] == ["EINDE", ""] and int(t[0].split("\t")[2]) == len(t) - 3
+            if goed:
+                os.replace(BIN + ".nieuw", BIN)
+            print(f"Result: Bundle[{{uitkomst={'goed' if goed else 'lijst klopt niet'}}}]")
+        elif "content read" in cmd:
+            s_ = {"toegang": "VOLLEDIG", "items": 5, "bezig": False}
+            if os.path.exists(BIN):
+                t = open(BIN, encoding="utf-8").read().split("\n")
+                rijen = [r.split("\t") for r in t[1:-2]]
+                mist = sum(not os.path.isfile(os.path.join(TEL, *(t[0].split("\t")[3] + "/" + r[0]).split("/"))) for r in rijen)
+                pl = sum(bool(r[3]) for r in rijen)
+                s_.update(lijst=t[0].split("\t")[1], verwacht=len(rijen), ontbreekt=mist, plek_verwacht=pl, plek_gevonden=pl - st.get("plek_mist", 0))
+            print(json.dumps(s_))
         sys.exit(0)
     m = re.match(r"rm -rf -- (.+)$", cmd)
     if m:

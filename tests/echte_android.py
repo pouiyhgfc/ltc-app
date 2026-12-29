@@ -14,15 +14,31 @@ def doos(t, *d):
     return struct.pack(">I", 8 + len(b)) + t + b
 
 
-def foto(nr, plek):
+def foto(nr, plek, soort="foto"):
+    """foto = zoals ExifTool en camera's hem schrijven; piexif = met het foutje waar ExifInterface van Android op vastloopt (30 dec);
+    xmp = de plek alleen in XMP: dat leest de galerij-app niet zelf, dus dan moet de lijst van de laptop helpen."""
     import piexif
     from PIL import Image
-    ex = {"Exif": {piexif.ExifIFD.DateTimeOriginal: f"2026:{1 + nr % 12:02d}:{1 + nr % 28:02d} 10:{nr % 60:02d}:00".encode()}}
+    tijd = f"2026:{1 + nr % 12:02d}:{1 + nr % 28:02d} 10:{nr % 60:02d}:00"
+    f, beeld = io.BytesIO(), Image.new("RGB", (32, 24), (nr % 256, nr // 256 % 256, 90))
+    if soort != "piexif":
+        x = Image.Exif(); x.get_ifd(0x8769)[0x9003] = tijd
+        if plek and soort == "foto":
+            x.get_ifd(0x8825).update({1: "N", 2: (plek[0], 0.0, 0.0), 3: "E", 4: (plek[1], 0.0, 0.0)})
+        beeld.save(f, "JPEG", exif=x)
+        b = f.getvalue()
+        if soort == "xmp":
+            g = lambda v, l: f"{int(v)},{(v % 1) * 60:.6f}{l}"
+            t = ('http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+                 f'<rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/" exif:GPSLatitude="{g(plek[0], "N")}" '
+                 f'exif:GPSLongitude="{g(plek[1], "E")}"/></rdf:RDF></x:xmpmeta>').encode()
+            b = b[:2] + b"\xff\xe1" + struct.pack(">H", len(t) + 2) + t + b[2:]
+        return b + b"\0" * (nr % 977)
+    ex = {"Exif": {piexif.ExifIFD.DateTimeOriginal: tijd.encode()}}
     if plek:
         d = lambda v: [(int(abs(v) * 1e6), 1000000), (0, 1), (0, 1)]
         ex["GPS"] = {1: b"N", 2: d(plek[0]), 3: b"E", 4: d(plek[1])}
-    f = io.BytesIO()
-    Image.new("RGB", (32, 24), (nr % 256, nr // 256 % 256, 90)).save(f, "JPEG", exif=piexif.dump(ex))
+    beeld.save(f, "JPEG", exif=piexif.dump(ex))
     return f.getvalue() + b"\0" * (nr % 977)
 
 
@@ -54,7 +70,7 @@ def maak(map_, aantal, begin=0):
     for k in range(begin, begin + aantal):
         plek = (R.uniform(1, 60), R.uniform(1, 140))
         w = R.random()
-        if w < .30: naam, soort = f"Snapchat-{100000 + k}.jpg", "foto"
+        if w < .30: naam, soort = f"Snapchat-{100000 + k}.jpg", "piexif" if w < .25 else "xmp" if w < .27 else "foto"
         elif w < .43: naam, soort = f"Snapchat-{100000 + k}.mp4", "loci"
         elif w < .46: naam, soort = f"Snapchat-{100000 + k}.mp4", "keys"
         elif w < .49: naam, soort = f"VID_20260101_{k:06d}.mp4", "xyz"
@@ -62,7 +78,7 @@ def maak(map_, aantal, begin=0):
         elif w < .62: naam, soort, plek = f"IMG_20260101_{k:06d}.jpg", "foto", None
         elif w < .91: naam, soort, plek = f"IMG-20260101-WA{k:04d}.jpg", "foto", None
         else: naam, soort, plek = f"VID-20260101-WA{k:04d}.mp4", "geen", None
-        b = foto(k, plek) if soort == "foto" else video(sj, k, soort, plek)
+        b = foto(k, plek, soort) if soort in ("foto", "piexif", "xmp") else video(sj, k, soort, plek)
         p = os.path.join(map_, naam)
         with open(p, "wb") as f:
             f.write(b)

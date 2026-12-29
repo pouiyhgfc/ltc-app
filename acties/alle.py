@@ -403,6 +403,7 @@ class Bijwerken(Actie):
     verder = "Wat al klaar was, blijft klaar. Maak een nieuwe proef; hij doet dan alleen de rest."   # bij een onderbreking
     OPRUIM = "_Opruimen/Fotobibliotheek (niet meer op laptop)"
     VERVANGEN = "_Opruimen/Vervangen door laptop"
+    LIJST = "lijst doorgeven"                              # zie kern/telefoonlijst.py
 
     def vereisten(self, ctx):
         return [_telefoon_ok(ctx, schrijven=True), _map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
@@ -488,6 +489,13 @@ class Bijwerken(Actie):
                 "samenvatting": {"erop zetten": tel("nieuw") + tel("gewijzigd"), "verplaatsen": tel("verplaatsen op telefoon"),
                                  "verwijderen": tel("verwijderen op telefoon"), "alleen op telefoon": tel("alleen op telefoon"),
                                  "MB": _mb(mb)}}
+        # 30 dec: niets te verplaatsen, maar LTC Galerij heeft de lijst met datums en plekken nog niet (of mist iets)
+        if not any(i["uitkomst"] != "alleen op telefoon" for i in items):
+            from kern import telefoonlijst
+            if telefoonlijst.moet_lijst(ctx, stand_voor):
+                items.append({"bestand": "LTC Galerij", "naam": "LTC Galerij", "grootte": 0, "doel": None, "uitkomst": self.LIJST,
+                              "reden": "datums en plekken doorgeven aan de app op je telefoon; aan je foto's verandert niets"})
+                plan["melding"] = "Je telefoon is al gelijk. Alleen de lijst voor LTC Galerij moet er nog naartoe."
         if teksten:
             plan["waarschuwing"] = {"tekst": " ".join(teksten), "bevestig": True, **({"knop": knop} if knop else {})}
         return plan
@@ -504,7 +512,7 @@ class Bijwerken(Actie):
         stand = dict(plan.get("stand_voor") or {})
         bewaar_map = _t.strftime("%Y-%m-%d %H%M%S")
         gedaan = []
-        items = [i for i in plan["items"] if i["uitkomst"] != "alleen op telefoon"]      # onbekend op de laptop: niet aankomen
+        items = [i for i in plan["items"] if i["uitkomst"] not in ("alleen op telefoon", self.LIJST)]   # onbekend op de laptop: niet aankomen
 
         def meld(it):
             gedaan.append(it)
@@ -553,12 +561,24 @@ class Bijwerken(Actie):
                 ts.bewaar_stand(ctx.cfg["werkmap"], plan["serial"], stand)
             from kern import synclog
             t = lambda *u: sum(1 for g in gedaan if g["uitkomst"] in u)
-            synclog.noteer(ctx.cfg["werkmap"], "naar_telefoon", erop=t("nieuw", "gewijzigd"), verplaatst=t("verplaatsen op telefoon"),
-                           verwijderd=t("verwijderen op telefoon"), gestopt=len(gedaan) < len(items))
-        return {"gedaan": gedaan, "melding": f"Telefoon bijgewerkt: {len(gedaan)} wijzigingen."}
+            if items:
+                synclog.noteer(ctx.cfg["werkmap"], "naar_telefoon", erop=t("nieuw", "gewijzigd"), verplaatst=t("verplaatsen op telefoon"),
+                               verwijderd=t("verwijderen op telefoon"), gestopt=len(gedaan) < len(items))
+        return {"gedaan": gedaan, "melding": f"Telefoon bijgewerkt: {len(gedaan)} wijzigingen." if items else ""}
 
     def nacontrole(self, ctx, plan, res):
-        return self._controleer(ctx, res)
+        fouten = self._controleer(ctx, res)
+        if fouten:
+            return fouten
+        # 30 dec: de bestanden staan goed. Zien Android en LTC Galerij ze ook allemaal, met datum en plek?
+        from kern import telefoonlijst, telefoonstand as ts
+        from kern.telefoon import TelefoonFout
+        try:
+            zin, fouten = telefoonlijst.controleer(ctx, {rel: v["g"] for rel, v in ts.telefoon_nu(ctx).items()})
+        except TelefoonFout as e:
+            zin, fouten = f"Alles staat op je telefoon, maar de controle van de galerij lukte niet: {e} Maak later nog een proef.", []
+        res["melding"] = f"{res['melding']} {zin}".strip()
+        return fouten
 
     def _controleer(self, ctx, res):
         fout, weg = [], lambda g: g["uitkomst"] in ("verwijderen op telefoon", "verplaatsen op telefoon")
