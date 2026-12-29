@@ -93,7 +93,7 @@ if a[:1] == ["shell"]:
             x = shlex.split(r)
             if not x:
                 continue
-            if x[0] in "vw":
+            if x[0] in "vwk":
                 if max_ is not None and n >= max_:            # kabel eruit midden in het script
                     st["breek_script_na"] = None; json.dump(st, open(ST, "w"))
                     fout("adb: error: closed")
@@ -116,6 +116,10 @@ if a[:1] == ["shell"]:
                         sys.stdout.buffer.write(f"g{gr(lokaal(q))}|{q}\n".encode("utf-8"))
             elif x[0] == "echo":
                 sys.stdout.buffer.write(b"ltc klaar\n")
+            elif x[0] == "k":
+                import hashlib
+                b = open(lokaal(x[2]), "rb").read()
+                sys.stdout.buffer.write(f"ltc {x[1]} {hashlib.md5(b[:8192]).hexdigest()}  - {hashlib.md5(b[-8192:]).hexdigest()}  -\n".encode())
             elif x[0] == "w":
                 sys.stdout.buffer.write(f"ltc {x[1]} {'mis' if os.path.exists(lokaal(x[2])) else 'ok'}\n".encode())
             elif x[0] == "v":

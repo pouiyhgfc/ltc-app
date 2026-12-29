@@ -55,12 +55,18 @@ class Ophalen(Actie):
     def _bekend(self, ctx):
         """Wat al eens op de laptop was: (naam, grootte)-paren, plus oude lijsten met alleen namen.
         Alleen de naam is niet genoeg: WhatsApp-namen (IMG-…-WA0001) herhalen zich, zeker met een tweede telefoon."""
-        paren, namen = set(), set()
+        from kern import zelfde
+        paren, namen, quarantaine = set(), set(), {}
+        self._laptop = {}                                      # kale naam -> [(pad, grootte)], voor zelfde.al_op_laptop
         for k in ("bibliotheek", "import", "twijfel", "quarantaine"):
             for d, _, fs in os.walk(ctx.cfg[k]):
                 for f in fs:
                     try:
-                        paren.add((f.lower(), os.path.getsize(os.path.join(d, f))))
+                        p = os.path.join(d, f)
+                        paren.add((f.lower(), os.path.getsize(p)))
+                        self._laptop.setdefault(zelfde.kale_naam(f), []).append((p, os.path.getsize(p)))
+                        if k == "quarantaine" and media.is_media(f):
+                            quarantaine[(f.lower(), os.path.getsize(p))] = f
                     except OSError:
                         namen.add(f.lower())
         lijsten = [os.path.join(ctx.cfg["werkmap"], self.GEZIEN)]   # 15 dec: extra_namen.txt is hierin opgegaan
@@ -76,7 +82,23 @@ class Ophalen(Actie):
                                 continue
                         if l:
                             namen.add(l.lower())          # oud formaat: alleen naam
+        # wat in de quarantaine staat blijft bekend, ook als die later leeg gegooid wordt
+        gezien = getattr(self, "_q_gezien", set())
+        if set(quarantaine) - gezien:
+            self._q_gezien = gezien | set(quarantaine)
+            staat = set()
+            if os.path.exists(lijsten[0]):
+                with open(lijsten[0], encoding="utf-8-sig") as f:
+                    staat = {l.strip().lower() for l in f}
+            self._onthoud(ctx, [(f, g) for (n, g), f in quarantaine.items() if f"{n}|{g}" not in staat])
         return paren, namen
+
+    def _onthoud(self, ctx, regels):
+        """[(naam, grootte)] erbij in de lijst van wat nooit opnieuw opgehaald hoeft."""
+        if regels:
+            os.makedirs(ctx.cfg["werkmap"], exist_ok=True)
+            with open(os.path.join(ctx.cfg["werkmap"], self.GEZIEN), "a", encoding="utf-8") as f:
+                f.write("".join(f"{n}|{g}\n" for n, g in regels))
 
     def _nieuw(self, ctx):
         paren, namen = self._bekend(ctx)
@@ -97,7 +119,11 @@ class Ophalen(Actie):
             if (media.is_media(f["pad"]) and (n, f["grootte"]) not in paren and (herhaalt or n not in namen)
                     and (wa or not any(s in f["pad"][len(root):] for s in overslaan))):
                 uit.append(f)
-        return uit
+        # 30 dec: de laptop zette er een datum of plek in en daardoor klopt de grootte niet meer: kijk dan naar het beeld zelf
+        from kern import zelfde
+        al = zelfde.al_op_laptop(ctx.telefoon, uit, self._laptop)
+        self._onthoud(ctx, [(os.path.basename(f["pad"]), f["grootte"]) for f in uit if f["pad"] in al])
+        return [f for f in uit if f["pad"] not in al]
 
     def _items(self, ctx):
         return [{"bestand": f["pad"], "naam": os.path.basename(f["pad"]), "uitkomst": "ophalen", "grootte": f["grootte"],

@@ -199,7 +199,7 @@ def geschat_register(cfg):
 
 def tags_voor(pad, lat, lon, geschat):
     if os.path.splitext(pad)[1].lower() in media.VIDEO:
-        return ["-if", "not $GPSCoordinates", f"-Keys:GPSCoordinates#={lat} {lon} 0"] + \
+        return ["-if", "not $GPSCoordinates", f"-Keys:GPSCoordinates#={lat} {lon} 0", f"-UserData:GPSCoordinates#={lat} {lon} 0"] + \
             ([f"-XMP-exif:GPSHPositioningError={SCHATTING}"] if geschat else [])
     t = ["-if", "not $GPSLatitude", f"-GPSLatitude={abs(lat)}", f"-GPSLatitudeRef={'N' if lat >= 0 else 'S'}",
          f"-GPSLongitude={abs(lon)}", f"-GPSLongitudeRef={'E' if lon >= 0 else 'W'}"]

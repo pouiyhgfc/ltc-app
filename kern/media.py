@@ -310,7 +310,7 @@ def schrijf_metadata(exiftool, pad, datum=None, locatie=None, alleen_als_leeg=Tr
         if alleen_als_leeg:
             a += ["-if", "not $GPSLatitude and not $GPSCoordinates"]
         if ext in VIDEO:
-            a += [f"-Keys:GPSCoordinates#={la} {lo} 0"]
+            a += [f"-Keys:GPSCoordinates#={la} {lo} 0", f"-UserData:GPSCoordinates#={la} {lo} 0"]
         else:
             a += [f"-GPSLatitude={abs(la)}", f"-GPSLatitudeRef={'N' if la >= 0 else 'S'}",
                   f"-GPSLongitude={abs(lo)}", f"-GPSLongitudeRef={'E' if lo >= 0 else 'W'}",

@@ -131,7 +131,7 @@ def _tags(it):
         t += datum_tags(p, datetime.fromisoformat(it["zet"]), it["tz"])
     if it.get("plek"):                                     # bewuste keuze: bestaande GPS overschrijven
         la, lo = it["plek"]["lat"], it["plek"]["lon"]
-        t += [f"-Keys:GPSCoordinates#={la} {lo} 0"] if video else \
+        t += [f"-Keys:GPSCoordinates#={la} {lo} 0", f"-UserData:GPSCoordinates#={la} {lo} 0"] if video else \
              [f"-GPSLatitude={abs(la)}", f"-GPSLatitudeRef={'N' if la >= 0 else 'S'}",
               f"-GPSLongitude={abs(lo)}", f"-GPSLongitudeRef={'E' if lo >= 0 else 'W'}"]
     if it.get("plaats"):

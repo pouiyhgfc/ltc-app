@@ -26,6 +26,7 @@ RIJ_N = 100                                                          # verplaats
 # één keer op, vóór en na. v = verplaatsen, w = kijken of hij weg is; [ -e ] zit in de shell zelf en kost niets. Nooit overschrijven.
 SCRIPT = """v() { if [ -e "$3" ]; then if [ -e "$2" ]; then echo "ltc $1 bestaat"; else echo "ltc $1 ok"; fi; else mv -n "$2" "$3" 2>/dev/null; if [ -e "$2" ]; then echo "ltc $1 mis"; else echo "ltc $1 ok"; fi; fi; } </dev/null
 w() { if [ -e "$2" ]; then echo "ltc $1 mis"; else echo "ltc $1 ok"; fi; } </dev/null
+k() { echo "ltc $1 $(head -c 8192 "$2" 2>/dev/null | md5sum) $(tail -c 8192 "$2" 2>/dev/null | md5sum)"; } </dev/null
 """
 WAAROM = {"weg": "staat niet meer op de telefoon", "anders": "is ondertussen veranderd; maak een nieuwe proef",
           "bestaat": "bestaat op de telefoon al op de nieuwe plek", "mis": "lukte niet"}
@@ -236,7 +237,7 @@ class Telefoon:
             code, out, err = self._run(["shell", "sh"], timeout=timeout, invoer=(SCRIPT + "\n".join([*regels, "echo ltc klaar"]) + "\n").encode("utf-8"))
             uit = {int(m.group(1)): m.group(2).strip() for m in re.finditer(r"^ltc (\d+) ?(.*)$", out, re.M)}
             uit["groottes"] = {m.group(2): int(m.group(1)) for m in re.finditer(r"^g(\d+)\|(.*)$", out, re.M)}
-            if "ltc klaar" not in out or len(uit) - 1 < sum(1 for r in regels if r[:2] in ("v ", "w ")):
+            if "ltc klaar" not in out or len(uit) - 1 < sum(1 for r in regels if r[:2] in ("v ", "w ", "k ")):
                 raise TelefoonFout(vertaal(err) if err.strip() else "Verbinding met de telefoon verbroken.")
             return uit
         return self._met_herstel(een_keer)
@@ -316,6 +317,18 @@ class Telefoon:
         for s in range(0, len(paden), 500):
             er = self._script([self._meet(paden[s:s + 500])])["groottes"]
             uit.update({p: er.get(p, -1) for p in paden[s:s + 500]})
+        return uit
+
+    def vingers(self, paden):
+        """{pad: (md5 van de eerste 8 KB, md5 van de laatste 8 KB)}; zie kern/zelfde.py."""
+        uit = {}
+        for s in range(0, len(paden), RIJ_N):
+            deel = paden[s:s + RIJ_N]
+            r = self._script([self._regel("k", i, p) for i, p in enumerate(deel)])
+            for i, p in enumerate(deel):
+                m = re.findall(r"[0-9a-f]{32}", r.get(i, ""))
+                if len(m) == 2:
+                    uit[p] = tuple(m)
         return uit
 
     @staticmethod

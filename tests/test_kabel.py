@@ -32,7 +32,7 @@ def toybox(tmp_path):
     if not tb:
         return None
     d = tmp_path / "tb"; d.mkdir()
-    for x in ("stat", "mv", "mkdir", "rm", "find"):
+    for x in ("stat", "mv", "mkdir", "rm", "find", "head", "tail", "md5sum"):
         os.symlink(tb, d / x)
     os.symlink(shutil.which("mksh") or shutil.which("sh"), d / "sh")
     return str(d)
@@ -73,6 +73,12 @@ def test_script_in_echte_shell(tmp_path, toybox, schil):
     # een plek die in hetzelfde rijtje eerst vrijkomt mag wel
     ok.clear(); tel.verplaats_veel([(f"{r}/z/foto", f"{r}/z/weg", 3), (q, f"{r}/z/foto", 3)], ok.append, GEEN_STOP)
     assert ok == [0, 1] and open(f"{r}/z/weg", "rb").read() == b"111" and open(f"{r}/z/foto", "rb").read() == b"222"
+
+    # vingerafdruk: begin en eind, ook bij rare namen
+    import hashlib
+    b = bytes(range(256)) * 100
+    f = _maak(f"{r}/v/'gek $n (1).jpg", b)
+    assert tel.vingers([f, f"{r}/niets"])[f] == (hashlib.md5(b[:8192]).hexdigest(), hashlib.md5(b[-8192:]).hexdigest())
 
 
 def test_bundels_passen(monkeypatch):
