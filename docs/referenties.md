@@ -61,3 +61,10 @@ Een tweede AI-verslag (alle drempels waren schattingen, geen bron geopend) is na
 - Daarna: ook op de telefoon zelf kost elk los programmaatje tijd. De groottes worden nu per 100 foto's in één keer opgevraagd, vóór en na het verplaatsen. De tijden uit de kabeltest zijn ook de basis van `kern/tijdschatting.py`.
 - Fout in 1.2.0: `adb.exe` op Windows zet `\r\n` achter elke regel ([adb-test van Google zelf](https://android.googlesource.com/platform/packages/modules/adb/+/c499eeba%5E%21/)). Daardoor herkende de app geen enkele grootte en stopte verplaatsen meteen, zonder iets te veranderen. Nu op één plek weggehaald (`_tekst`), en de nagemaakte adb doet het voortaan na. De workflow Uitgave test ook met de echte `adb.exe`.
 - Test: `tests/test_kabel.py` gebruikt de echte adb met een nagemaakte telefoon; `kabeltest.bat` meet op de echte telefoon met wegwerpbestanden.
+
+## Laptop en telefoon controleren elkaar (30 dec 2026)
+- **ExifInterface van Android** (androidx 1.4.2, broncode gelezen en los gedraaid): leest na elke EXIF-lijst vier bytes "volgende lijst". Ontbreken die (piexif schrijft ze niet), dan springt hij naar een onzinplek en stopt, vóór de GPS. ExifTool en Pillow hebben er geen last van. Schrijf EXIF daarom alleen met ExifTool.
+- **Video's:** Android (`MPEG4Extractor.cpp`) leest alleen `©xyz`. De app schrijft de plek nu in Keys én UserData (`©xyz`), zodat elke galerij hem ziet.
+- **Medialijst van Android:** na `scan_volume` ziet Android 14 en 15 elk bestand (8673 van 8673, nagemeten in de workflow Telefoonproef). `kern/telefoonlijst.py` controleert dat na elke export.
+- **Zelfde foto, andere grootte:** `kern/zelfde.py` vergelijkt de laatste 8 KB (video: ook de eerste 8 KB), want de laptop schrijft gegevens er alleen vóór of achter. Zo haalt Ophalen een WhatsApp-foto met een datum erin niet nog eens op.
+
