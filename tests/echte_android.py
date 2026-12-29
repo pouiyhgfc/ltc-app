@@ -84,8 +84,8 @@ def telling(tel, verwacht, tekst):
     return mist, te
 
 
-def main():
-    werk = sys.argv[1] if len(sys.argv) > 1 else "/tmp/proef"
+def main(werk="/tmp/proef", tussen=lambda tel, oud: None):
+    """tussen: wat er tussen de eerste en de tweede export gebeurt (bv. de galerij-app openen). Geeft (tel, {pad op telefoon: item})."""
     schaal = float(os.environ.get("SCHAAL", "1"))
     n = lambda v: int(v * schaal)
     shutil.rmtree(werk, ignore_errors=True)
@@ -99,6 +99,7 @@ def main():
     telling(tel, oud, "na eerste export, voor bijwerken")
     t0 = time.time(); tel.media_bijwerken(); print(f"bijwerken {time.time() - t0:.0f} s", flush=True)
     telling(tel, oud, "na eerste export")
+    tussen(tel, oud)
     paden = list(oud)
     weg, schuif, blijf = paden[:n(1168)], paden[n(1168):n(1168) + n(3084)], paden[n(1168) + n(3084):]
     nu = {p: oud[p] for p in blijf}
@@ -117,8 +118,9 @@ def main():
         print("ontbreekt:", mist[:5], "oud:", te[:5], flush=True)
         for p in mist[:3]:
             print(tel.shell(f"content query --uri content://media/external/file --projection _id:_data:media_type:is_pending:is_trashed:_size --where \"_data='{p}'\""), flush=True)
-        sys.exit(1)
+    return tel, nu, mist, te
 
 
 if __name__ == "__main__":
-    main()
+    _, _, mist, te = main()
+    sys.exit(1 if mist or te else 0)
