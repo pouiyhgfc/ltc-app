@@ -41,7 +41,7 @@ jobs:
       - name: Laptop en telefoon samen (nagemaakte telefoon, echte ExifTool)
         shell: pwsh
         run: |
-          $et = Get-ChildItem "$env:LOCALAPPDATA\LTC-gegevens" -Recurse -Filter "exiftool*.exe" | Select-Object -First 1
+          $et = Get-ChildItem bouw -Recurse -Filter "exiftool.exe" | Select-Object -First 1
           if (-not $et) { throw "exiftool ontbreekt" }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\et" | Out-Null
           Copy-Item "$($et.DirectoryName)\*" "$env:RUNNER_TEMP\et" -Recurse
