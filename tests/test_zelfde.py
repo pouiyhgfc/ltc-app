@@ -1,5 +1,5 @@
 """30 dec: na een export haalde de app WhatsApp-foto's opnieuw op, omdat de laptop er een datum in had gezet."""
-import os, random, shutil, subprocess
+import os, random, shutil, struct, subprocess
 import imageio_ffmpeg, pytest
 import testdata
 from kern import media, zelfde
@@ -41,21 +41,47 @@ def test_whatsapp_met_datum_erin_komt_niet_nog_eens(omgeving):
     assert [i["naam"] for i in s["items"]] == [ander]
 
 
-@pytest.mark.parametrize("vooraan", [[], ["-movflags", "+faststart"]])       # gegevens achteraan of vooraan in het bestand
-def test_video_met_plek_erin(omgeving, vooraan):
+def _zet_index_achteraan(pad):
+    """Zoals veel telefoons opnemen: ftyp, free, mdat (beeld), moov (inhoudsopgave)."""
+    b, i, d = open(pad, "rb").read(), 0, {}
+    while i + 8 <= len(b):
+        n = struct.unpack(">I", b[i:i + 4])[0]
+        d[b[i + 4:i + 8]] = (i, b[i:i + n]); i += n
+    voor = d[b"ftyp"][1] + d.get(b"free", (0, b""))[1]
+    schuif, moov = len(voor) - d[b"mdat"][0], bytearray(d[b"moov"][1])
+    k = moov.find(b"stco")
+    while k > 0:
+        for q in range(k + 12, k + 12 + 4 * struct.unpack(">I", moov[k + 8:k + 12])[0], 4):
+            moov[q:q + 4] = struct.pack(">I", struct.unpack(">I", moov[q:q + 4])[0] + schuif)
+        k = moov.find(b"stco", k + 4)
+    open(pad, "wb").write(voor + d[b"mdat"][1] + moov)
+
+
+@pytest.mark.parametrize("achteraan", [False, True])
+@pytest.mark.parametrize("tags", [["-Keys:GPSCoordinates#=25.03 121.56 0", "-UserData:GPSCoordinates#=25.03 121.56 0"],
+                                  ["-QuickTime:CreateDate=2026:01:01 10:00:00", "-UserData:GPSCoordinates#=25.03 121.56 0", "-XMP:City=X"]])
+def test_video_met_plek_erin(omgeving, achteraan, tags):
     ctx, d = omgeving
     naam = "Snapchat-700000009.mp4"
     lap = os.path.join(ctx.cfg["bibliotheek"], "2026", naam)
     os.makedirs(os.path.dirname(lap), exist_ok=True)
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:d=2", "-c:v", "libx264",
-                    "-pix_fmt", "yuv420p", *vooraan, lap], check=True)
+                    "-pix_fmt", "yuv420p", "-movflags", "+faststart", lap], check=True)
+    if achteraan:
+        _zet_index_achteraan(lap)
     b = open(lap, "rb").read()
     telbestand(d, "DCIM/Camera/" + naam, b)
-    ok, _ = media.schrijf_tags("exiftool", lap, ["-Keys:GPSCoordinates#=25.03 121.56 0", "-UserData:GPSCoordinates#=25.03 121.56 0"])
+    ok, _ = media.schrijf_tags("exiftool", lap, tags)
     assert ok and os.path.getsize(lap) != len(b)
     tb, s = proef(ctx, "ophalen")
     assert s["items"] == []
     assert b"\xa9xyz" in open(lap, "rb").read()                              # zo leest Android de plek
+
+
+@pytest.mark.parametrize("inhoud", [b"", b"abc", b"\0" * 40, b"\0\0\0\x01mdat", b"\0\0\0\x20ftyp" + b"x" * 500])
+def test_begin_zonder_index_van_kapotte_video(tmp_path, inhoud):
+    p = tmp_path / "a.mp4"; p.write_bytes(inhoud)
+    assert zelfde.begin_zonder_index(str(p)) is None
 
 
 def test_quarantaine_leeg_en_toch_niet_opnieuw(omgeving):
