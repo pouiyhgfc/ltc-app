@@ -96,3 +96,11 @@ python -m pytest -q
 python tests/ui_test.py            # klikt de hele route door (demo), screenshots in screenshots/
 ```
 Nodig: `pip install pytest playwright`, `python -m playwright install chromium`, en `exiftool` op het pad.
+
+## Twee apps tegelijk (30 dec)
+De LTC-app en LTC Foto's zijn twee programma's op dezelfde foto's. Houd je hieraan:
+- **Iets verplaatsen, vervangen of terugzetten in de bibliotheek:** binnen `with SLOT(cfg):` (`kern/bestanden.py`). Een gewone `threading.Lock` geldt maar in één app.
+- **Een nieuwe knop die foto's verandert:** eerst `_eis_rustig(app)`; die ziet ook een actie in het andere venster.
+- **Welke dag is deze foto:** altijd `media.datum(..., ctx.tijdzone_trips())`. `ctx.trips()` zegt alleen in welke map hij hoort.
+- **Ctrl+Z:** via `ongedaanMaken()` uit `gedeeld.js`; kijk of er een `vraag` terugkomt.
+- **Een scherm dat bestanden toont:** `bijTerugkomst(ververs)`, dan klopt het als je terugkomt uit de andere app.

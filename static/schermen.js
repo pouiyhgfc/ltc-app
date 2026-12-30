@@ -792,7 +792,8 @@ async function BibliotheekScherm(startMap) {
   };
   const terug = async () => {
     try {
-      const r = await API.post("/api/bib/ongedaan");
+      const r = await ongedaanMaken();
+      if (r.vraag) return meld("let", r.vraag);
       await laadBoom();
       if (open && r.teruggezet) {
         if (boom.some((b) => b.rel === open)) await vernieuw();
@@ -811,6 +812,12 @@ async function BibliotheekScherm(startMap) {
     else if (e.key === "Escape" && gekozen.size) { gekozen = new Set(); laatst = null; teken(); }
   };
   document.addEventListener("keydown", toetsen);
+  const stop = bijTerugkomst(async () => {               // intussen iets veranderd in LTC Foto's
+    if (!actief()) return stop();
+    if (gekozen.size || document.querySelector(".groot, dialog[open]")) return false;   // je bent bezig: straks
+    await laadBoom();
+    if (open && boom.some((b) => b.rel === open)) await vernieuw(); else if (open) resetMap();
+  });
   await laadBoom();
   if (actief() && startMap && boom.some((b) => b.rel === startMap)) await openMap(startMap);
 }

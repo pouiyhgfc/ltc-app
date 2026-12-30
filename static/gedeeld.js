@@ -29,6 +29,25 @@ function icoon(naam, maat = 20, label) {
   u.setAttribute("href", "#i-" + naam); s.append(u);
   return s;
 }
+// 30 dec: Ctrl+Z. Was de laatste stap in de andere app, dan komt er eerst een vraag terug (r.vraag); binnen 15 s nog een keer = ja.
+let _ongedaanStap = null, _ongedaanTot = 0;
+async function ongedaanMaken() {
+  const r = await API.post("/api/bib/ongedaan", _ongedaanStap && Date.now() < _ongedaanTot ? { stap: _ongedaanStap } : {});
+  _ongedaanStap = r.stap || null; _ongedaanTot = Date.now() + 15000;
+  return r;
+}
+
+// 30 dec: LTC-app en LTC Foto's staan vaak naast elkaar open. Kom je terug in dit venster en is er intussen iets verplaatst of bewerkt,
+// dan `ververs`. Geeft die false (nu even niet), dan opnieuw bij de volgende keer. Geeft een functie terug die ermee stopt.
+function bijTerugkomst(ververs) {
+  let gezien = null;
+  const stand = () => API.get("/api/bib/stand").catch(() => null);
+  const weg = async () => { if (gezien === null) gezien = await stand(); };
+  const terug = async () => { const was = gezien, nu = was === null ? null : await stand(); if (nu === null) return; if (nu === was || (await ververs()) !== false) gezien = null; };
+  addEventListener("blur", weg); addEventListener("focus", terug);
+  return () => { removeEventListener("blur", weg); removeEventListener("focus", terug); };
+}
+
 // 30 dec: na opnieuw tekenen blijven staan waar je was. De hoogte van dagen buiten beeld is een schatting (content-visibility), dus
 // alleen scrollTop terugzetten laat je ergens anders landen. Roep dit vóór het tekenen aan, en wat je terugkrijgt erna.
 // `niet`: foto's die misschien naar een andere dag verhuizen; daar houden we ons niet aan vast.
@@ -119,9 +138,6 @@ function Statusregel(cls = "") {
   };
   return r;
 }
-
-/** Knoptekst die in een smalle werkbalk (.zone-werkbalk) inkort tot één teken. Geef de knop zelf aria-label = tekst. */
-const kortbaar = (tekst, teken) => [el("span", { class: "lang" }, tekst), el("span", { class: "kort", "aria-hidden": "true" }, teken)];
 
 async function startPolling() {
   FB.acties = await API.get("/api/acties");
@@ -273,18 +289,19 @@ async function DatumsPaneel(c) {
   const tripKeuze = el("select", { "aria-label": "Trip" }, FB.trips.slice().sort((x, y) => (x.van < y.van ? 1 : -1)).map((t) => el("option", { value: t.map }, t.map.split("/").pop())));
   const datumKeuze = el("select", { "aria-label": "Datum" }, el("option", { value: "laatste_dag" }, "Datum: laatste dag van de trip"),
     el("option", { value: "eerste_dag" }, "Datum: eerste dag van de trip"), el("option", { value: "behoud" }, "Datum laten staan"));
+  const nietGelukt = (f) => (f.length ? ` ${f.length} niet gelukt: ${f.slice(0, 3).join("; ")}.` : "");
   const neemOver = async () => {
     const ok = new Set(gekozen(rv)); const groepen = {};
     voorstel.filter((i) => ok.has(i.bestand)).forEach((i) => { const k = (i.trip || "") + "|" + (i.datum_modus || "behoud"); (groepen[k] = groepen[k] || []).push(i.bestand); });
-    let n = 0;
-    try { for (const [k, b] of Object.entries(groepen)) { const [trip, modus] = k.split("|"); n += (await API.post("/api/toewijzen", { bestanden: b, trip: trip || null, datum_modus: modus })).gedaan; }
-      msg.zet("goed", `${n} voorstellen overgenomen.`); opnieuw();
+    let n = 0; const mis = [];
+    try { for (const [k, b] of Object.entries(groepen)) { const [trip, modus] = k.split("|"); const r = await API.post("/api/toewijzen", { bestanden: b, trip: trip || null, datum_modus: modus }); n += r.gedaan; mis.push(...r.fouten); }
+      msg.zet(mis.length ? "let" : "goed", `${n} voorstellen overgenomen.${nietGelukt(mis)}`); opnieuw();
     } catch (e) { msg.zet("fout", e.message); }
   };
   const wijsToe = async () => {
     const b = gekozen(rh); if (!b.length) return msg.zet("fout", "Vink eerst foto's aan.");
     try { const r = await API.post("/api/toewijzen", { bestanden: b, trip: tripKeuze.value, datum_modus: datumKeuze.value });
-      msg.zet("goed", `${r.gedaan} foto's naar ${tripKeuze.value.split("/").pop()}.`); opnieuw();
+      msg.zet(r.fouten.length ? "let" : "goed", `${r.gedaan} foto's naar ${tripKeuze.value.split("/").pop()}.${nietGelukt(r.fouten)}`); opnieuw();
     } catch (e) { msg.zet("fout", e.message); }
   };
   vul(c,

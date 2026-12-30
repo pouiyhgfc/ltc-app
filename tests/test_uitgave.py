@@ -78,6 +78,6 @@ def test_installeert_alleen_met_kloppende_controlesom(geinstalleerd, tmp_path, m
 def test_losse_fotos_in_de_hoofdmap(tmp_path):
     (tmp_path / "a.jpg").write_bytes(b"x"); (tmp_path / "2025").mkdir()
     assert {"rel": ".", "n": 1} in bibliotheek.boom(str(tmp_path))
-    for f in (lambda: bibliotheek.map_weggooien({"bibliotheek": str(tmp_path), "quarantaine": str(tmp_path / "q")}, ".", None),):
+    for f in (lambda: bibliotheek.map_weggooien({"bibliotheek": str(tmp_path), "quarantaine": str(tmp_path / "q"), "werkmap": str(tmp_path / "data")}, ".", None),):
         with pytest.raises(ValueError): f()
     assert (tmp_path / "a.jpg").exists()

@@ -1,7 +1,7 @@
 """Kabeltest: hoe snel gaan foto's over de kabel, oud tegen nieuw? Dubbelklik kabeltest.bat.
 Gebruikt alleen zelfgemaakte wegwerpbestanden in Pictures/LTC_testlab/kabeltest en Pictures/LTC_kabeltest op je telefoon en ruimt die op.
 Je eigen foto's worden niet gelezen, verplaatst of gewist. De uitslag staat ook in kabeltest.log."""
-import os, shutil, sys, tempfile, threading, time
+import os, sys, tempfile, threading, time
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)

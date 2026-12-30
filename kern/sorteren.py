@@ -85,7 +85,7 @@ def _dubbel(p, s, libsha, gezien, libdh, bib, datum_van=None):
         # 11 dec: weinig-contrast (mist) gaf een valse "bijna dezelfde" met een foto van jaren eerder.
         # Alleen automatisch dubbel als de datums ook kloppen (binnen 2 dagen; WhatsApp-kopie tot 60 dagen later); anders zelf nakijken.
         da, db = (datum_van(p), datum_van(lp)) if datum_van else (None, None)
-        wa = "-WA" in os.path.basename(p).upper()          # WhatsApp-kopie: komt vaak dagen later binnen
+        wa = media.is_whatsapp(os.path.basename(p))        # WhatsApp-kopie: komt vaak dagen later binnen
         verschil = (da - db).total_seconds() if da is not None and db is not None else None
         past = verschil is not None and (abs(verschil) <= 2 * 86400 or (wa and 0 <= verschil <= 60 * 86400))
         if not past:
@@ -97,18 +97,15 @@ def _dubbel(p, s, libsha, gezien, libdh, bib, datum_van=None):
     return None
 
 
-_DATUM_CACHE = {}
-
-
-def _datum_van(cfg, metas, trips, pad):
+def _datum_van(cfg, metas, trips, pad, bekend):
     """Opnamedatum (naive) van een importbestand of bibliotheekbestand; None als onbekend. Alleen nodig bij bijna-dubbelen."""
-    if pad not in _DATUM_CACHE:
+    if pad not in bekend:
         m = media.meta_van(metas, pad)
         if not m:
             m = media.meta_van(media.exif(cfg["exiftool"], [pad]), pad)
         d, _ = media.datum(pad, m, trips)
-        _DATUM_CACHE[pad] = d.replace(tzinfo=None) if d is not None and getattr(d, "tzinfo", None) else d
-    return _DATUM_CACHE[pad]
+        bekend[pad] = d.replace(tzinfo=None) if d is not None and getattr(d, "tzinfo", None) else d
+    return bekend[pad]
 
 
 def maak_plan(cfg, trips, vg=None, tz_trips=None):
@@ -120,26 +117,27 @@ def maak_plan(cfg, trips, vg=None, tz_trips=None):
     libdh = [(h, br, os.path.join(bib, k.rsplit("|", 2)[0])) for k, (s, h, br) in idx.items() if h is not None]
     files = sorted(media.alle_media(cfg["import"]), key=_sorteervolgorde)
     metas = media.exif(cfg["exiftool"], files)
-    items, gezien = [], {}
+    tz_trips = trips if tz_trips is None else tz_trips
+    items, gezien, datums_bekend = [], {}, {}
     for i, p in enumerate(files):
         if vg:
             vg(i, len(files), "")
         naam = os.path.basename(p)
         it = {"bestand": p, "naam": naam}
         s = media.sha(p)
-        dubbel = _dubbel(p, s, libsha, gezien, libdh, bib, datum_van=lambda q: _datum_van(cfg, metas, trips, q))
+        dubbel = _dubbel(p, s, libsha, gezien, libdh, bib, datum_van=lambda q: _datum_van(cfg, metas, tz_trips, q, datums_bekend))
         gezien.setdefault(s, p)
         if dubbel:
             items.append({**it, **dubbel})
             continue
         m = media.meta_van(metas, p)
-        d, bron = media.datum(p, m, trips)
+        d, bron = media.datum(p, m, tz_trips)
         if d is None:
             items.append({**it, "uitkomst": "twijfel", "reden": media.uitleg(bron)})
             continue
         tr = trip_voor(trips, d.strftime("%Y-%m-%d"))
         geo = tr["locatie"] if tr and tr.get("locatie") and media.gps(m)[0] is None and not media.app_map(naam) else None
-        v = datumherstel.voorstel(p, m, tz_trips if tz_trips is not None else trips, {})
+        v = datumherstel.voorstel(p, m, tz_trips, {})
         zet = v if v and v["uitkomst"] == "datum zetten" else None
         items.append({**it, "uitkomst": "sorteer", "doel": doelmap(bib, tr, naam, d), "datum": d.isoformat(sep=" ", timespec="minutes"),
                       "bron": bron, "trip": (tr or {}).get("map"), "geo": geo,

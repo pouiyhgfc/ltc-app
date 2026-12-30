@@ -1,6 +1,6 @@
 """Klikt door de kijkstand (map, raster, groot beeld, zoom, video, extra's, grote map).
 Gebruik: python tests/kijk_ui_test.py"""
-import os, shutil, subprocess, sys, tempfile, threading, time
+import json, os, shutil, subprocess, sys, tempfile, threading, time
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HIER)); sys.path.insert(0, HIER)
 from playwright.sync_api import sync_playwright, expect
@@ -1169,6 +1169,41 @@ def test_grote_map(page):
     print(f"grote map (310 foto's, 6 dagen): geladen in {duur:.2f} s; content-visibility=auto; filmstrip hergebruikt")
 
 
+def test_twee_apps(page, cfg):
+    """30 dec: LTC-app en LTC Foto's naast elkaar. Terug in het venster: wat in de andere app veranderde is te zien, op dezelfde plek."""
+    import urllib.request
+    a, srv = appmod.start(dict(cfg), poort=18960, browser=False)
+    threading.Thread(target=srv.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{srv.server_address[1]}"
+    def lt(adres, data):
+        r = urllib.request.Request(url + adres, data=json.dumps(data).encode(), headers={"Content-Type": "application/json", "X-Fotobeheer": "1"}, method="POST")
+        return json.loads(urllib.request.urlopen(r).read())
+    def weg_en_terug(p, doe):                                                       # ander venster aanklikken, daar iets doen, terugkomen
+        with p.expect_response("**/api/bib/stand"): p.evaluate("() => { dispatchEvent(new Event('blur')); }")
+        p.wait_for_timeout(100); doe(); p.evaluate("() => { dispatchEvent(new Event('focus')); }")
+    grote = '.kmap[title="2025/GroteMap"]'
+    page.locator(grote).click(); kn = page.locator(".kfoto"); expect(kn).to_have_count(310, timeout=60000)
+    page.locator("#raster").evaluate("e => { e.scrollTop = e.scrollHeight / 2; }"); page.wait_for_timeout(400)
+    y = page.locator("#raster").evaluate("e => e.scrollTop")
+    weg_en_terug(page, lambda: None); page.wait_for_timeout(400); expect(kn).to_have_count(310)
+    pad = kn.nth(3).get_attribute("data-pad")
+    weg_en_terug(page, lambda: lt("/api/bib/weggooien", {"paden": [pad]}))
+    expect(kn).to_have_count(309, timeout=20000); expect(page.locator(grote + " .n")).to_have_text("309")
+    page.wait_for_timeout(300); assert abs(page.locator("#raster").evaluate("e => e.scrollTop") - y) < 250, "beeld versprong"
+    page.keyboard.press("Control+z"); expect(page.locator("#toast")).to_contain_text("De laatste stap was in de LTC-app", timeout=10000)
+    assert not os.path.exists(pad)                                                  # eerst vragen
+    page.keyboard.press("Control+z"); expect(kn).to_have_count(310, timeout=20000); assert os.path.exists(pad)
+    # en andersom
+    b = page.context.browser.new_page(viewport={"width": 1280, "height": 820}); b.goto(url + "/#bibliotheek")
+    b.locator('.boom button[title="2025/GroteMap"]').click(); expect(b.locator(".raster .foto")).to_have_count(310, timeout=60000)
+    page.keyboard.press("Escape"); page.locator("#editorknop").click() if page.locator("#editorknop").inner_text() == "Editor" else None
+    kn.nth(3).focus()
+    weg_en_terug(b, lambda: (page.keyboard.press("Delete"), expect(kn).to_have_count(309, timeout=10000)))
+    expect(b.locator(".raster .foto")).to_have_count(309, timeout=20000)
+    b.locator("body").press("Control+z"); expect(b.locator(".zone-status")).to_contain_text("De laatste stap was in LTC Foto's", timeout=10000)
+    b.locator("body").press("Control+z"); expect(b.locator(".raster .foto")).to_have_count(310, timeout=20000)
+    b.close(); srv.shutdown(); page.reload(); expect(page.locator(".kfoto").first).to_be_visible(timeout=20000); page.locator("#editorknop").click()
+
+
 def test_smal_venster(page):
     page.set_viewport_size({"width": 600, "height": 700})
     expect(page.locator("#zijbalkknop")).to_be_visible()
@@ -1209,6 +1244,7 @@ def route(pw, poort):
     test_naar_map(page, cfg)
     test_esc_editor(page)
     test_grote_map(page)
+    test_twee_apps(page, cfg)
     test_smal_venster(page)
     assert not los, "iconen komen uit de pagina zelf; los ophalen laat ze even verdwijnen"
     br.close(); srv.shutdown()

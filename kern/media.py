@@ -232,14 +232,14 @@ def app_map(naam):
 
 
 def is_whatsapp(naam):
-    return bool(re.search(r"-WA\d+", naam))
+    return bool(re.search(r"-WA\d+", naam, re.I))
 
 
 def alle_media(root, overslaan=()):
     for d, dirs, fs in os.walk(root):
         dirs[:] = [x for x in dirs if not x.startswith(".") and os.path.join(d, x) not in overslaan]
         for f in fs:
-            if is_media(f) and not f.endswith(".part"):
+            if is_media(f):
                 yield os.path.join(d, f)
 
 

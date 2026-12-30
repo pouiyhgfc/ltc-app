@@ -14,7 +14,7 @@ from kern.trips import trip_voor, trip_van_map
 from kern.sorteren import APP_MAP, doelmap
 from kern.bestanden import veilig_verplaatsen, lees_json, schrijf_json_atomair
 
-OVERSLAAN = ("Albums", APP_MAP)      # bewust handmatig geordend: niet aanraken
+OVERSLAAN = ("albums", APP_MAP.lower())   # bewust handmatig geordend: niet aanraken
 WA_MARGE_DAGEN = 14                  # WhatsApp-foto's komen vaak pas dagen na de reis binnen
 
 
@@ -83,9 +83,9 @@ def _onzeker(bib, trips, naam, hier, rel, d, bron, nu_trip):
             "reden": f"{media.uitleg(bron)} {ds}: hoort in jaarmap {d:%Y}"}
 
 
-def controleer(cfg, trips, vg=None):
+def controleer(cfg, trips, vg=None, tz_trips=None):
     bib = cfg["bibliotheek"]
-    paden = [p for p in media.alle_media(bib) if os.path.relpath(p, bib).replace("\\", "/").split("/")[0] not in OVERSLAAN]
+    paden = [p for p in media.alle_media(bib) if os.path.relpath(p, bib).replace("\\", "/").split("/")[0].lower() not in OVERSLAAN]
     metas = media.exif(cfg["exiftool"], paden)
     vandaag = datetime.now()
     items = []
@@ -94,7 +94,7 @@ def controleer(cfg, trips, vg=None):
             vg(i, len(paden), "")
         rel = os.path.relpath(p, bib).replace("\\", "/")
         m = media.meta_van(metas, p)
-        d, bron = media.datum(p, m, trips)
+        d, bron = media.datum(p, m, trips if tz_trips is None else tz_trips)
         nu_trip = trip_van_map(trips, rel)
         it = {"bestand": p, "rel": rel, "naam": os.path.basename(p), "bron": bron,
               "huidig": (nu_trip or {}).get("map") or rel.split("/")[0], "datum": d.isoformat(sep=" ", timespec="minutes") if d else None}
@@ -104,28 +104,42 @@ def controleer(cfg, trips, vg=None):
             "samenvatting": {"klopt": tel["klopt"], "automatisch": tel["auto"] + tel["auto_meta"], "voorstel": tel["voorstel"], "handmatig": tel["handmatig"]}}
 
 
-def toewijzen(cfg, trips, bestanden, trip_map, datum_modus, log):
+def _zet_datum(cfg, p, moment, tz_trips, log):
+    """Datum erin zoals Datums herstellen dat doet: eerst een kopie naar de quarantaine. Geeft '' of wat er misging."""
+    from kern import datumherstel
+    if media.rel(os.path.realpath(p), os.path.realpath(cfg["bibliotheek"])).startswith(".."):
+        return "staat niet in de bibliotheek"
+    if os.path.splitext(p)[1].lower() not in datumherstel.SCHRIJFBAAR:
+        return "in dit soort bestand kan de app geen datum zetten"
+    ok, melding = datumherstel.zet_een(cfg, p, moment, datumherstel.tz_voor(tz_trips, moment[:10]), log)
+    return "" if ok else melding
+
+
+def toewijzen(cfg, trips, bestanden, trip_map, datum_modus, log, tz_trips=None):
     """Voorstel accepteren of zelf kiezen. trip_map = map van een trip, of een jaar ('2026') voor de jaarmap.
-    datum_modus: 'behoud' | 'laatste_dag' | 'eerste_dag'."""
+    datum_modus: 'behoud' | 'laatste_dag' | 'eerste_dag'. Geeft (nieuwe paden, {bestand: waarom niet gelukt})."""
     jaar = bool(trip_map and re.fullmatch(r"\d{4}", trip_map))
     tr = next((t for t in trips if t["map"] == trip_map), None)
     if not tr and not jaar:
         raise ValueError(f"Trip '{trip_map}' bestaat niet (meer). Kies een trip uit de lijst.")
-    gedaan = []
+    gedaan, fouten = [], {}
     for p in bestanden:
         if not os.path.exists(p):
             continue
         if tr and datum_modus in ("laatste_dag", "eerste_dag"):
             dag = tr["tot"] if datum_modus == "laatste_dag" else tr["van"]
-            media.schrijf_metadata(cfg["exiftool"], p, datum=datetime.fromisoformat(dag + " 12:00"))
+            fout = _zet_datum(cfg, p, dag + " 12:00:00", trips if tz_trips is None else tz_trips, log)
+            if fout:                                                    # niet half: dan blijft hij staan en in de lijst
+                fouten[p] = f"{os.path.basename(p)}: {fout}"
+                continue
         # jouw keuze telt: ook een screenshot gaat naar de gekozen trip (WhatsApp naar de submap)
         doel = os.path.join(cfg["bibliotheek"], trip_map)               # 16 dec: plat in de tripmap, geen WA-submap
         gedaan.append(veilig_verplaatsen(p, doel, log))
-    return gedaan
+    return gedaan, fouten
 
 
-def voer_auto_uit(cfg, plan, vg, stop, log):
-    gedaan = []
+def voer_auto_uit(cfg, plan, vg, stop, log, tz_trips=()):
+    gedaan, fouten = [], []
     auto = [it for it in plan["items"] if it["categorie"] in ("auto", "auto_meta")]
     for i, it in enumerate(auto):
         if stop.is_set():
@@ -133,13 +147,16 @@ def voer_auto_uit(cfg, plan, vg, stop, log):
         if not os.path.exists(it["bestand"]):
             continue
         if it["categorie"] == "auto_meta":
-            media.schrijf_metadata(cfg["exiftool"], it["bestand"], datum=datetime.fromisoformat(it["zet_datum"]))
+            fout = _zet_datum(cfg, it["bestand"], it["zet_datum"], tz_trips, log)
+            if fout:
+                fouten.append(f"{it['naam']}: {fout}")
+                continue
             dst = it["bestand"]
         else:
             dst = veilig_verplaatsen(it["bestand"], it["doel"], log)
         gedaan.append({"van": it["bestand"], "naar": dst})
         vg(i + 1, len(auto), f"{it['naam']}: {it['reden']}")
-    return {"gedaan": gedaan, "melding": f"{len(gedaan)} automatisch hersteld. Voorstellen en handmatige gevallen staan klaar in Datums & trips."}
+    return {"gedaan": gedaan, "fouten": fouten, "melding": f"{len(gedaan)} automatisch hersteld." + (f" {len(fouten)} lukten niet: {'; '.join(fouten[:3])}." if fouten else "") + " Voorstellen en handmatige gevallen staan klaar in Datums & trips."}
 
 
 def werk_lijst_bij(werkmap, afgehandeld):

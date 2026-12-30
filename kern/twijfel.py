@@ -54,7 +54,7 @@ def _info(p, metas, maten, trips, bib):
                 "grootte": os.path.getsize(p), "breedte": b, "hoogte": h, "bron": _bron(os.path.basename(p)), "map": rel}
 
 
-def lijst(cfg, trips):
+def lijst(cfg, trips, tz_trips):
     d = cfg["twijfel"]
     if not os.path.isdir(d):
         return []
@@ -67,9 +67,9 @@ def lijst(cfg, trips):
     for p in paden:
         f = os.path.basename(p)
         info = infos[p]
-        dt, nieuw = _info(p, metas, maten, trips, None)
+        dt, nieuw = _info(p, metas, maten, tz_trips, None)
         lp = info.get("lijkt_op")
-        dt_oud, oud_info = _info(lp, metas, maten, trips, cfg["bibliotheek"]) if lp and os.path.isfile(lp) else (None, None)
+        dt_oud, oud_info = _info(lp, metas, maten, tz_trips, cfg["bibliotheek"]) if lp and os.path.isfile(lp) else (None, None)
         tr = trip_voor(trips, dt.strftime("%Y-%m-%d")) if dt else None
         voorstel = tr["map"] if tr else (dt.strftime("%Y") if dt else None)      # 16 dec: plat in de tripmap
         reden = info.get("reden", "onbekend")

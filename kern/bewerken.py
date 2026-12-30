@@ -189,7 +189,7 @@ def opslaan(cfg, pad, recept, log, groep=None):
 
 def _plaats(cfg, pad, sha, nieuw_best, z, r, meta, log, groep=None):
     ext = os.path.splitext(nieuw_best)[1]
-    with bb.SLOT:                                            # niet tegelijk met weggooien, verplaatsen of Ctrl+Z
+    with bb.SLOT(cfg):                                       # niet tegelijk met weggooien, verplaatsen of Ctrl+Z
         if not os.path.isfile(pad) or media.sha(pad) != sha:
             raise RuntimeError("Deze foto is ondertussen veranderd of verplaatst; de bewerking is niet opgeslagen")
         is_orig = not z or media.sha(z["origineel"]) == sha
@@ -258,7 +258,7 @@ def frame(cfg, pad, sec, log, trips=()):
         st = os.stat(pad)
         os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
         naam = f"{os.path.splitext(os.path.basename(pad))[0]} (beeld {int(sec) // 60}m{int(sec) % 60:02d}s).jpg"
-        with bb.SLOT:
+        with bb.SLOT(cfg):
             uit = veilig_kopieren(f, vrije_naam(os.path.join(os.path.dirname(pad), naam)), log)
             weg = vrije_naam(os.path.normpath(os.path.join(cfg["quarantaine"], ONGEDAAN, _rel_map(cfg, pad), os.path.basename(uit))))
             bb._bewaar_batch(cfg, [{"van": weg, "naar": uit}])

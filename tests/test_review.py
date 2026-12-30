@@ -348,7 +348,7 @@ def test_twijfel_lijst_met_details_en_waarom(tmp_path):
                          {"reden": "lijkt sterk op 2024/IMG_20241122_162100.jpg, maar de datum verschilt of is onbekend",
                           "lijkt_op": str(bib / "2024" / "IMG_20241122_162100.jpg")})
     cfg = {"twijfel": str(tw), "bibliotheek": str(bib), "exiftool": "exiftool"}
-    [g] = twijfel.lijst(cfg, [])
+    [g] = twijfel.lijst(cfg, [], [])
     assert g["waarom"] == "Lijken sterk op elkaar, maar de datum verschilt: 20-11-2024 en 22-11-2024"
     assert (g["nieuw"]["breedte"], g["nieuw"]["hoogte"], g["nieuw"]["bron"]) == (200, 150, "WhatsApp")
     assert (g["oud"]["breedte"], g["oud"]["map"], g["oud"]["bron"]) == (400, "2024", "Camera")

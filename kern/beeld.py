@@ -3,7 +3,7 @@ in een eigen Python. Staat <werkmap>/beeld er niet, dan werkt zoeken gewoon zond
 
 beeld.sqlite: per foto (of videomoment) 768 getallen, plus de gelezen tekst. De sleutel is naam + grootte + tijd, niet het pad:
 verplaatsen naar een tripmap kost dus geen nieuwe nacht inlezen."""
-import base64, json, os, queue, re, sqlite3, subprocess, sys, threading, time, unicodedata
+import base64, json, os, queue, re, sqlite3, subprocess, threading, time, unicodedata
 
 NAAM = "beeld.sqlite"
 ZEKER, MISSCHIEN = 0.105, 0.075                    # proef 23 dec: onzinwoorden halen hooguit ~0,10; echte treffers 0,07 tot 0,16

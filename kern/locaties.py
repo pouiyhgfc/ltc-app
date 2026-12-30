@@ -13,7 +13,7 @@ snaps op de seconde gelijk aan de opnametijd uit de export (15 dec 2026).
 In de export horen bestand en json-regel bij elkaar via de tijd in de zip (op 1-2 s gelijk aan 'Date ... UTC');
 de downloadlinks in de json zijn leeg.
 """
-import bisect, io, json, os, re, tempfile, zipfile
+import bisect, json, os, re, tempfile, zipfile
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from kern import media

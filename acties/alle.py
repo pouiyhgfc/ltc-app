@@ -44,6 +44,7 @@ def _map_ok(pad, naam):
 
 class Ophalen(Actie):
     naam, titel = "ophalen", "Nieuwe foto's ophalen"
+    schuift = False
     uitleg = "Kopieert nieuwe foto's en video's van je telefoon naar _Import telefoon. Op de telefoon verandert niets."
     nodig_telefoon = True
 
@@ -217,14 +218,14 @@ class Datums(Actie):
         return sorteren.vingerafdruk_map(ctx.cfg["bibliotheek"])
 
     def proef(self, ctx, vg):
-        r = datumcheck.controleer(ctx.cfg, ctx.sorteer_trips(), vg)
+        r = datumcheck.controleer(ctx.cfg, ctx.sorteer_trips(), vg, ctx.tijdzone_trips())
         for it in r["items"]:
             it["uitkomst"] = it["categorie"]
         schrijf_json_atomair(os.path.join(ctx.cfg["werkmap"], "datumcheck.json"), r)
         return r
 
     def uitvoeren(self, ctx, plan, vg, stop):
-        res = datumcheck.voer_auto_uit(ctx.cfg, plan, vg, stop, ctx.log)
+        res = datumcheck.voer_auto_uit(ctx.cfg, plan, vg, stop, ctx.log, ctx.tijdzone_trips())
         datumcheck.werk_lijst_bij(ctx.cfg["werkmap"], [g["van"] for g in res["gedaan"]])
         return res
 
@@ -396,6 +397,7 @@ class Locaties(Actie):
 
 class Bijwerken(Actie):
     naam, titel = "bijwerken", "Naar telefoon"
+    schuift = False
     uitleg = ("Maakt de kopie op je telefoon gelijk aan de bibliotheek (de laptop is de baas): nieuwe foto's erop, verplaatste "
               "foto's ook op de telefoon verplaatsen, en wat jij op de laptop weggooide gaat ook op de telefoon weg. Iets wat alleen "
               "op je telefoon staat, blijft staan. Alleen de verschillen gaan over.")
@@ -597,6 +599,7 @@ class Bijwerken(Actie):
 
 class Backup(Actie):
     naam, titel = "backup", "Back-up"
+    schuift = False
     uitleg = "Kopieert nieuwe en gewijzigde bestanden naar de externe schijf. Oude versies worden apart bewaard, niets gewist."
 
     def vereisten(self, ctx):

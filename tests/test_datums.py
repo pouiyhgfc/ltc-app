@@ -16,7 +16,7 @@ def foto(p, exifdatum=None, mtime=None):
 
 def test_categorieen(tmp_path):
     bib = tmp_path / "Fotobibliotheek"
-    cfg = {"bibliotheek": str(bib), "exiftool": "exiftool"}
+    cfg = {"bibliotheek": str(bib), "exiftool": "exiftool", "quarantaine": str(tmp_path / "q")}
     foto(str(bib / KUCHING / "IMG_20260928_143000.jpg"), "2026:09:28 14:30:00")                # klopt
     foto(str(bib / "2025" / "IMG_20260927_101010.jpg"), "2026:09:27 10:10:10")                # auto: hoort in Kuching
     foto(str(bib / KUCHING / "IMG_20260929_120000.jpg"))                                        # auto_meta: naam heeft tijd, exif leeg
@@ -37,8 +37,8 @@ def test_categorieen(tmp_path):
     assert len(res["gedaan"]) == 2
     assert (bib / KUCHING / "IMG_20260927_101010.jpg").exists()
     # handmatig toewijzen met laatste tripdag
-    gedaan = datumcheck.toewijzen(cfg, TRIPS, [str(bib / "2026" / "onbekend.jpg")], KUCHING, "laatste_dag", str(tmp_path / "log.tsv"))
-    assert gedaan[0].endswith(os.path.join("Maleisië (Kuching)", "onbekend.jpg"))
+    gedaan, fouten = datumcheck.toewijzen(cfg, TRIPS, [str(bib / "2026" / "onbekend.jpg")], KUCHING, "laatste_dag", str(tmp_path / "log.tsv"))
+    assert not fouten and gedaan[0].endswith(os.path.join("Maleisië (Kuching)", "onbekend.jpg"))
     out = subprocess.run(["exiftool", "-s3", "-DateTimeOriginal", gedaan[0]], capture_output=True, text=True).stdout.strip()
     assert out == "2026:10:01 12:00:00"
     r2 = datumcheck.controleer(cfg, TRIPS)

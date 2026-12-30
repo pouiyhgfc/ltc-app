@@ -1,8 +1,69 @@
 """De enige plek die bestanden verplaatst of kopieert. Overschrijft nooit; er is geen wis-functie."""
-import json, os, shutil, threading, time
+import contextlib, json, os, shutil, threading, time
 from datetime import datetime
 
 _log_lock = threading.Lock()
+
+
+class Bezet(Exception):
+    """Een ander heeft het slot, en we wilden daar niet langer op wachten."""
+
+
+class Slot:
+    """Eén tegelijk, ook tussen LTC-app en LTC Foto's (30 dec: twee programma's op dezelfde foto's). Gebruik: with SLOT(cfg): ...
+    Binnen één draad mag het in elkaar. Stopt een app of valt hij om, dan geeft Windows het slot vanzelf vrij."""
+    def __init__(self, naam):
+        self.naam, self._draad, self._diep, self._f = naam, threading.RLock(), 0, None
+
+    @contextlib.contextmanager
+    def __call__(self, cfg, wachten=None):
+        """wachten: hooguit zoveel seconden, daarna Bezet. None = tot het vrij is."""
+        eind = None if wachten is None else time.monotonic() + wachten
+        if not self._draad.acquire(timeout=-1 if wachten is None else wachten):
+            raise Bezet(self.naam)
+        try:
+            if not self._diep:
+                self._f = self._pak(os.path.join(cfg["werkmap"], self.naam), eind)
+            self._diep += 1
+            try:
+                yield
+            finally:
+                self._diep -= 1
+                if not self._diep:
+                    os.close(self._f)                        # sluiten geeft het slot vrij
+                    self._f = None
+        finally:
+            self._draad.release()
+
+    def _pak(self, pad, eind):
+        os.makedirs(os.path.dirname(pad), exist_ok=True)
+        f = os.open(pad, os.O_RDWR | os.O_CREAT)
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(f, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return f
+            except OSError:
+                if eind is not None and time.monotonic() >= eind:
+                    os.close(f)
+                    raise Bezet(self.naam) from None
+                time.sleep(0.05)
+
+    def vrij(self, cfg):
+        """Is het nu vrij? Kort wachten, want een ander kan op hetzelfde moment ook even kijken."""
+        try:
+            with self(cfg, 0.3):
+                return True
+        except Bezet:
+            return False
+
+
+SLOT = Slot("bibliotheek.slot")          # wie bestanden in de bibliotheek verplaatst, vervangt of terugzet
+ACTIE = Slot("actie.slot")               # er loopt een actie uit de LTC-app (ook als die de bibliotheek alleen leest)
 
 
 def vrije_naam(pad):

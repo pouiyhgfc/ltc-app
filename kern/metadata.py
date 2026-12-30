@@ -3,7 +3,7 @@ import json, os, re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from kern import media
-from kern.bestanden import veilig_kopieren, vrije_naam
+from kern.bestanden import SLOT, veilig_kopieren, vrije_naam
 from kern.datumherstel import tz_voor, tags_voor as datum_tags
 from kern.trips import THUIS_TZ, trip_voor
 
@@ -174,5 +174,5 @@ def _uitvoeren(cfg, plan, log):
 
 
 def uitvoeren(cfg, plan, log):
-    with media.sessie(cfg["exiftool"]):
+    with SLOT(cfg), media.sessie(cfg["exiftool"]):       # niet tegelijk met een bewerking in de andere app
         return _uitvoeren(cfg, plan, log)

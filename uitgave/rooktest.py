@@ -1,5 +1,5 @@
 """Draait met de meegeleverde Python: doet de app het, inclusief ExifTool, ffmpeg, miniaturen, zoeken en het venster-onderdeel?"""
-import json, os, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import json, os, shutil, subprocess, sys, tempfile, urllib.parse, urllib.request
 
 app = os.path.abspath(sys.argv[1])
 tmp = tempfile.mkdtemp()

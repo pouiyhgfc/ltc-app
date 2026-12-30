@@ -198,7 +198,7 @@ def zoek(cfg, trips, vg=lambda n, t: None, stop=lambda: False):
                         pass
     finally:
         c.close()
-    metas = media.exif(cfg["exiftool"], [it["pad"] for it in items])
+    metas = metacache.lees(cfg, [it["pad"] for it in items])
     for it in items:
         m = media.meta_van(metas, it["pad"])
         it["dt"], _ = media.datum(it["pad"], m, trips)

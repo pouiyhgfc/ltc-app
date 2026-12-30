@@ -1,21 +1,32 @@
 """Bibliotheek-scherm: mappen bekijken (per dag gegroepeerd), foto's verplaatsen, weggooien naar quarantaine en ongedaan maken."""
-import functools, os, re, threading
+import functools, os, re, time
 from kern import media, metacache
-from kern.bestanden import binnen_bibliotheek, lees_json, schrijf_json_atomair, veilig_verplaatsen
+from kern.bestanden import SLOT, binnen_bibliotheek, lees_json, schrijf_json_atomair, veilig_verplaatsen
 
 BATCHES = "bibliotheek_batches.json"
 MAX_BATCHES = 50
-SLOT = threading.RLock()                             # 22 dec: verplaatsen, Ctrl+Z en de bewerkwachtrij nooit door elkaar
 BESCHERMD = ("albums", "screenshots & app-afbeeldingen")
 _ONGELDIG_NAAM = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 def _met_slot(f):
+    """Verplaatsen, Ctrl+Z en de bewerkwachtrij nooit door elkaar, ook niet tussen de twee apps."""
     @functools.wraps(f)
-    def g(*a, **k):
-        with SLOT:
-            return f(*a, **k)
+    def g(cfg, *a, **k):
+        with SLOT(cfg):
+            return f(cfg, *a, **k)
     return g
+
+
+def stand(cfg):
+    """Kort kenmerk dat verandert zodra een van de apps iets verplaatst, bewerkt of terugzet."""
+    uit = []
+    for f in ("verplaatsingen.tsv", BATCHES):
+        try:
+            uit.append(os.stat(os.path.join(cfg["werkmap"], f)).st_mtime_ns)
+        except OSError:
+            uit.append(0)
+    return "-".join(map(str, uit))
 
 
 def boom(bib):
@@ -24,7 +35,7 @@ def boom(bib):
     uit = []
     for d, dirs, fs in os.walk(bib):
         dirs[:] = sorted(x for x in dirs if not x.startswith("."))
-        n = sum(1 for f in fs if media.is_media(f) and not f.endswith(".part"))
+        n = sum(1 for f in fs if media.is_media(f))
         if d == bib:                                     # 25 dec: foto's los in de hoofdmap (gewone Afbeeldingen-map)
             if n:
                 uit.append({"rel": ".", "n": n})
@@ -55,7 +66,7 @@ def inhoud(cfg, rel, trips):
     if not os.path.isdir(d):
         return {"rel": rel, "dagen": []}
     with os.scandir(d) as it:
-        ents = [e for e in it if media.is_media(e.name) and not e.name.endswith(".part") and e.is_file()]
+        ents = [e for e in it if media.is_media(e.name) and e.is_file()]
     ents.sort(key=lambda e: e.path)
     stats = {e.path: e.stat() for e in ents}
     handtekening = (tuple((e.name, stats[e.path].st_size, stats[e.path].st_mtime_ns) for e in ents),
@@ -113,6 +124,7 @@ def _bewaar_batch(cfg, batch, groep=None):
     if zelfde is not None:
         zelfde.extend(batch)
     else:
+        batch[0].update(app=cfg.get("_app"), tijd=batch[0].get("tijd") or int(time.time()))
         alle.append(batch)
     schrijf_json_atomair(pad, alle[-MAX_BATCHES:])
 
@@ -290,14 +302,21 @@ def map_weggooien(cfg, rel, log, trips=None):
 
 
 @_met_slot
-def ongedaan(cfg, log, groep=None):
+def ongedaan(cfg, log, groep=None, stap=None):
     """Laatste verplaatsing terugzetten (alleen wat nog op de doelplek staat en waarvan de oude plek vrij is).
-    Met `groep`: juist die groep foto's, ook als er daarna nog iets anders gedaan is."""
+    Met `groep`: juist die groep foto's, ook als er daarna nog iets anders gedaan is.
+    Was de laatste stap in de andere app, dan eerst een vraag; met dezelfde `stap` erbij gaat hij door (30 dec)."""
     pad = os.path.join(cfg["werkmap"], BATCHES)
     alle = lees_json(pad, []) or []
     nr = next((i for i in range(len(alle) - 1, -1, -1) if not groep or (alle[i] and alle[i][0].get("groep") == groep)), None)
     if nr is None:
         return {"teruggezet": 0, "overgeslagen": 0}
+    eerste = alle[nr][0]
+    if not groep and eerste.get("app") and cfg.get("_app") not in (None, eerste["app"]) and stap != eerste["tijd"]:
+        n = len(alle[nr])
+        return {"teruggezet": 0, "overgeslagen": 0, "stap": eerste["tijd"],
+                "vraag": f"De laatste stap was in {eerste['app']} ({n} bestand{'en' if n > 1 else ''}, {time.strftime('%d-%m %H:%M', time.localtime(eerste['tijd']))}). "
+                         "Druk nog een keer op Ctrl+Z om die terug te draaien."}
     terug, over = 0, 0
     later = []                                           # in gebruik door een ander programma: blijft staan voor een volgende keer
     opruimen = set()

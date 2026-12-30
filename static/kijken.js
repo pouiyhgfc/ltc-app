@@ -348,7 +348,8 @@ async function maakOngedaan() {
   clearTimeout(voorlaadTimer);
   zetActieBezig(true);
   try {
-    const r = await API.post("/api/bib/ongedaan", {});
+    const r = await ongedaanMaken();
+    if (r.vraag) { toast(r.vraag, 9000); return; }
     AutoGroep.peil(false);
     if (r.geannuleerd) { toast("Bewerking geannuleerd"); Bewerk.peilStand(); if (groot()) toonGroot(index); return; }
     toast(`${r.teruggezet || 0} teruggezet`);
@@ -1033,21 +1034,25 @@ NaarMap.init({
 });
 NaarMap.koppelSlepen($("raster"), $("mappen"));
 
-AutoGroep.init({
-  toast,
-  ververs: async () => {                                               // na opslaan of terugzetten: nieuwe miniaturen, en je blijft op dezelfde plek
-    globaleVersie = ++versieTeller;
-    delete $("strip").dataset.map;
-    const plek = onthoudPlek($("raster"), ".kdagblok", ".kfoto"), pad = groot() && items[index] ? items[index].pad : null;
-    const weer = () => {
-      plek();
-      if (!pad || Bewerk.actief) return;
-      const i = items.findIndex((it) => it.pad === pad);
-      if (i >= 0) toonGroot(i); else if (items.length) toonGroot(Math.min(index, items.length - 1)); else sluitGroot();
-    };
-    if (open) await openMap(open, weer);
-    else if (Zoek.actief) await Zoek.herlaad(weer);
-  },
+async function ververs() {                                              // nieuwe miniaturen, en je blijft op dezelfde plek
+  globaleVersie = ++versieTeller;
+  delete $("strip").dataset.map;
+  const plek = onthoudPlek($("raster"), ".kdagblok", ".kfoto"), pad = groot() && items[index] ? items[index].pad : null;
+  const weer = () => {
+    plek();
+    if (!pad || Bewerk.actief) return;
+    const i = items.findIndex((it) => it.pad === pad);
+    if (i >= 0) toonGroot(i); else if (items.length) toonGroot(Math.min(index, items.length - 1)); else sluitGroot();
+  };
+  if (open) await openMap(open, weer);
+  else if (Zoek.actief) await Zoek.herlaad(weer);
+}
+AutoGroep.init({ toast, ververs });
+bijTerugkomst(async () => {                                              // intussen iets veranderd in de LTC-app
+  if (bezig || sel.size || Bewerk.actief || diaAan || (groot() && items[index] && items[index].video) || document.querySelector("dialog[open]")) return false;
+  try { boom = await API.get("/api/bib/boom"); } catch (e) { return false; }
+  if (open && !boom.some((b) => b.rel === open)) { if (groot()) sluitGroot(); open = null; items = []; dagen = []; vul($("raster"), legeStaat("map", "Deze map is er niet meer. Kies links een andere.")); tekenMappen(); return; }
+  await ververs(); tekenMappen();
 });
 
 // ---------- start ----------

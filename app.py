@@ -1,6 +1,6 @@
 """Fotobeheer (prototype). Start: python app.py [--config config.json] [--demo] [--geen-browser]
 Alleen bereikbaar vanaf deze laptop (127.0.0.1)."""
-import argparse, hashlib, json, mimetypes, os, re, sys, threading, time, webbrowser
+import argparse, contextlib, hashlib, json, mimetypes, os, re, sys, threading, time, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -10,7 +10,7 @@ from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
 from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken, beeld, nieuwe_versie, snapdatums, dubbelen
-from kern.bestanden import lees_json
+from kern.bestanden import ACTIE, SLOT, lees_json
 from acties.alle import alle_acties
 
 STATIC = os.path.join(HIER, "static")
@@ -49,21 +49,23 @@ class Ctx:
 
 
 class App:
-    def __init__(self, cfg):
+    def __init__(self, cfg, kijken=False):
         self.ctx = Ctx(cfg)
         self.acties = alle_acties()
-        self.taken = Taakbeheer(self.ctx, self.acties)
+        self.taken = Taakbeheer(self.ctx, self.acties, herstel=not kijken)
         self.herstart = False                            # True: na het sluiten stopt het proces met herstart.CODE
         self.meta_plan = None                            # laatste proef van 'Gegevens aanpassen'
         self.opwarm_stop = None                          # Event: stopt het opwarmen op de achtergrond
         self.sluit = None                                # stopt server of venster; gezet door wie de app start
-        self.kijken = False                              # 18 dec: kijkstand 'LTC Foto's' (alleen kijken)
+        self.kijken = kijken                             # 18 dec: kijkstand 'LTC Foto's' (alleen kijken)
 
 
 def _eis_rustig(app):
     t = app.taken.status() or {}
     if t.get("fase") in BEZIG:
         raise Bezig(f"Er loopt nog een actie ({t.get('titel')}). Wacht tot die klaar is.")
+    if not ACTIE.vrij(app.ctx.cfg):                           # 30 dec: ook als hij in het andere venster loopt
+        raise Bezig("De LTC-app is nog bezig met je foto's. Wacht tot die klaar is.")
 
 
 def _mappen(ctx):
@@ -84,7 +86,12 @@ def _thumb_pad(cfg, pad, groot=False):
     d = os.path.join(cfg["werkmap"], "thumbs")
     st = os.stat(pad)
     maat = 1600 if groot else 320
-    return d, maat, os.path.join(d, hashlib.sha1(f"{pad}|{st.st_size}|{st.st_mtime}|{maat}".encode()).hexdigest() + ".jpg")
+    naam = lambda wat: os.path.join(d, hashlib.sha1(f"{wat}|{st.st_size}|{st.st_mtime}|{maat}".encode()).hexdigest() + ".jpg")
+    t, oud = naam(os.path.basename(pad).lower()), naam(pad)    # 30 dec: zonder de map erin; verplaatsen kost dan geen nieuwe miniatuur
+    if os.path.exists(oud) and not os.path.exists(t):         # van vóór 30 dec: hernoemen in plaats van opnieuw maken
+        with contextlib.suppress(OSError):
+            os.replace(oud, t)
+    return d, maat, t
 
 
 def _bouw_thumb(pad, d, maat, t, threads=2):
@@ -147,7 +154,7 @@ def thumbs_opwarmen(cfg, stop, wacht_als=lambda: False):
     paden = []
     for dd, dirs, fs in os.walk(bib):
         dirs[:] = sorted((x for x in dirs if not x.startswith(".")), reverse=True)
-        paden += [os.path.join(dd, f) for f in sorted(fs) if media.is_media(f) and not f.endswith(".part")]
+        paden += [os.path.join(dd, f) for f in sorted(fs) if media.is_media(f)]
     paden.sort(key=lambda p: os.path.relpath(p, bib), reverse=True)
     n = 0
     for p in paden:
@@ -182,6 +189,7 @@ def _opwarmen(app, stop):
     try:
         print("Opwarmen: start (metadata en miniaturen)")
         a = metacache.opwarmen(cfg, stop, bezig)
+        zoeken.bijwerken(cfg, app.ctx.tijdzone_trips(), stop, bezig)   # stippen in de kalender
         b = thumbs_opwarmen(cfg, stop, bezig)
         print(f"Opwarmen: klaar, {a} bestanden gelezen, {b} nieuwe miniaturen, {time.time() - t0:.0f} s"
               + (" (gestopt)" if stop.is_set() else ""))
@@ -189,23 +197,10 @@ def _opwarmen(app, stop):
         print(f"Opwarmen: gestopt door fout ({type(e).__name__}: {e})")
 
 
-def _bezig_elders(app):
-    """Loopt er een actie, hier of in het andere venster (LTC Foto's kijkt bij de LTC-app)? Dan niet bijwerken."""
-    import urllib.request
-    t = app.taken.status() or {}
-    if app.kijken:
-        try:
-            with urllib.request.urlopen("http://127.0.0.1:8765/api/status", timeout=2) as r:
-                t = json.load(r).get("taak") or {}
-        except (OSError, ValueError):
-            pass
-    return t.get("fase") in ("controleren", "proef", "uitvoeren", "nacontrole")
-
-
 def _zoeken_bijwerken(app, stop):
     _zachte_thread()
-    zoeken.achtergrond(app.ctx.cfg, app.ctx.trips, stop, lambda: time.time() - _LAATST_GEVRAAGD[0] < 3)
-    zoeken.bekijken(app.ctx.cfg, app.ctx.trips, stop, lambda: time.time() - _LAATST_GEVRAAGD[0] < 3)
+    zoeken.achtergrond(app.ctx.cfg, app.ctx.tijdzone_trips, stop, lambda: time.time() - _LAATST_GEVRAAGD[0] < 3)
+    zoeken.bekijken(app.ctx.cfg, app.ctx.tijdzone_trips, stop, lambda: time.time() - _LAATST_GEVRAAGD[0] < 3)
 
 
 def maak_handler(app):
@@ -233,12 +228,21 @@ def maak_handler(app):
         def _bestand(self, pad, ctype=None, cache=False):
             if not os.path.isfile(pad):
                 return self._json({"fout": "niet gevonden"}, 404)
+            merk = f'"{os.path.basename(pad)}"'                 # miniatuur: de naam zegt al welke versie het is
+            if cache == "merk" and self.headers.get("If-None-Match") == merk:
+                self.send_response(304)
+                self.send_header("ETag", merk)
+                self.send_header("Cache-Control", "private, max-age=20")
+                self.end_headers()
+                return
             b = open(pad, "rb").read()
             self.send_response(200)
             self.send_header("Content-Type", ctype or mimetypes.guess_type(pad)[0] or "application/octet-stream")
             self.send_header("Content-Length", str(len(b)))
             if cache:                                    # 19 dec: venster mag miniaturen even bewaren (sneller terugbladeren)
-                self.send_header("Cache-Control", "private, max-age=3600")
+                self.send_header("Cache-Control", f"private, max-age={20 if cache == 'merk' else 3600}")
+                if cache == "merk":                      # 30 dec: na 20 s even vragen of hij nog klopt; de andere app kan de foto bewerkt hebben
+                    self.send_header("ETag", merk)
             self.end_headers()
             self.wfile.write(b)
 
@@ -311,6 +315,8 @@ def maak_handler(app):
             if p == "/api/kijk/auto/vooraf":                 # 27 dec: Auto op veel foto's
                 return self._json(bewerken.groep_vooraf(ctx.cfg, body.get("paden")))
             if p in ("/api/kijk/auto/start", "/api/kijk/auto/stop"):
+                if p.endswith("start"):
+                    _eis_rustig(app)
                 try:
                     return self._json({"id": bewerken.groep_start(ctx.cfg, body.get("werk"), ctx.log) if p.endswith("start") else bewerken.groep_stop()})
                 except ValueError as e:                      # melding voor op het scherm
@@ -396,15 +402,15 @@ def maak_handler(app):
                     t = app.taken.status() or {}
                     return self._json(overzicht(ctx, f"{t.get('id')}:{t.get('fase')}"))
                 if p == "/api/zoek":                        # 23 dec: zoeken in de hele bibliotheek (alleen lezen)
-                    return self._json(zoeken.zoek(ctx.cfg, ctx.trips(), q.get("q", [""])[0][:200], ruim="ruim" in q, volgorde=q.get("volgorde", [None])[0]))
+                    return self._json(zoeken.zoek(ctx.cfg, ctx.tijdzone_trips(), q.get("q", [""])[0][:200], ruim="ruim" in q, volgorde=q.get("volgorde", [None])[0]))
                 if p == "/api/zoek/over":                   # plaats en toestel voor het infopaneel
-                    return self._json(zoeken.over(ctx.cfg, ctx.trips(), q.get("pad", [""])[0]))
+                    return self._json(zoeken.over(ctx.cfg, ctx.tijdzone_trips(), q.get("pad", [""])[0]))
                 if p == "/api/zoek/begin":
-                    return self._json(zoeken.begin(ctx.cfg, ctx.trips()))
+                    return self._json(zoeken.begin(ctx.cfg, ctx.tijdzone_trips()))
                 if p == "/api/bib/boom":
                     return self._json(bibliotheek.boom(ctx.cfg["bibliotheek"]))
                 if p == "/api/bib/map":
-                    return self._json(bibliotheek.inhoud(ctx.cfg, q.get("rel", [""])[0], ctx.trips()))
+                    return self._json(bibliotheek.inhoud(ctx.cfg, q.get("rel", [""])[0], ctx.tijdzone_trips()))
                 if p == "/api/acties":
                     return self._json([{"naam": a.naam, "titel": a.titel, "uitleg": a.uitleg, "telefoon": a.nodig_telefoon}
                                        for a in app.acties.values()])
@@ -415,13 +421,15 @@ def maak_handler(app):
                 if p == "/api/datums":
                     return self._json(lees_json(os.path.join(ctx.cfg["werkmap"], "datumcheck.json"), {"items": [], "samenvatting": {}}))
                 if p == "/api/twijfel":
-                    return self._json(twijfel.lijst(ctx.cfg, ctx.sorteer_trips()))
+                    return self._json(twijfel.lijst(ctx.cfg, ctx.sorteer_trips(), ctx.tijdzone_trips()))
                 if p == "/api/trips":                       # 16 dec: overzicht voor het Trips-scherm
                     return self._json(tripsmod.overzicht(ctx.trips_pad, ctx.cfg["bibliotheek"]))
                 if p == "/api/dubbelen":                    # 30 dec: dubbele foto's in de bibliotheek
                     return self._json(dubbelen.uitkomst())
                 if p == "/api/bib/dagen":                   # 30 dec: stippen in de kalender
-                    return self._json(zoeken.dagen(ctx.cfg))
+                    return self._json(zoeken.dagen(ctx.cfg, ctx.tijdzone_trips()))
+                if p == "/api/bib/stand":                   # 30 dec: verandert zodra een van de twee apps iets verplaatst of bewerkt
+                    return self._json(bibliotheek.stand(ctx.cfg))
                 if p == "/api/bib/plaatsen":                # 19 dec: suggesties voor plaats en land
                     from kern import plaatsen
                     return self._json(plaatsen.bekend(ctx.cfg, ctx.trips()))
@@ -447,7 +455,7 @@ def maak_handler(app):
                     pad = q.get("pad", [""])[0]
                     if not pad or not ctx.binnen(pad) or not os.path.isfile(pad):
                         return self._json({"fout": "geen toegang"}, 403)
-                    return self._bestand(_maak_thumb(ctx.cfg, pad, groot="groot" in q), "image/jpeg", cache=True)
+                    return self._bestand(_maak_thumb(ctx.cfg, pad, groot="groot" in q), "image/jpeg", cache="merk")
                 return self._json({"fout": "onbekend adres"}, 404)
             except Exception as e:
                 return self._json({"fout": f"{type(e).__name__}: {e}"}, 500)
@@ -468,8 +476,7 @@ def maak_handler(app):
                 if app.kijken and p not in KIJK_MAG:       # 19 dec: in LTC Foto's alleen weggooien en Ctrl+Z
                     return self._json({"fout": "alleen kijken"}, 403)
                 if p == "/api/versie/installeer":
-                    if _bezig_elders(app):
-                        raise ValueError("Er loopt nog een actie in de LTC-app. Werk daarna bij.")
+                    _eis_rustig(app)
                     nieuwe_versie.installeer(HIER, ctx.cfg["werkmap"], "fotos" if app.kijken else "app", app.sluit)
                     return self._json({"ok": True})
                 if p == "/api/zoek/pauze":                  # inlezen voor zoeken op beeld even stil of verder
@@ -494,9 +501,12 @@ def maak_handler(app):
                     paden = body.get("bestanden", [])
                     if not all(ctx.binnen(x) for x in paden):
                         return self._json({"fout": "pad buiten de fotomappen"}, 400)
-                    gedaan = datumcheck.toewijzen(ctx.cfg, ctx.trips(), paden, body.get("trip"), body.get("datum_modus", "behoud"), ctx.log)
-                    datumcheck.werk_lijst_bij(ctx.cfg["werkmap"], paden)
-                    return self._json({"gedaan": len(gedaan)})
+                    _eis_rustig(app)
+                    with SLOT(ctx.cfg):
+                        gedaan, fouten = datumcheck.toewijzen(ctx.cfg, ctx.trips(), paden, body.get("trip"), body.get("datum_modus", "behoud"),
+                                                              ctx.log, ctx.tijdzone_trips())
+                    datumcheck.werk_lijst_bij(ctx.cfg["werkmap"], [x for x in paden if x not in fouten])
+                    return self._json({"gedaan": len(gedaan), "fouten": list(fouten.values())})
                 if p == "/api/twijfel":
                     dst = twijfel.besluit(ctx.cfg, body["naam"], body["keuze"], body.get("map"), ctx.log)
                     return self._json({"naar": dst})
@@ -525,7 +535,7 @@ def maak_handler(app):
                     wachtte = bewerken.voor_ongedaan()        # 22 dec: nog niet opgeslagen bewerking vervalt gewoon
                     if wachtte:
                         return self._json({"teruggezet": 0, "overgeslagen": 0, "geannuleerd": wachtte})
-                    return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log))
+                    return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log, stap=body.get("stap")))
                 if p == "/api/bib/metadata/huidig":         # 19 dec: wat er nu in zit, voor het paneel
                     return self._json(metadata.huidig(ctx.cfg, ctx.tijdzone_trips(), body.get("paden", [])))
                 if p == "/api/bib/metadata/proef":          # 17 dec: gegevens aanpassen, eerst proef
@@ -583,8 +593,8 @@ KIJK_MAG = {"/api/versie/installeer", "/api/zoek/pauze", "/api/bib/weggooien", "
 
 
 def start(cfg, poort=None, browser=True, kijken=False):
-    app = App(cfg)
-    app.kijken = kijken
+    cfg["_app"] = "LTC Foto's" if kijken else "de LTC-app"   # Ctrl+Z weet zo in welke app een stap gedaan is
+    app = App(cfg, kijken)
     bewerken.registreer(cfg)                             # 22 dec: Gegevens aanpassen houdt het recept van een bewerkte foto
     poort = poort or cfg["poort"]
     for p in range(poort, poort + 20):

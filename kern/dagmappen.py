@@ -9,7 +9,7 @@ def vind(bib):
     items = []
     for d, dirs, fs in os.walk(bib):
         rel = os.path.relpath(d, bib).replace("\\", "/")
-        if rel.split("/")[0] == "Albums":
+        if rel.split("/")[0].lower() == "albums":
             dirs[:] = []
             continue
         for x in list(dirs):

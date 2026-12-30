@@ -174,7 +174,7 @@ def tags_voor(pad, d, tz):
 
 
 def _voer_uit(cfg, trips, plan, vg, stop, log=None):
-    bib, gedaan, fouten = cfg["bibliotheek"], [], []
+    gedaan, fouten = [], []
     werk = [i for i in plan["items"] if i["uitkomst"] == "datum zetten"]
     for n, it in enumerate(werk):
         if stop.is_set():

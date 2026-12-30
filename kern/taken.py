@@ -1,7 +1,7 @@
 """Draait één actie tegelijk op de achtergrond: proef -> (jij bevestigt) -> uitvoeren -> nacontrole."""
-import os, sys, threading, time, traceback, uuid
+import contextlib, os, sys, threading, time, traceback, uuid
 from datetime import datetime
-from kern.bestanden import schrijf_json_atomair, lees_json
+from kern.bestanden import ACTIE, SLOT, lees_json, schrijf_json_atomair
 from kern import tijdschatting
 
 BEZIG = {"controleren", "proef", "uitvoeren", "nacontrole"}
@@ -29,6 +29,7 @@ class Actie:
     titel = ""
     uitleg = ""
     nodig_telefoon = False
+    schuift = True           # verandert bestanden in de bibliotheek: LTC Foto's wacht dan met bewerkingen opslaan
 
     def vereisten(self, ctx):
         return []
@@ -54,7 +55,7 @@ def _wakker(aan):
 
 
 class Taakbeheer:
-    def __init__(self, ctx, acties):
+    def __init__(self, ctx, acties, herstel=True):
         self.ctx, self.acties = ctx, acties
         self.map = os.path.join(ctx.cfg["werkmap"], "taken")
         os.makedirs(self.map, exist_ok=True)
@@ -65,7 +66,8 @@ class Taakbeheer:
         self._klok, self._klok_start = None, 0
         self.taak = {"fase": "rust"}
         self._laatst_bewaard = 0
-        self._herstel_onderbroken()
+        if herstel:                             # niet in LTC Foto's: de actie kan gewoon nog lopen in de LTC-app
+            self._herstel_onderbroken()
 
     # ---------- openbaar ----------
     def start_proef(self, naam):
@@ -177,12 +179,14 @@ class Taakbeheer:
         from kern.telefoon import TelefoonFout
         if isinstance(e, Gebruikersfout):
             return f"{e} Er is niets veranderd."
+        verder = getattr(self.acties.get(self.taak.get("actie")), "verder", None) if stap == "uitvoeren" else None
+        if verder and not isinstance(e, TelefoonFout):           # hier kan al iets verwijderd zijn: niet "er is niets gewist" zeggen
+            return f"Er ging iets mis bij stap {stap}: {type(e).__name__}: {e}. {verder}"
         if isinstance(e, PermissionError):
             naam = os.path.basename(getattr(e, "filename", "") or "") or "een bestand"
             return (f"{naam} is in gebruik door een ander programma (bijv. Foto's of Verkenner-voorbeeld). "
                     f"Sluit dat en druk opnieuw op Proefdraaien; wat al klaar was blijft staan en er is niets gewist.")
-        verder = getattr(self.acties.get(self.taak.get("actie")), "verder", None)
-        if isinstance(e, TelefoonFout) and stap == "uitvoeren" and verder:      # 23 dec: hier kan al iets verwijderd zijn
+        if verder:                                               # 23 dec
             return f"{e} {verder}"
         if isinstance(e, (TelefoonFout, Verouderd)):
             return f"{e} (bij stap {stap}). Er is niets gewist."
@@ -211,6 +215,13 @@ class Taakbeheer:
             self._zet(fase="fout", melding=self._melding_fout("proefdraaien", e))
 
     def _uitvoeren(self, actie, plan):
+        try:
+            with ACTIE(self.ctx.cfg), SLOT(self.ctx.cfg) if actie.schuift else contextlib.nullcontext():
+                self._uitvoeren_met_slot(actie, plan)
+        except OSError as e:                    # alleen het slot zelf: er is dan nog niets begonnen
+            self._zet(fase="fout", melding=f"Kon niet beginnen: {e}. Er is niets veranderd.")
+
+    def _uitvoeren_met_slot(self, actie, plan):
         _wakker(True)
         vast = tijdschatting.VAST.get(actie.naam, 0)
         self._klok = tijdschatting.Klok(plan["kosten"], vast) if plan.get("kosten") else None

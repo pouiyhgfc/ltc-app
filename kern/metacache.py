@@ -140,7 +140,7 @@ def opwarmen(cfg, stop, wacht_als=lambda: False):
     mappen = []
     for d, dirs, fs in os.walk(bib):
         dirs[:] = sorted((x for x in dirs if not x.startswith(".")), reverse=True)
-        pp = [os.path.join(d, f) for f in sorted(fs) if media.is_media(f) and not f.endswith(".part")]
+        pp = [os.path.join(d, f) for f in sorted(fs) if media.is_media(f)]
         if pp:
             mappen.append(pp)
     mappen.sort(key=lambda pp: os.path.relpath(pp[0], bib), reverse=True)

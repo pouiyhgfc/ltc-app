@@ -59,11 +59,12 @@ def _verbind(cfg):
     return c
 
 
-def dagen(cfg):
-    """30 dec: {dag: aantal bestanden} voor de stippen in de kalender. Leest alleen; leeg zolang er nog niets is ingelezen."""
+def dagen(cfg, trips=()):
+    """30 dec: {dag: aantal bestanden} voor de stippen in de kalender; leeg zolang er nog niets is ingelezen."""
     if not os.path.exists(_db(cfg)):
         return {}
     try:
+        bijwerken(cfg, trips, direct=DIRECT)
         c = _verbind(cfg)
         try:
             return dict(c.execute("SELECT dag, COUNT(*) FROM foto WHERE dag IS NOT NULL AND dag != '' GROUP BY dag"))
@@ -138,7 +139,9 @@ def _bewaar(cfg, rijen):
     c = _verbind(cfg)
     try:
         with c:
-            c.executemany("INSERT OR REPLACE INTO foto VALUES(?,?,?,?,?,?,?,?,?,?,?)", rijen)
+            c.executemany("""INSERT INTO foto VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(k) DO UPDATE SET pad=excluded.pad, v=excluded.v,
+                          dag=excluded.dag, tijd=excluded.tijd, klok=excluded.klok, la=excluded.la, lo=excluded.lo,
+                          x=CASE WHEN g=excluded.g AND m=excluded.m THEN x END, g=excluded.g, m=excluded.m""", rijen)   # x (toestel, plaats) blijft als het bestand gelijk bleef
     finally:
         c.close()
 

@@ -85,7 +85,8 @@ async function DubbelenScherm() {
     } catch (e) { msg.zet("fout", e.message); doen.disabled = false; }
   }
   async function terug() {
-    try { const r = await API.post("/api/bib/ongedaan"); msg.zet("goed", `${r.teruggezet} teruggezet.`); msg.vast = true; await haal(); }
+    try { const r = await ongedaanMaken(); msg.zet(r.vraag ? "let" : "goed", r.vraag ? r.vraag.replace("Druk nog een keer op Ctrl+Z", "Klik nog een keer op Terugzetten") : `${r.teruggezet} teruggezet.`,
+      r.vraag ? knop("Terugzetten", () => terug()) : null); msg.vast = true; if (!r.vraag) await haal(); }
     catch (e) { msg.zet("fout", e.message); }
   }
 

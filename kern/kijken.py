@@ -95,7 +95,7 @@ def omzetten(cfg, pad, voortgang=None):
     """Synchroon: H.264 (max 1920 breed) naar <sleutel>.part.mp4, daarna pas de echte naam."""
     uit = omgezet_pad(cfg, pad)
     _map(cfg)
-    tmp = uit[:-4] + ".part.mp4"
+    tmp = f"{uit[:-4]}.{os.getpid()}.part.mp4"            # de andere app kan dezelfde video aan het omzetten zijn
     duur = _duur(_info(pad)) or 1.0
     cmd = [_exe(), "-v", "error", "-y", "-i", pad, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
            "-vf", "scale='min(1920,iw)':-2", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
