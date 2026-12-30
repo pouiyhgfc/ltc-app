@@ -139,7 +139,10 @@ def test_kijkstand_weggooien_en_terugzetten(server):
     assert os.path.exists(os.path.join(cfg["quarantaine"], "Weggegooid", "2026", "a.jpg"))
     code, js = post(url + "/api/bib/ongedaan", {})
     assert code == 200 and js["teruggezet"] == 1 and os.path.exists(p)
-    assert post(url + "/api/bib/verplaats", {"paden": [p], "doel": "2025"})[0] == 403
+    code, js = post(url + "/api/bib/verplaats", {"paden": [p], "nieuw": {"ouder": "2026", "naam": "Strand"}})      # 30 dec: in een map zetten mag ook
+    assert code == 200 and js["map"] == "2026/Strand" and not os.path.exists(p)
+    assert post(url + "/api/bib/ongedaan", {})[1]["teruggezet"] == 1 and os.path.exists(p)
+    assert post(url + "/api/bib/hernoem", {"map": "2026", "naam": "x"})[0] == 403
     code, js = post(url + "/api/bib/map/weggooien", {"map": "2026"})              # 19 dec: map weggooien mag ook
     assert code == 200 and js["gedaan"] == 1 and not os.path.exists(os.path.dirname(p))
     assert post(url + "/api/bib/ongedaan", {})[1]["teruggezet"] == 1 and os.path.exists(p)

@@ -9,7 +9,7 @@ sys.path.insert(0, HIER)
 from kern.config import laad_config
 from kern.telefoon import Telefoon
 from kern.taken import Taakbeheer, Bezig, Verouderd, BEZIG
-from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken, beeld, nieuwe_versie, snapdatums
+from kern import metadata, sensoren, trips as tripsmod, twijfel, datumcheck, bibliotheek, media, herstart, quarantaine, kijken, bewerken, render, zoeken, beeld, nieuwe_versie, snapdatums, dubbelen
 from kern.bestanden import lees_json
 from acties.alle import alle_acties
 
@@ -418,6 +418,8 @@ def maak_handler(app):
                     return self._json(twijfel.lijst(ctx.cfg, ctx.sorteer_trips()))
                 if p == "/api/trips":                       # 16 dec: overzicht voor het Trips-scherm
                     return self._json(tripsmod.overzicht(ctx.trips_pad, ctx.cfg["bibliotheek"]))
+                if p == "/api/dubbelen":                    # 30 dec: dubbele foto's in de bibliotheek
+                    return self._json(dubbelen.uitkomst())
                 if p == "/api/bib/dagen":                   # 30 dec: stippen in de kalender
                     return self._json(zoeken.dagen(ctx.cfg))
                 if p == "/api/bib/plaatsen":                # 19 dec: suggesties voor plaats en land
@@ -500,6 +502,13 @@ def maak_handler(app):
                     return self._json({"naar": dst})
                 if p == "/api/trips":                       # alleen de lijst; verplaatsen gaat via de actie 'trips'
                     return self._json({"ok": True, "trips": tripsmod.bewaar_lijst(ctx.trips_pad, body)})
+                if p == "/api/dubbelen/zoek":
+                    dubbelen.start(ctx.cfg, ctx.tijdzone_trips())
+                    return self._json({"ok": True})
+                if p == "/api/dubbelen/weg":                 # naar de quarantaine; Terugzetten = zelfde als Ctrl+Z
+                    _eis_rustig(app)
+                    dubbelen.controleer_weg(body.get("paden", []))
+                    return self._json(bibliotheek.weggooien(ctx.cfg, [bewerken.vrij(x) for x in body["paden"]], ctx.log))
                 if p.startswith("/api/bib/"):        # niet schuiven terwijl een actie dezelfde bestanden gebruikt
                     _eis_rustig(app)
                 if p == "/api/bib/verplaats":

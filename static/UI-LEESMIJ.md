@@ -21,6 +21,7 @@ Voor wie (mens of AI) aan `static/` verder bouwt. Lees dit, dan hoef je de rest 
 | `index.html` | geraamte: zijbalk (`#nav-hoofd`, `<details id="onderhoud">`, `#lampen`) + `<main id="scherm">` |
 | `gedeeld.js` | `API`, `el`, `vul`, `claim`, lampjes, bouwstenen (`Kop`, `Statusregel`, `kortbaar`), `ActieFlow`, panelen (`DatumsPaneel`, `TwijfelPaneel`, `TripsPaneel`, `LogboekPaneel`, `QuarantainePaneel`), `openPaneel` |
 | `kalender.js` | `KalenderBij(veld)` of `KalenderBij(van, tot)`: eigen kalender bij een gewoon datumveld; stip = die dag heb je foto's |
+| `dubbelen.js` | scherm Dubbele foto's (`kern/dubbelen.py` zoekt op de achtergrond) |
 | `schermen.js` | `SCHERMEN`-register, navigatie `gaNaar`, schermen (`StartScherm`, `StappenScherm`, `BibliotheekScherm`), App herstarten |
 | `zoeken.js` | `Zoek`: zoekbalk, snelkeuzes en resultaatkop van LTC Foto's; `kijken.js` tekent het raster (`bron` = map of zoekopdracht) |
 | `gedeeld.css` | gedeelde onderdelen, zone-maten (`--werkbalk-h`, `--status-h`, `--status-h-kort`) en zone-klassen |

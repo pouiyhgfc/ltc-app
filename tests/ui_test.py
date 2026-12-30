@@ -15,6 +15,9 @@ def server(poort):
     root = tempfile.mkdtemp()
     cfg = laad_config(demo.maak_demo(os.path.join(root, "d"), opnieuw=True))
     os.makedirs(os.path.join(cfg["bibliotheek"], "2022", "Videotest"))      # 19 dec: video in de grote weergave
+    import testdata                                                        # 30 dec: één foto met zijn kleinere WhatsApp-kopie
+    d = os.path.join(cfg["bibliotheek"], "2022", "Dubbeltest"); os.makedirs(d); im = testdata.plaatje(4321, w=1600, h=1200)
+    im.save(os.path.join(d, "IMG_20220301_120000.jpg"), quality=95); im.resize((800, 600)).save(os.path.join(d, "IMG-20220302-WA0001.jpg"), quality=60)
     shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sjabloon.mp4"), os.path.join(cfg["bibliotheek"], "2022", "Videotest", "clip.mp4"))
     a, srv = appmod.start(cfg, poort=poort, browser=False)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -197,6 +200,20 @@ def route(pw, poort):
     page.locator(".raster .foto").first.dblclick()
     expect(page.locator(".groot img")).to_be_visible(); page.keyboard.press("Escape")
     expect(page.locator(".groot")).to_have_count(0)
+    # 30 dec: dubbele foto's
+    page.locator("#onderhoud summary").click() if not page.locator('[data-scherm="dubbelen"]').is_visible() else None
+    scherm(page, "dubbelen"); page.get_by_role("button", name="Zoeken", exact=True).click()
+    expect(page.locator(".dub-groep")).to_have_count(1, timeout=60000)
+    expect(page.locator(".dub-groep h3")).to_have_text("Lijkt hetzelfde"); expect(page.locator(".dub-foto.weg")).to_have_count(0)
+    page.get_by_role("button", name="Alles aan").click(); expect(page.locator(".dub-foto.weg")).to_have_count(1)
+    expect(page.locator(".dub-foto.weg strong")).to_contain_text("WA")
+    page.screenshot(path=f"{UIT}/4d-dubbelen.png")
+    page.locator(".dub-foto:not(.weg) input").click(); expect(page.locator(".dub-foto.weg")).to_have_count(1)      # er blijft er altijd één
+    page.locator(".dub-foto:not(.weg) input").click()
+    page.locator(".dub-beeld").first.click(); expect(page.locator(".dub-groot img")).to_have_count(2); page.keyboard.press("Escape")
+    page.get_by_role("button", name="1 naar quarantaine").click()
+    expect(page.locator(".dub-groep")).to_have_count(0, timeout=10000)
+    page.get_by_role("button", name="Terugzetten").click(); expect(page.locator(".dub-groep")).to_have_count(1, timeout=10000)
     # Trips
     scherm(page, "trips")
     rij = page.locator("table.trips tbody tr").last                      # 16 dec: lege rij = nieuwe trip

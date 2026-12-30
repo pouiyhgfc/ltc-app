@@ -376,6 +376,7 @@ async function BibliotheekScherm(startMap) {
   const metaEl = el("div", { class: "bibmeta" });
   const knopTerug = el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Ongedaan maken", title: "Ongedaan maken (Ctrl+Z)",
     onclick: () => terug() }, icoon("ongedaan", 20));
+  const knopDubbel = el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Dubbele foto's zoeken", title: "Dubbele foto's zoeken", onclick: () => gaNaar("dubbelen") }, icoon("kopie", 20));
   const knopHernoem = el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Map hernoemen", title: "Map hernoemen", disabled: true,
     onclick: () => openHernoem() }, icoon("potlood", 20));
   const knopSamen = el("button", { class: "knop stil icoonknop", type: "button", "aria-label": "Mappen samenvoegen", title: "Voeg deze map samen met een andere map", disabled: true,
@@ -384,7 +385,7 @@ async function BibliotheekScherm(startMap) {
     onclick: () => openMapWeg() }, icoon("weg", 20));
   const kopRij = el("header", { class: "bibkop" },
     el("div", { class: "bibtitel" }, naamKop, metaEl),
-    el("div", { class: "bibkop-acties" }, knopTerug, knopHernoem, knopSamen, knopMapWeg));
+    el("div", { class: "bibkop-acties" }, knopTerug, knopDubbel, knopHernoem, knopSamen, knopMapWeg));
   const telling = el("strong", { class: "teller" }, "0 gekozen");
   const doel = el("select", { "aria-label": "Doelmap", disabled: true }, el("option", { value: "" }, "Verplaats naar…"));
   const knopVerplaats = el("button", { class: "knop hoofd", type: "button", "aria-label": "Verplaats", title: "Verplaats naar gekozen map", disabled: true,
@@ -806,6 +807,7 @@ const SCHERMEN = {
   bibliotheek:  { icoon: "bib", label: "Bibliotheek",         groep: "hoofd",     maak: (startMap) => BibliotheekScherm(startMap) },
   trips:        { icoon: "trips", label: "Trips",               groep: "hoofd" },
   exporteren:   { icoon: "tel", label: "Naar telefoon",       groep: "hoofd",     maak: (stap) => StappenScherm("exporteren", stap) },
+  dubbelen:     { icoon: "kopie", label: "Dubbele foto's",      groep: "onderhoud", maak: () => DubbelenScherm() },
   datumherstel: { icoon: "datum", label: "Datums herstellen",   groep: "onderhoud" },
   locaties:     { icoon: "locatie", label: "Locaties aanvullen",  groep: "onderhoud", maak: () => { const doel = el("div"); vul(main, doel, SnapDatums("bibliotheek")); return openPaneel(doel, "locaties"); } },
   plat:         { icoon: "map", label: "Alles in jaarmappen", groep: "onderhoud" },

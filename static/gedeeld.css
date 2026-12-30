@@ -183,3 +183,14 @@ table.quarantaine td.actie .knop { padding: .35em .75em; white-space: nowrap; }
 .kalender .kal-dag.begin { border-radius: var(--r) 0 0 var(--r); } .kalender .kal-dag.eind { border-radius: 0 var(--r) var(--r) 0; }
 .kal-maanden { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; height: 266px; align-content: center; } .kal-maand { position: relative; height: 54px; border-radius: var(--r); }
 .kal-voet { display: flex; justify-content: space-between; margin-top: var(--a2); padding: 0 4px; } .kalender .kal-voet .linkknop { padding: 6px; color: var(--accent); font-size: var(--t2); }
+
+/* 30 dec: dubbele foto's */
+.voortgang[hidden] { display: none; }
+.dub-balk { position: sticky; top: var(--kop-h, 0); z-index: 3; background: var(--achter); height: auto; min-height: var(--werkbalk-h); flex-wrap: wrap; } .dub-balk[hidden] { display: none; }
+.dub-groep { margin: 0 0 var(--a4); padding: var(--a4); border-radius: var(--r3); background: var(--vlak); } .dub-groep h3 { margin: 0 0 var(--a3); font-size: var(--t2); font-weight: 500; color: var(--zacht); }
+.dub-rij { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--a4); }
+.dub-foto { min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--t2); } .dub-foto strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dub-foto small { color: var(--zacht); overflow-wrap: anywhere; }
+.dub-beeld { padding: 0; border: 0; border-radius: var(--r); overflow: hidden; background: transparent; cursor: zoom-in; } .dub-foto.weg .dub-beeld { opacity: .4; }
+.dub-foto label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 500; cursor: pointer; } .dub-foto label input { width: 18px; height: 18px; accent-color: var(--accent); } .dub-foto.weg label { color: var(--accent); }
+.dub-groot { max-width: none; width: calc(100vw - 32px); height: calc(100vh - 32px); padding: var(--a3); box-sizing: border-box; cursor: zoom-out; } .dub-groot > div { display: flex; gap: var(--a3); height: 100%; }
+.dub-groot figure { flex: 1 1 0; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: var(--a2); } .dub-groot img { flex: 1; min-height: 0; width: 100%; object-fit: contain; } .dub-groot figcaption { text-align: center; color: var(--zacht); font-size: var(--t2); }
