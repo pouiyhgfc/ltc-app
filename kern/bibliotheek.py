@@ -174,6 +174,17 @@ def _valideer_mapnaam(naam, ouder_rel):
         raise ValueError("Albums en Screenshots & app-afbeeldingen kun je hier niet gebruiken.")
 
 
+def nieuwe_map(cfg, ouder, naam):
+    """30 dec: naam van een nieuwe map in een jaarmap (LTC Foto's). Maakt niets aan: dat doet het verplaatsen zelf."""
+    naam = naam.strip() if isinstance(naam, str) else naam
+    if not re.fullmatch(r"\d{4}", str(ouder or "")):
+        raise ValueError("Een nieuwe map komt in een jaarmap.")
+    _valideer_mapnaam(naam, ouder)
+    ouder_pad = binnen_bibliotheek(cfg, ouder)
+    bestaat = next((x for x in os.listdir(ouder_pad) if x.lower() == naam.lower()), None) if os.path.isdir(ouder_pad) else None
+    return f"{ouder}/{bestaat or naam}"
+
+
 def _is_tripmap(trips, rel_norm):
     doel = rel_norm.strip("/").lower()
     return any((t.get("map") or "").replace("\\", "/").strip("/").lower() == doel for t in (trips or []))

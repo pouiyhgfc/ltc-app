@@ -149,7 +149,6 @@ table.trips .weghalen .kort { display: none; }
   table.trips th:nth-child(2), table.trips th:nth-child(3) { width: 112px; }
   table.trips th:nth-child(4) { width: 32px; } table.trips th:nth-child(5) { width: 32px; }
   table.trips input { font-size: .74rem; padding: .38em .15em; }
-  table.trips input[type="date"]::-webkit-calendar-picker-indicator { margin-left: 0; padding: 0; width: 13px; }
 }
 table.quarantaine td.getal { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.quarantaine td.datum { white-space: nowrap; color: var(--zacht); font-variant-numeric: tabular-nums; }
@@ -161,3 +160,26 @@ table.quarantaine td.actie .knop { padding: .35em .75em; white-space: nowrap; }
 .synclog { margin: .2rem 0 .6rem; font-size: .85rem; opacity: .75; min-height: 1.3em; }
 .bevestig-rij { display: block; margin-top: .6rem; font-weight: 600; }
 .bevestig-rij input { margin-right: .4rem; }
+
+/* 30 dec: eigen kalender (kalender.js) */
+.kalveld { cursor: pointer; } .kalveld::-webkit-calendar-picker-indicator { display: none; }
+.kalender { position: fixed; inset: auto; margin: 0; width: 316px; box-sizing: border-box; padding: var(--a3); border: 0; border-radius: var(--r3); background: var(--vlak); color: var(--tekst); font-size: var(--t3); box-shadow: var(--schaduw2), var(--zweefrand); }
+.kalender button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; }
+.kal-stappen { display: grid; grid-template-columns: 1fr 1fr; gap: var(--a2); margin-bottom: var(--a2); }
+.kalender .kal-stap { padding: 7px 10px; border-radius: var(--r); background: var(--vlak2); text-align: left; font-size: var(--t2); white-space: nowrap; box-shadow: inset 0 0 0 1.5px transparent; }
+.kal-stap small { display: block; color: var(--zacht); font-size: var(--t1); } .kal-stap[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.kal-kop { display: flex; align-items: center; } .kal-pijl { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+.kal-titel { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; border-radius: var(--r); font-weight: 600; }
+.kalender .kal-pijl:hover, .kalender .kal-titel:hover, .kalender .kal-maand:hover { background: var(--hover); }
+.kal-dagen { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; }
+.kal-week { text-align: center; color: var(--zacht); font-size: var(--t1); padding: 4px 0; }
+.kalender .kal-dag { position: relative; height: 38px; padding: 0; border-radius: var(--r); font-variant-numeric: tabular-nums; }
+.kalender .kal-dag:hover { background: var(--hover); } .kalender .kal-dag.ander { color: color-mix(in srgb, var(--zacht) 55%, transparent); }
+.kal-dag.vandaag { box-shadow: inset 0 0 0 1.5px var(--lijn); }
+.kalender .foto::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
+.kalender .kal-dag.tussen { background: color-mix(in srgb, var(--accent) 22%, var(--vlak)); border-radius: 0; }
+.kalender .gekozen { background: var(--accent); color: var(--accent-tekst); font-weight: 600; } .kalender .gekozen.foto::after { background: var(--accent-tekst); }
+.kalender .kal-dag.gekozen:hover { background: var(--accent); }
+.kalender .kal-dag.begin { border-radius: var(--r) 0 0 var(--r); } .kalender .kal-dag.eind { border-radius: 0 var(--r) var(--r) 0; }
+.kal-maanden { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; height: 266px; align-content: center; } .kal-maand { position: relative; height: 54px; border-radius: var(--r); }
+.kal-voet { display: flex; justify-content: space-between; margin-top: var(--a2); padding: 0 4px; } .kalender .kal-voet .linkknop { padding: 6px; color: var(--accent); font-size: var(--t2); }

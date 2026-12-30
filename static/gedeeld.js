@@ -366,6 +366,7 @@ async function TripsPaneel(c) {
       el("td", { class: "getal" }, t.map ? String(t.foto_s) : ""),
       el("td", {}, t.map ? el("button", { class: "knop stil weghalen", type: "button", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.zet("info", "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren."); } },
         el("span", { class: "lang" }, "Weghalen"), el("span", { class: "kort", "aria-hidden": "true" }, icoon("sluit", 16))) : null));
+    KalenderBij(tr.querySelector('[data-k="van"]'), tr.querySelector('[data-k="tot"]'));
     return tr;
   };
   const body = el("tbody");

@@ -59,6 +59,20 @@ def _verbind(cfg):
     return c
 
 
+def dagen(cfg):
+    """30 dec: {dag: aantal bestanden} voor de stippen in de kalender. Leest alleen; leeg zolang er nog niets is ingelezen."""
+    if not os.path.exists(_db(cfg)):
+        return {}
+    try:
+        c = _verbind(cfg)
+        try:
+            return dict(c.execute("SELECT dag, COUNT(*) FROM foto WHERE dag IS NOT NULL AND dag != '' GROUP BY dag"))
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return {}
+
+
 def _vergeet(pad):
     for db in list(_DBS):
         if os.path.exists(db):

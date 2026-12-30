@@ -644,6 +644,7 @@ async function BibliotheekScherm(startMap) {
     const pads = [...gekozen];
     const dlg = el("dialog", { class: "mapdialoog metapaneel", onclick: (e) => { if (e.target === dlg) dlg.close(); }, onclose: () => dlg.remove() });
     const datum = el("input", { type: "date", "aria-label": "Datum" });
+    KalenderBij(datum);
     const tijd = el("input", { type: "time", "aria-label": "Tijd" });
     const plek = el("select", { "aria-label": "Plek overnemen van" }, el("option", { value: "" }, "— niet veranderen —"),
       ...items.filter((it) => it.gps).map((it) => el("option", { value: it.gps.join(",") }, it.tijd ? `${it.naam} · ${it.tijd}` : it.naam)));

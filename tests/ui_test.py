@@ -179,7 +179,14 @@ def route(pw, poort):
     page.locator(".metapaneel input[aria-label=Plaats]").fill("")
     page.locator(".metapaneel input[aria-label=Land]").fill("")
     expect(page.locator(".metapaneel").get_by_role("button", name="Uitvoeren")).to_be_disabled()
-    page.locator(".metapaneel input[type=date]").fill("2024-05-06")
+    page.locator(".metapaneel input[type=date]").fill("2024-05-07")                         # typen kan nog steeds
+    page.locator(".metapaneel input[type=date]").click()                                       # 30 dec: eigen kalender, ook in een venster
+    expect(page.locator(".kal-titel")).to_have_text("mei 2024")
+    page.screenshot(path=f"{UIT}/4c-kalender-dag.png")
+    page.keyboard.press("Escape"); expect(page.locator(".kalender")).to_have_count(0); expect(page.locator(".metapaneel")).to_be_visible()
+    page.locator(".metapaneel input[type=date]").click()
+    page.locator('.kalender [data-dag="2024-05-06"]').click()
+    expect(page.locator(".kalender")).to_have_count(0); expect(page.locator(".metapaneel input[type=date]")).to_have_value("2024-05-06")
     page.locator(".metapaneel").get_by_role("button", name="Proef").click()
     expect(page.locator(".metapaneel table tbody tr")).to_have_count(1, timeout=15000)
     expect(page.locator(".metapaneel").get_by_role("button", name="Uitvoeren")).to_be_enabled()
@@ -194,7 +201,23 @@ def route(pw, poort):
     scherm(page, "trips")
     rij = page.locator("table.trips tbody tr").last                      # 16 dec: lege rij = nieuwe trip
     rij.locator('[data-k="naam"]').fill("Malakka")
-    rij.locator('[data-k="van"]').fill("2026-12-10"); rij.locator('[data-k="tot"]').fill("2026-12-12")
+    van, tot = rij.locator('[data-k="van"]'), rij.locator('[data-k="tot"]')                # 30 dec: van en tot in één keer
+    van.click(); kal = page.locator(".kalender"); expect(kal).to_be_in_viewport(ratio=1)
+    kal.locator(".kal-titel").click()
+    while int(kal.locator(".kal-titel").inner_text()) != 2026:
+        kal.locator(".kal-pijl").nth(1 if int(kal.locator(".kal-titel").inner_text()) < 2026 else 0).click()
+    page.screenshot(path=f"{UIT}/4b-kalender-maanden.png")
+    kal.get_by_role("button", name="december", exact=True).click()
+    kal.locator('[data-dag="2026-12-12"]').click(); expect(van).to_have_value("2026-12-12"); expect(kal).to_be_visible()
+    kal.locator('[data-dag="2026-12-10"]').hover(); page.screenshot(path=f"{UIT}/4b-kalender-reeks.png")
+    kal.locator('[data-dag="2026-12-10"]').click()                                            # andersom aangeklikt: draait zelf om
+    expect(kal).to_have_count(0); expect(van).to_have_value("2026-12-10"); expect(tot).to_have_value("2026-12-12")
+    tot.click(); expect(page.locator('.kal-stap[aria-pressed="true"]')).to_contain_text("Tot en met")
+    page.locator(".kalender").get_by_role("button", name="Hele maand").click()
+    expect(van).to_have_value("2026-12-01"); expect(tot).to_have_value("2026-12-31")
+    van.focus(); page.keyboard.press("F4"); page.keyboard.press("ArrowDown"); page.keyboard.press("ArrowRight"); page.keyboard.press("Enter")
+    expect(van).to_have_value("2026-12-09"); page.keyboard.press("Enter"); expect(tot).to_have_value("2026-12-09")
+    van.fill("2026-12-10"); tot.fill("2026-12-12")
     page.get_by_role("button", name="Opslaan").click()
     expect(page.locator(".trips-melding.goed")).to_have_text("Opgeslagen.", timeout=5000)
     expect(page.locator("table.trips")).to_contain_text("2026/2026-12 Malakka")

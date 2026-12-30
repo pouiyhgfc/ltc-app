@@ -217,3 +217,11 @@ def test_dichtstbij_klopt_met_alles_nalopen():
         i, km = plekken._strook(d["klein_xy"], la, lo, plekken.KLEIN_KM)
         assert d["klein"][i[km.argmin()]] == beste
     assert np.all(np.diff(d["steden_xy"][:, 0]) >= 0)
+
+
+def test_dagen_voor_de_kalender(basis, tmp_path):
+    cfg = basis[0] if isinstance(basis, tuple) else basis
+    d = zk.dagen(cfg)
+    assert d["2026-10-28"] == 4 and d["2026-11-03"] == 1 and "2026-10-29" not in d
+    leeg = {**cfg, "werkmap": str(tmp_path / "nieuw")}
+    assert zk.dagen(leeg) == {} and not os.path.exists(leeg["werkmap"])           # kijken maakt niets aan

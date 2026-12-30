@@ -123,7 +123,7 @@ def test_bibliotheek_routes(server):
     kuching = [x for x in boom if x["rel"].endswith("Maleisië (Kuching)")][0]["rel"]
     m = get(base, "/api/bib/map?rel=" + urllib.request.quote(kuching))
     eerste = m["dagen"][0]["items"][0]["pad"]
-    assert post(base, "/api/bib/verplaats", {"paden": [eerste], "doel": "2025"}) == {"gedaan": 1, "overgeslagen": 0}
+    assert post(base, "/api/bib/verplaats", {"paden": [eerste], "doel": "2025"}) == {"gedaan": 1, "overgeslagen": 0, "map": "2025"}
     assert post(base, "/api/bib/ongedaan")["teruggezet"] == 1
     assert post(base, "/api/bib/verplaats", {"paden": [eerste], "doel": "../x"})["_code"] == 400
     r = urllib.request.urlopen(base + "/api/thumb?pad=" + urllib.request.quote(eerste), timeout=30)

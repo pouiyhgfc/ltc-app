@@ -245,3 +245,17 @@ def test_binnen_een_dag_op_tijd(tmp_path):
     assert [x["naam"] for x in dagen[0]["items"]] == ["IMG_20260914_080000.jpg", "VID_20260914_090000.mp4", "Screenshot_2026-09-14-12-30-00.png",
                                                      "Snapchat-123.jpg", "IMG_20260914_180000.jpg", "IMG-20260914-WA0001.jpg"]
     assert all("_klok" not in x for x in dagen[0]["items"])
+
+
+def test_nieuwe_map_uit_ltc_fotos(tmp_path):
+    """30 dec: alleen een naam in een jaarmap; een map die er al is (andere hoofdletters) wordt gewoon gebruikt."""
+    cfg, log = _cfg(tmp_path)
+    a = pad(cfg, "2026/a.jpg"); _schrijf(a, b"1"); os.makedirs(pad(cfg, "2026/Strand"))
+    assert bb.nieuwe_map(cfg, "2026", " Bergen ") == "2026/Bergen" and not os.path.exists(pad(cfg, "2026/Bergen"))
+    assert bb.nieuwe_map(cfg, "2026", "strand") == "2026/Strand"
+    assert bb.nieuwe_map(cfg, "2024", "Bergen") == "2024/Bergen"
+    for ouder, naam in (("2026", "a/b"), ("2026", ".."), ("2026", ""), ("2026", "x."), ("2026", None), ("Albums", "x"), ("..", "x"), (None, "x")):
+        with pytest.raises(ValueError):
+            bb.nieuwe_map(cfg, ouder, naam)
+    assert bb.verplaats(cfg, [a], "2026/Bergen", log)["gedaan"] == 1 and os.path.exists(pad(cfg, "2026/Bergen/a.jpg"))
+    assert bb.ongedaan(cfg, log)["teruggezet"] == 1 and os.path.exists(a) and not os.path.exists(pad(cfg, "2026/Bergen"))

@@ -418,6 +418,8 @@ def maak_handler(app):
                     return self._json(twijfel.lijst(ctx.cfg, ctx.sorteer_trips()))
                 if p == "/api/trips":                       # 16 dec: overzicht voor het Trips-scherm
                     return self._json(tripsmod.overzicht(ctx.trips_pad, ctx.cfg["bibliotheek"]))
+                if p == "/api/bib/dagen":                   # 30 dec: stippen in de kalender
+                    return self._json(zoeken.dagen(ctx.cfg))
                 if p == "/api/bib/plaatsen":                # 19 dec: suggesties voor plaats en land
                     from kern import plaatsen
                     return self._json(plaatsen.bekend(ctx.cfg, ctx.trips()))
@@ -501,7 +503,9 @@ def maak_handler(app):
                 if p.startswith("/api/bib/"):        # niet schuiven terwijl een actie dezelfde bestanden gebruikt
                     _eis_rustig(app)
                 if p == "/api/bib/verplaats":
-                    return self._json(bibliotheek.verplaats(ctx.cfg, body.get("paden", []), body.get("doel"), ctx.log))
+                    nieuw, paden = body.get("nieuw"), [bewerken.vrij(x) for x in body.get("paden", [])]
+                    doel = bibliotheek.nieuwe_map(ctx.cfg, nieuw.get("ouder"), nieuw.get("naam")) if nieuw else body.get("doel")
+                    return self._json({**bibliotheek.verplaats(ctx.cfg, paden, doel, ctx.log), "map": doel})
                 if p == "/api/bib/weggooien":              # 17 dec: Delete -> quarantaine (Ctrl+Z = ongedaan)
                     return self._json(bibliotheek.weggooien(ctx.cfg, [bewerken.vrij(x) for x in body.get("paden", [])], ctx.log))
                 if p == "/api/bib/ongedaan":
@@ -566,7 +570,7 @@ def videobeeld(pad, maat=1600, threads=2):
     return None
 
 
-KIJK_MAG = {"/api/versie/installeer", "/api/zoek/pauze", "/api/bib/weggooien", "/api/bib/ongedaan", "/api/bib/map/weggooien"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
+KIJK_MAG = {"/api/versie/installeer", "/api/zoek/pauze", "/api/bib/weggooien", "/api/bib/ongedaan", "/api/bib/map/weggooien", "/api/bib/verplaats"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
 
 
 def start(cfg, poort=None, browser=True, kijken=False):
