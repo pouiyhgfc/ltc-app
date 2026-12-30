@@ -45,6 +45,21 @@ def test_soorten_dubbel(bib):
     assert len(g) == 3
 
 
+def test_opnieuw_ingepakte_video(bib):
+    """Snapchat: zelfde stukjes beeld en geluid, andere volgorde en andere inhoudsopgave."""
+    import struct
+    cfg, p = bib
+    a, b, c = (os.urandom(9000) for _ in range(3))
+    doos = lambda naam, x: struct.pack(">I", len(x) + 8) + naam + x
+    for n, voor, x in (("Snapchat-1.mp4", b"", a + b + c), ("Snapchat-1 (2).mp4", doos(b"moov", b"x" * 40), b + a + c), ("Snapchat-3.mp4", b"", a + b + os.urandom(9000))):
+        os.makedirs(os.path.dirname(p("2026/" + n)), exist_ok=True)
+        open(p("2026/" + n), "wb").write(doos(b"ftyp", b"isom") + voor + doos(b"mdat", x))
+    g = groepen(cfg)
+    assert list(g) == [("Snapchat-1 (2).mp4", "Snapchat-1.mp4")]
+    x = g[("Snapchat-1 (2).mp4", "Snapchat-1.mp4")]
+    assert x["precies"] and [(i["naam"], i["weg"]) for i in x["items"]] == [("Snapchat-1.mp4", False), ("Snapchat-1 (2).mp4", True)]
+
+
 def test_wat_niet_dubbel_is(bib):
     cfg, p = bib
     im = plaatje(5, w=1200, h=900)

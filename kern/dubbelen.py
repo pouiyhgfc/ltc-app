@@ -1,10 +1,10 @@
 """Dubbele foto's en video's in de Fotobibliotheek zoeken (30 dec 2026). Alleen lezen; weggooien gaat via bibliotheek.weggooien.
 
 Twee soorten groepen, met dezelfde regels als LTC Galerij op de telefoon (daar gemeten):
-  precies   het hele bestand is gelijk, of bij een video het beeld zelf (alleen de gegevens verschillen)
+  precies   het hele bestand is gelijk, of bij een video beeld en geluid (alleen de gegevens of de volgorde in het bestand verschillen)
   beeld     dezelfde foto, bijvoorbeeld het origineel en de kleinere versie uit WhatsApp
 Kort na elkaar gemaakte foto's zijn nooit dubbel, hoe gelijk ze ook zijn."""
-import hashlib, os, sqlite3, struct, threading
+import hashlib, os, re, sqlite3, struct, threading
 from concurrent.futures import ThreadPoolExecutor
 from kern import media, metacache
 from kern.sorteren import APP_MAP
@@ -14,6 +14,7 @@ AFSTAND = 3                                          # dHash: echte paren 0-3
 GRIJS = 1.5                                          # gemiddeld verschil per punt; WhatsApp-kopie hooguit 1,2, andere tekst op dezelfde foto 2,9
 CONTRAST = 10.0                                      # mist of zwart: te weinig te zien om zeker te zijn
 UUR = 3600
+KOPIE = re.compile(r" \(\d+\)\.[^.]+$")
 STAND = {"fase": "leeg", "n": 0, "totaal": 0, "fout": None}
 _UIT, _SLOT = {"groepen": []}, threading.Lock()
 
@@ -45,8 +46,8 @@ def maak_vinger(pad):
         return None
 
 
-def beeldsleutel(pad):
-    """Bij een mp4/mov: grootte en vingerafdruk van het beeldgedeelte (mdat). Datum of plek invullen verandert dat niet. None als het niet kan."""
+def beeldstuk(pad):
+    """Bij een mp4/mov: (begin, lengte) van het beeldgedeelte (mdat). Datum of plek invullen verandert dat niet. None als het er niet is."""
     try:
         with open(pad, "rb") as f:
             while True:
@@ -59,17 +60,26 @@ def beeldsleutel(pad):
                 if n < begin:
                     return None
                 if kop[4:8] == b"mdat":
-                    lang = n - begin
-                    if lang < 4096:
-                        return None
-                    h = hashlib.md5()
-                    for i in range(4):                            # vier stukken, verdeeld over het hele beeld
-                        f.seek(plek + begin + (lang - min(lang, 65536)) * i // 3)
-                        h.update(f.read(65536))
-                    return lang, h.hexdigest()
+                    return (plek + begin, n - begin) if n - begin >= 4096 else None
                 f.seek(plek + n)
     except OSError:
         return None
+
+
+def beeldsleutel(pad, stuk):
+    """Hoe vaak elke bytewaarde in het beeldgedeelte voorkomt. Snapchat pakt dezelfde video soms opnieuw in met beeld en geluid in een
+    andere volgorde ("... (2).mp4", 30 dec: 152 van 156 paren); lengte en telling zijn dan nog steeds precies gelijk."""
+    import numpy as np
+    tel, over = np.zeros(256, np.int64), stuk[1]
+    with open(pad, "rb") as f:
+        f.seek(stuk[0])
+        while over > 0:
+            b = f.read(min(over, 1 << 22))
+            if not b:
+                break
+            tel += np.bincount(np.frombuffer(b, np.uint8), minlength=256)
+            over -= len(b)
+    return stuk[1], hashlib.md5(tel.tobytes()).hexdigest()
 
 
 def zelfde_beeld(a, b):
@@ -95,9 +105,9 @@ def _op_beeld(it):
 
 
 def _beste(it):
-    """Kleinste sleutel = blijft: de scherpste, dan met plek, dan niet uit WhatsApp, dan uit een eigen map of trip, dan de grootste."""
+    """Kleinste sleutel = blijft: de scherpste, dan met plek, dan niet uit WhatsApp, dan uit een eigen map of trip, dan zonder ' (2)' in de naam, dan de grootste."""
     diep = len(it["map"].split("/")) > 1
-    return (-(it["b"] or 0) * (it["h"] or 0), not it["gps"], media.is_whatsapp(it["naam"]), not diep, -it["grootte"], len(it["naam"]), it["pad"])
+    return (-(it["b"] or 0) * (it["h"] or 0), not it["gps"], media.is_whatsapp(it["naam"]), not diep, bool(KOPIE.search(it["naam"])), -it["grootte"], len(it["naam"]), it["pad"])
 
 
 def groepeer(items):
@@ -167,10 +177,17 @@ def zoek(cfg, trips, vg=lambda n, t: None, stop=lambda: False):
                     c.execute("INSERT OR REPLACE INTO vinger VALUES(?,?,?,?,?,?,?)", (it["_k"], it["grootte"], it["_m"], *(v or (None,) * 4)))
                 c.commit()
                 vg(i + len(deel), len(nieuw))
+        lang = {}
         for it in items:
-            if it["video"]:
-                k = beeldsleutel(it["pad"])
-                it["sleutel"] = ("beeld", *k) if k else None
+            stuk = beeldstuk(it["pad"]) if it["video"] else None
+            if stuk:
+                lang.setdefault(stuk[1], []).append((it, stuk))
+        for groep in lang.values():                              # beeld precies even lang: pas dan het hele bestand lezen
+            for it, stuk in groep if len(groep) > 1 else ():
+                try:
+                    it["sleutel"] = ("beeld", *beeldsleutel(it["pad"], stuk))
+                except OSError:
+                    pass
         for groep in maten.values():                             # even groot: pas dan het hele bestand lezen
             los = [it for it in groep if not it["sleutel"]]
             if len(los) > 1:
