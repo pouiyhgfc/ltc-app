@@ -114,7 +114,7 @@ def test_ongedaan_lijst_verliest_niets_met_twee_programmas(cfg):
 
 
 def test_ctrl_z_vraagt_eerst_als_de_stap_uit_de_andere_app_komt(cfg, apps):
-    p = foto(cfg, "2026/a.jpg"); app_url, _ = apps(False); foto_url, _ = apps(True)
+    p = foto(cfg, "2026/a.jpg"); app_url, _ = apps(False); foto_url, _ = apps(True); assert app_url != foto_url      # Windows: nooit samen op één adres
     assert post(app_url + "/api/bib/weggooien", {"paden": [p]})[1]["gedaan"] == 1
     r = post(foto_url + "/api/bib/ongedaan", {})[1]
     assert r["teruggezet"] == 0 and "de LTC-app (1 bestand," in r["vraag"] and not os.path.exists(p)

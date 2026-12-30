@@ -592,6 +592,10 @@ def videobeeld(pad, maat=1600, threads=2):
 KIJK_MAG = {"/api/versie/installeer", "/api/zoek/pauze", "/api/bib/weggooien", "/api/bib/ongedaan", "/api/bib/map/weggooien", "/api/bib/verplaats"}   # acties die de kijkstand mag (naar quarantaine, terugzetten)
 
 
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"                # 30 dec: op Windows zou dit twee apps stil op hetzelfde adres zetten
+
+
 def start(cfg, poort=None, browser=True, kijken=False):
     cfg["_app"] = "LTC Foto's" if kijken else "de LTC-app"   # Ctrl+Z weet zo in welke app een stap gedaan is
     app = App(cfg, kijken)
@@ -599,7 +603,7 @@ def start(cfg, poort=None, browser=True, kijken=False):
     poort = poort or cfg["poort"]
     for p in range(poort, poort + 20):
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", p), maak_handler(app))
+            srv = Server(("127.0.0.1", p), maak_handler(app))
             break
         except OSError:
             continue
