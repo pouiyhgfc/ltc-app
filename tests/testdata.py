@@ -1,5 +1,5 @@
 """Bouwt een mini-bibliotheek + import met alle lastige gevallen, en een lijst met verwachte uitkomsten."""
-import os, random, shutil, subprocess, json
+import atexit, os, random, shutil, tempfile
 from PIL import Image, ImageDraw, ImageFilter
 import pillow_heif; pillow_heif.register_heif_opener()
 
@@ -49,8 +49,22 @@ TRIPS = [
 ]
 
 
+_KLAAR = {}                                               # één keer bouwen, daarna kopiëren (30 dec: scheelt ruim 10 s per test)
+
+
 def maak(root):
-    """Bouwt mini-bibliotheek + import onder root. Geeft (cfg, trips, verwacht)."""
+    """Mini-bibliotheek + import onder root. Geeft wat ermee hoort te gebeuren: bestandsnaam -> (actie, map of reden)."""
+    global R, BIB, IMP, Q
+    if not _KLAAR:
+        bron = tempfile.mkdtemp(prefix="ltc-testdata-"); atexit.register(shutil.rmtree, bron, ignore_errors=True)
+        _KLAAR["verwacht"] = _bouw(bron); _KLAAR["bron"] = bron
+    R = root
+    BIB, IMP, Q = f"{R}/Fotobibliotheek", f"{R}/_Import telefoon", f"{R}/_QUARANTAINE"
+    shutil.copytree(_KLAAR["bron"], R, dirs_exist_ok=True)               # copy2: wijzigingstijden blijven gelijk
+    return dict(_KLAAR["verwacht"])
+
+
+def _bouw(root):
     global R, BIB, IMP, Q
     R = root
     BIB, IMP, Q = f"{R}/Fotobibliotheek", f"{R}/_Import telefoon", f"{R}/_QUARANTAINE"
