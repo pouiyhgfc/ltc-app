@@ -29,6 +29,8 @@ Voor wie (mens of AI) aan `static/` verder bouwt. Lees dit, dan hoef je de rest 
 | `thema.css` | kleuren, letters en vaste maten van het ontwerp (23 dec): `--a1..6` afstanden, `--r1/--r/--r3/--r-rond` hoeken, `--t1..6` tekst, `--snel/--midden/--rustig` + `--curve` beweging, `--zweef` panelen over een foto |
 | `iconen.svg` | alle iconen in één kleur; gebruik `icoon("naam", maat, label?)` uit `gedeeld.js`. Geen emoji of losse tekens als icoon |
 
+Opnieuw tekenen zonder dat het beeld verspringt: `const plek = onthoudPlek(bak, blok, foto)` vóór het tekenen, `plek()` erna (`gedeeld.js`).
+
 ## Vaste zones (het idee)
 Niets mag vanzelf verschuiven als je klikt of selecteert. Daarom heeft elk scherm vaste zones die er
 **altijd** zijn, ook leeg; alleen de inhoud wisselt.

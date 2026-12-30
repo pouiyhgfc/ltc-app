@@ -504,6 +504,7 @@ async function BibliotheekScherm(startMap) {
     metaEl.textContent = periodeTekst(dagenNu, items);
     if (!items.length) vak.replaceChildren(leegVak("Deze map is leeg."));
     teken();
+    tekenMeta();
   };
 
   sleepSelectie(vak, {
@@ -532,6 +533,20 @@ async function BibliotheekScherm(startMap) {
         thumb(it.pad, it.naam),
         el("span", { class: "vink", "aria-hidden": "true" }, icoon("check", 14)))) )]) : [leegVak("Deze map is leeg.")]));
     zetTelling();
+    tekenMeta();
+  };
+  // 30 dec: dezelfde icoontjes als in LTC Foto's: zit er een datum en een plek in het bestand zelf?
+  const tekenMeta = async () => {
+    const lijst = items;
+    let zonder;
+    if (!lijst.length) return;
+    try { zonder = new Set((await API.post("/api/kijk/zonder_datum", { paden: lijst.map((it) => it.pad) })).paden); } catch (e) { return; }
+    if (!actief() || lijst !== items) return;
+    const per = new Map(lijst.map((it) => [it.pad, it]));
+    for (const k of vak.querySelectorAll(".foto")) {
+      const it = per.get(k.dataset.pad), ic = it && !k.querySelector(".kmeta") && metaIcoon(!zonder.has(it.pad), !!it.gps);
+      if (ic) k.append(ic);
+    }
   };
   const resetMap = () => {
     open = null; items = []; dagenNu = []; gekozen = new Set(); laatst = null;
@@ -555,12 +570,13 @@ async function BibliotheekScherm(startMap) {
     items = dagenNu.flatMap((d) => d.items);
     tekenMap(m);
   };
-  const vernieuw = async () => {                    // 17 dec: na Ctrl+Z stil, zonder 'Laden…' en op dezelfde plek
-    const y = vak.scrollTop, rel = open;
+  const vernieuw = async (veranderd = []) => {      // 17 dec: na Ctrl+Z stil, zonder 'Laden…' en op dezelfde plek
+    const rel = open;
     const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
     if (!actief() || open !== rel) return;
     gekozen = new Set(); laatst = null; dagenNu = m.dagen || []; items = dagenNu.flatMap((d) => d.items);
-    tekenMap(m); vak.scrollTop = y;
+    const bak = getComputedStyle(vak).overflowY === "visible" ? main : vak, plek = onthoudPlek(bak, ".raster", ".foto", veranderd);   // smal venster: het hele scherm schuift
+    tekenMap(m); plek();
   };
   const openHernoem = () => {
     if (!open || isBeschermd(open)) return;
@@ -746,7 +762,7 @@ async function BibliotheekScherm(startMap) {
         const r = await API.post("/api/bib/metadata/uitvoeren", {});
         dlg.close();
         meld(r.fouten && r.fouten.length ? "let" : "goed", r.melding + (r.fouten && r.fouten.length ? " " + r.fouten.join("; ") : ""));
-        await vernieuw();
+        await vernieuw(pads);
       } catch (e) { toonFout(e.message); proefKnop.disabled = false; }
     };
     vul(dlg, el("h3", {}, "Gegevens aanpassen"),

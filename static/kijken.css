@@ -244,8 +244,6 @@ body.editor .kstrip, .bgereedschap { animation: komhoog var(--rustig) var(--curv
 body:not(.editor) :is(#mapweg, #autogroep, #panelenknop, #bewerkknop, #draaiknop, #verkenner, #helpknop, #weg, #strip, .kmeta) { display: none; }
 body:not(.editor) .kgroot .vbalk { bottom: 20px; }
 #bewerkknop { display: inline-flex; align-items: center; gap: 6px; }
-.kmeta { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; padding: 3px 5px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #fff; }
-.kmeta .icoon { display: block; }
 
 /* 27 dec: Auto op veel foto's */
 #autogroep { min-height: 40px; padding: 0 var(--a3); }

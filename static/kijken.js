@@ -99,9 +99,8 @@ async function tekenMeta() {
     const it = items[Number(k.dataset.i)], oud = k.querySelector(".kmeta");
     if (oud) oud.remove();
     if (!it) continue;
-    const datum = !zonder.has(it.pad), plek = !!it.gps;
-    if (datum || plek) k.append(el("span", { class: "kmeta", title: `In het bestand: ${[datum && "datum", plek && "plaats"].filter(Boolean).join(" en ")}` },
-      datum ? icoon("datum", 13) : null, plek ? icoon("locatie", 13) : null));
+    const ic = metaIcoon(!zonder.has(it.pad), !!it.gps);
+    if (ic) k.append(ic);
   }
 }
 
@@ -254,7 +253,7 @@ function werkAutoKnopBij() {
 function tekenRaster() {
   $("raster").dataset.maat = rasterMaat;
   let pos = 0;
-  vul($("raster"), rasterKop(), ...(Zoek.actief ? Zoek.kop(items.length) : []), ...(items.length ? dagen.map((d) => el("section", { class: "kdagblok" },
+  vul($("raster"), rasterKop(), ...(Zoek.actief ? Zoek.kop(items.length) : []), ...(items.length ? dagen.map((d) => el("section", { class: "kdagblok", "data-dag": d.kop || d.dag || "" },
     el("div", { class: "kdag" }, `${d.kop || dagTekst(d.dag)} · ${d.items.length}`),
     el("div", { class: "kgrid" }, d.items.map((it) => {
       const i = pos++;
@@ -318,11 +317,11 @@ function vraagMapWeg() {
 }
 
 function haalUitBeeld(paden) {                          // uit het raster en de filmstrip; de volgende foto komt in beeld
-  const weg = new Set(paden), oud = index, y = $("raster").scrollTop;
+  const weg = new Set(paden), oud = index, plek = onthoudPlek($("raster"), ".kdagblok", ".kfoto", paden);
   for (const p of paden) { Bewerk.vergeet(p); sel.delete(p); }
   dagen = dagen.map((d) => ({ ...d, items: d.items.filter((it) => !weg.has(it.pad)) })).filter((d) => d.items.length);
   items = dagen.flatMap((d) => d.items);
-  tekenMappen(); tekenRaster(); $("raster").scrollTop = y;
+  tekenMappen(); tekenRaster(); plek();
   delete $("strip").dataset.map;
   if (groot()) { if (items.length) toonGroot(Math.min(oud, items.length - 1)); else sluitGroot(); }
 }
@@ -354,10 +353,10 @@ async function maakOngedaan() {
     if (!r.teruggezet) return;
     globaleVersie = ++versieTeller;
     tikken++;
-    const wasGroot = groot(), oud = index;
+    const wasGroot = groot(), oud = index, plek = onthoudPlek($("raster"), ".kdagblok", ".kfoto");
     try { boom = await API.get("/api/bib/boom"); } catch (e) { /* oude aantallen laten staan */ }
     delete $("strip").dataset.map;
-    const weer = () => { if (wasGroot && !groot()) return; if (wasGroot && items.length) toonGroot(Math.min(oud, items.length - 1)); else if (wasGroot) sluitGroot(); };
+    const weer = () => { plek(); if (wasGroot && !groot()) return; if (wasGroot && items.length) toonGroot(Math.min(oud, items.length - 1)); else if (wasGroot) sluitGroot(); };
     if (open) await openMap(open, weer);
     else { tekenMappen(); if (Zoek.actief) await Zoek.herlaad(weer); }
   } catch (e) { toast(e.message || "Terugzetten lukte niet."); }
@@ -1034,9 +1033,9 @@ AutoGroep.init({
   ververs: async () => {                                               // na opslaan of terugzetten: nieuwe miniaturen, en je blijft op dezelfde plek
     globaleVersie = ++versieTeller;
     delete $("strip").dataset.map;
-    const y = $("raster").scrollTop, pad = groot() && items[index] ? items[index].pad : null;
+    const plek = onthoudPlek($("raster"), ".kdagblok", ".kfoto"), pad = groot() && items[index] ? items[index].pad : null;
     const weer = () => {
-      $("raster").scrollTop = y;
+      plek();
       if (!pad || Bewerk.actief) return;
       const i = items.findIndex((it) => it.pad === pad);
       if (i >= 0) toonGroot(i); else if (items.length) toonGroot(Math.min(index, items.length - 1)); else sluitGroot();

@@ -15,6 +15,11 @@ def server(poort):
     root = tempfile.mkdtemp()
     cfg = laad_config(demo.maak_demo(os.path.join(root, "d"), opnieuw=True))
     os.makedirs(os.path.join(cfg["bibliotheek"], "2022", "Videotest"))      # 19 dec: video in de grote weergave
+    from PIL import Image                                                  # 30 dec: map met veel dagen, om te zien of het beeld blijft staan
+    d = os.path.join(cfg["bibliotheek"], "2022", "Veel dagen"); os.makedirs(d)
+    for i in range(60):
+        for j in range(1 + i * 7 % 19):
+            Image.new("RGB", (60, 45), (4 * i, 12 * j, 120)).save(os.path.join(d, f"IMG_2022{1 + i // 28:02d}{1 + i % 28:02d}_1{j // 60}{j % 60:02d}00.jpg"))
     import testdata                                                        # 30 dec: één foto met zijn kleinere WhatsApp-kopie
     d = os.path.join(cfg["bibliotheek"], "2022", "Dubbeltest"); os.makedirs(d); im = testdata.plaatje(4321, w=1600, h=1200)
     im.save(os.path.join(d, "IMG_20220301_120000.jpg"), quality=95); im.resize((800, 600)).save(os.path.join(d, "IMG-20220302-WA0001.jpg"), quality=60)
@@ -56,6 +61,35 @@ def doorloop(page, wacht=90000):
     uit.click()
     expect(werk.locator(".melding.goed, .melding.fout").first).to_be_visible(timeout=wacht)
     yield werk.locator(".melding").first.inner_text()
+
+
+def veel_dagen(page):
+    """30 dec: na Gegevens aanpassen en Ctrl+Z blijft het beeld staan waar het stond; icoontjes tonen of datum en plek in het bestand zitten."""
+    page.locator('.boom button[title="2022/Veel dagen"]').click()
+    expect(page.locator(".raster .foto").first).to_be_visible(timeout=60000)
+    vak = page.locator(".fotovak")
+    vak.evaluate("v => { v.scrollTop = v.scrollHeight * .45; }"); page.wait_for_timeout(500)
+    zicht = """v => { const r = v.getBoundingClientRect(); return [...v.querySelectorAll('.foto')].filter((f) => { const b = f.getBoundingClientRect();
+        return b.top >= r.top + 5 && b.bottom <= r.bottom - 5; }).map((f) => [f.dataset.pad, Math.round(f.getBoundingClientRect().top)]); }"""
+    voor = vak.evaluate(zicht); assert len(voor) >= 6, voor
+    doel = voor[len(voor) // 2][0]
+    blijft = lambda: {p: t for p, t in vak.evaluate(zicht)}
+    for datum in (None, "2022-01-03"):                       # eerst alleen een land; dan een andere dag: de foto verhuist, het beeld niet
+        page.locator(f".foto[data-pad={json.dumps(doel)}]").click(); page.locator("#bibmeta").click()
+        expect(page.locator(".metapaneel .metanu")).not_to_contain_text("laden", timeout=15000)
+        if datum: page.locator(".metapaneel input[type=date]").fill(datum)
+        else: page.locator(".metapaneel input[aria-label=Land]").fill("Oostenrijk"); page.locator(".metapaneel input[aria-label=Land]").blur()
+        page.locator(".metapaneel").get_by_role("button", name="Proef").click()
+        page.locator(".metapaneel").get_by_role("button", name="Uitvoeren").click(timeout=20000)
+        expect(page.locator(".metapaneel")).to_have_count(0, timeout=20000); page.wait_for_timeout(700)
+        nu = blijft(); zelfde = [p for p, t in voor if p != doel and p in nu and abs(nu[p] - t) <= 3]
+        assert len(zelfde) >= (len(voor) - 1) * (.9 if not datum else .4), f"beeld versprong ({datum}): {len(zelfde)} van {len(voor)} op hun plek"
+    expect(page.locator(f".foto[data-pad={json.dumps(doel)}] .kmeta")).to_have_count(1)            # nu wel een datum in het bestand
+    expect(page.locator(f".foto[data-pad={json.dumps(voor[0][0])}] .kmeta")).to_have_count(0)      # en hier niet
+    page.keyboard.press("Control+z"); page.wait_for_timeout(1200)
+    nu = blijft(); assert len([p for p, t in voor if p in nu and abs(nu[p] - t) <= 3]) >= len(voor) * .4, "beeld versprong na Ctrl+Z"
+    page.locator('.boom button[title*="Kuching"]').first.click()
+    expect(page.locator(".raster .kmeta").first).to_be_visible(timeout=15000); page.screenshot(path=f"{UIT}/4e-icoontjes.png")
 
 
 def route(pw, poort):
@@ -200,6 +234,7 @@ def route(pw, poort):
     page.locator(".raster .foto").first.dblclick()
     expect(page.locator(".groot img")).to_be_visible(); page.keyboard.press("Escape")
     expect(page.locator(".groot")).to_have_count(0)
+    veel_dagen(page)
     # 30 dec: dubbele foto's
     page.locator("#onderhoud summary").click() if not page.locator('[data-scherm="dubbelen"]').is_visible() else None
     scherm(page, "dubbelen"); page.get_by_role("button", name="Zoeken", exact=True).click()

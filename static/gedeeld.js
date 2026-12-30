@@ -29,6 +29,37 @@ function icoon(naam, maat = 20, label) {
   u.setAttribute("href", "#i-" + naam); s.append(u);
   return s;
 }
+// 30 dec: na opnieuw tekenen blijven staan waar je was. De hoogte van dagen buiten beeld is een schatting (content-visibility), dus
+// alleen scrollTop terugzetten laat je ergens anders landen. Roep dit vóór het tekenen aan, en wat je terugkrijgt erna.
+// `niet`: foto's die misschien naar een andere dag verhuizen; daar houden we ons niet aan vast.
+function onthoudPlek(bak, blok, foto, niet = []) {
+  const top = () => bak.getBoundingClientRect().top, y = bak.scrollTop, begin = top(), eind = begin + bak.clientHeight, over = new Set(niet);
+  const hoogte = new Map(), zicht = [];
+  for (const b of bak.querySelectorAll(blok)) {
+    const r = b.getBoundingClientRect();
+    hoogte.set(b.dataset.dag, r.height);
+    if (r.bottom <= begin || r.top >= eind) continue;
+    for (const f of b.querySelectorAll(foto)) {
+      const t = f.getBoundingClientRect();
+      if (t.bottom > begin && t.top < eind && !over.has(f.dataset.pad)) zicht.push([f.dataset.pad, t.top - begin]);
+    }
+  }
+  return () => {
+    for (const b of bak.querySelectorAll(blok)) if (hoogte.has(b.dataset.dag)) b.style.containIntrinsicHeight = `auto ${Math.round(hoogte.get(b.dataset.dag))}px`;
+    bak.scrollTop = y;
+    const zet = () => {
+      for (const [pad, was] of zicht) {
+        const f = bak.querySelector(`${foto}[data-pad="${CSS.escape(pad)}"]`);
+        if (f) { bak.scrollTop += f.getBoundingClientRect().top - top() - was; return; }
+      }
+    };
+    zet(); requestAnimationFrame(() => { zet(); requestAnimationFrame(zet); });
+  };
+}
+// Klein icoon als het bestand zelf een datum of plek heeft. Geen icoon = ontbreekt. (LTC Foto's in de editor, en Bibliotheek)
+const metaIcoon = (datum, plek) => datum || plek ? el("span", { class: "kmeta", title: `In het bestand: ${[datum && "datum", plek && "plaats"].filter(Boolean).join(" en ")}` },
+  datum ? icoon("datum", 13) : null, plek ? icoon("locatie", 13) : null) : null;
+
 // Een paneel claimt zijn container; trage antwoorden van een oud paneel tekenen daarna niets meer.
 const claim = (c) => { const t = (c.dataset.token = Math.random().toString(36)); return () => c.dataset.token === t; };
 // replaceChildren zou null als tekst "null" tonen; vul() laat lege onderdelen weg.
