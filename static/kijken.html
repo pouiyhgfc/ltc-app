@@ -43,6 +43,12 @@
     <div class="kpil kpil-rechts">
       <!-- van rechts af gelezen: wat er altijd staat schuift nooit; Editor voegt links knoppen toe -->
       <button id="draaiknop" class="knop stil krond" type="button" aria-label="90° draaien" title="90° draaien (R)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="#i-draai"></use></svg></button>
+      <span id="b-knoppen" class="bknoppenboven">
+        <button id="b-ongedaan" class="knop stil krond" type="button" aria-label="Ongedaan maken" title="Ongedaan maken (Ctrl+Z)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="#i-ongedaan"></use></svg></button>
+        <button id="b-opnieuw" class="knop stil krond" type="button" aria-label="Opnieuw" title="Opnieuw (Ctrl+Y)"><svg class="icoon spiegel" width="20" height="20" aria-hidden="true"><use href="#i-ongedaan"></use></svg></button>
+        <button id="b-annuleer" class="knop stil ktekstknop onzichtbaar" type="button" title="Sluiten zonder iets te veranderen">Annuleren</button>
+        <button id="b-klaar" class="knop ktekstknop" type="button" title="Opslaan en sluiten (E of Esc)"><svg class="icoon" width="18" height="18" aria-hidden="true"><use href="#i-check"></use></svg><span>Sluiten</span></button>
+      </span>
       <button id="naarmap" class="knop stil krond" type="button" aria-label="Naar map" title="In een map zetten (M)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="#i-map"></use></svg></button>
       <button id="weg" class="knop stil krond" type="button" aria-label="Weggooien" title="Weggooien (Delete)"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="#i-weg"></use></svg></button>
       <button id="verkenner" class="knop stil krond" type="button" aria-label="Toon in Verkenner" title="Toon in Verkenner"><svg class="icoon" width="20" height="20" aria-hidden="true"><use href="#i-openmap"></use></svg></button>
@@ -78,12 +84,13 @@
     <dt>Dubbelklik (foto)</dt><dd>Zoom 1× ↔ 2,5× rond klikpunt</dd>
     <dt><kbd>1</kbd> / <kbd>0</kbd></dt><dd>100% (echte pixels) / passend maken</dd>
     <dt><kbd>R</kbd></dt><dd>Foto/video 90° draaien (bewerkmodus: opgeslagen)</dd>
-    <dt><kbd>E</kbd></dt><dd>Foto bewerken of sluiten (zet Editor aan)</dd>
+    <dt><kbd>E</kbd></dt><dd>Bewerken, en daarna opslaan en sluiten</dd>
     <dt><kbd>A</kbd></dt><dd>Automatisch verbeteren (bewerkmodus, foto)</dd>
     <dt><kbd>C</kbd></dt><dd>Bijsnijden (Enter bevestigt, Esc annuleert)</dd>
     <dt><kbd>\</kbd></dt><dd>Ingedrukt houden voor origineel (bewerkmodus)</dd>
     <dt><kbd>Shift</kbd>+<kbd>R</kbd></dt><dd>Terug naar origineel (bewerkmodus)</dd>
-    <dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Video begin / eind zetten (bewerkmodus)</dd>
+    <dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Video begint / eindigt bij dit beeld (bewerkmodus)</dd>
+    <dt><kbd>,</kbd> / <kbd>.</kbd></dt><dd>Video één beeld terug / verder (bewerkmodus)</dd>
     <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>Stap ongedaan / opnieuw (anders weggooi terugzetten)</dd>
     <dt><kbd>I</kbd></dt><dd>Infopaneel tonen of verbergen</dd>
     <dt><kbd>S</kbd></dt><dd>Diavoorstelling starten of stoppen</dd>

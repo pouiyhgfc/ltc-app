@@ -69,6 +69,7 @@ window.Bewerk = (() => {
   ];
   let snijAan = false;
   let snijKader = null;
+  let snijBegin = null;
   let snijRatio = "vrij";
 
   // Video bewerken (Taak 7)
@@ -627,6 +628,7 @@ void main() {
         laag.removeEventListener("pointermove", beweeg);
         laag.removeEventListener("pointerup", klaar);
         laag.removeEventListener("pointercancel", klaar);
+        werkKnoppenBij();
       };
       laag.addEventListener("pointermove", beweeg);
       laag.addEventListener("pointerup", klaar);
@@ -821,6 +823,12 @@ void main() {
     if (d > 0 && kop && videoEl) {
       kop.style.left = Math.max(0, Math.min(100, (videoEl.currentTime / d) * 100)) + "%";
     }
+    const weg1 = document.getElementById("b-knip-weg1"), weg2 = document.getElementById("b-knip-weg2");
+    if (d > 0 && weg1 && weg2) { weg1.style.width = Math.max(0, van / d) * 100 + "%"; weg2.style.width = Math.max(0, 1 - tot / d) * 100 + "%"; }
+    const nu = document.getElementById("b-tijd-nu"), blijft = document.getElementById("b-tijd-blijft"), speel = document.getElementById("b-speel");
+    if (nu && videoEl) nu.textContent = tijdTiende(videoEl.currentTime || 0);
+    if (blijft) blijft.textContent = d > 0 ? (van > 0 || recept.tot != null ? `Blijft over: ${tijdTiende(tot - van)}` : `Duur: ${tijdTiende(d)}`) : "";
+    if (speel && videoEl && speel.dataset.stand !== String(videoEl.paused)) { speel.dataset.stand = String(videoEl.paused); speel.replaceChildren(icoon(videoEl.paused ? "speel" : "pauze", 20)); }
     if (tVan) tVan.textContent = "Begin: " + tijdTiende(van);
     if (tTot) tTot.textContent = "Eind: " + (recept.tot != null ? tijdTiende(recept.tot) : (d > 0 ? tijdTiende(d) : "–"));
     if (info) {
@@ -830,7 +838,8 @@ void main() {
     if (stilKnop) stilKnop.setAttribute("aria-pressed", String(!!recept.stil));
   }
 
-  async function haalKnipPunt(pad, sec) {
+  // Zonder kwaliteitsverlies knippen kan alleen op vaste punten. De greep schuift daarom naar dat punt: wat je ziet is wat je krijgt.
+  async function haalKnipPunt(pad, sec, bijOpenen = false) {
     const tok = ++knipTok;
     if (!sec || sec <= 0) {
       videoKnipTekst = "";
@@ -840,8 +849,15 @@ void main() {
     try {
       const r = await API.get("/api/kijk/bewerk/knip?pad=" + encodeURIComponent(pad) + "&t=" + encodeURIComponent(sec));
       if (tok !== knipTok || !actief || soort !== "video") return;
-      videoKnipTekst = `Begint op ${tijdTiende(r.t)} (dichtstbijzijnde knippunt)`;
-      werkKnipBalkBij();
+      if (!recept || recept.van !== sec) return;                       // intussen alweer verzet
+      const vast = r.t < 0.02 ? null : Number((r.t + 0.004).toFixed(3));   // net ná het punt: afronden mag hem niet een punt eerder zetten
+      if (Math.abs(r.t - sec) > 0.006) {
+        if (bijOpenen) geladenRecept = { ...geladenRecept, van: vast };
+        recept = { ...recept, van: vast };
+        if (videoEl && videoEl.paused) videoEl.currentTime = vast || 0;
+      }
+      videoKnipTekst = !bijOpenen && Math.abs(r.t - sec) > 0.15 ? `Begin staat op ${tijdTiende(r.t)}, het dichtstbijzijnde punt waar knippen geen kwaliteit kost` : "";
+      werkKnipBalkBij(); werkKnoppenBij();
     } catch (e) {
       if (tok !== knipTok) return;
       videoKnipTekst = "";
@@ -936,13 +952,14 @@ void main() {
       v.addEventListener("canplay", () => api.zetLader(false));
       v.addEventListener("loadedmetadata", () => {
         api.zetLader(false);
-        if (v.videoWidth === 0) mislukt();
-        else werkVideoVoorbeeldBij();
+        if (v.videoWidth === 0) return mislukt();
+        if (recept && recept.van) v.currentTime = recept.van;
+        werkVideoVoorbeeldBij();
+        tekenFilmpje(pad, tok);
       });
       v.addEventListener("play", () => {
-        if (recept && recept.tot != null && v.currentTime >= recept.tot - 0.05) {
-          v.currentTime = recept.van || 0;
-        }
+        // alleen het stuk dat blijft wordt afgespeeld
+        if (recept && (v.currentTime < (recept.van || 0) - 0.05 || (recept.tot != null && v.currentTime >= recept.tot - 0.05))) v.currentTime = recept.van || 0;
         startVideoLus();
       });
       v.addEventListener("pause", () => { stopVideoLus(); werkKnipBalkBij(); });
@@ -954,7 +971,8 @@ void main() {
         }
         werkKnipBalkBij();
       });
-      v.addEventListener("click", () => { if (v.paused) v.play().catch(() => {}); else v.pause(); });
+      v.addEventListener("seeked", werkKnipBalkBij);
+      v.addEventListener("click", wisselSpelen);
       return v;
     };
 
@@ -995,13 +1013,18 @@ void main() {
       const d = videoEl.duration;
       const rect = balk.getBoundingClientRect();
       const tijdBij = (cx) => rect.width ? Math.max(0, Math.min(d, ((cx - rect.left) / rect.width) * d)) : 0;
-      if (!gVan && !gTot) {
-        videoEl.currentTime = tijdBij(e.clientX);
-        werkKnipBalkBij();
-        return;
-      }
       e.preventDefault();
       balk.setPointerCapture(e.pointerId);
+      if (!gVan && !gTot) {                                  // ergens anders: spoelen, ook slepend
+        const speelde = !videoEl.paused;
+        videoEl.pause();
+        const spoel = (m) => { videoEl.currentTime = tijdBij(m.clientX); werkKnipBalkBij(); };
+        const los = () => { balk.removeEventListener("pointermove", spoel); balk.removeEventListener("pointerup", los); balk.removeEventListener("pointercancel", los); if (speelde) videoEl.play().catch(() => {}); };
+        spoel(e);
+        balk.addEventListener("pointermove", spoel); balk.addEventListener("pointerup", los); balk.addEventListener("pointercancel", los);
+        return;
+      }
+      videoEl.pause();
       const isVan = !!gVan;
       const beginStaat = maakSnapshot();
       const beweeg = (m) => {
@@ -1026,6 +1049,7 @@ void main() {
           stapel.push(beginStaat);
           herstelStapel = [];
           if (isVan) haalKnipPunt(actiefPad, recept.van || 0);
+          werkKnoppenBij();
         }
       };
       balk.addEventListener("pointermove", beweeg);
@@ -1039,59 +1063,121 @@ void main() {
     if (g) g.classList.toggle("sleept-schuif", !!aan);
   }
 
-  function tekenVideoPaneel() {
-    const paneel = api.paneel();
-    const gb = api.gereedschap ? api.gereedschap() : null;
-    if (gb) { gb.hidden = true; vul(gb); }
-    const klapKnop = el("button", {
-      class: "knop stil krond bklap",
-      id: "b-klap",
-      type: "button",
-      "aria-label": "Paneel in- of uitklappen",
-      title: "Paneel in- of uitklappen",
-      onclick: () => paneel.classList.toggle("ingeklapt"),
-    }, icoon("omlaag", 18));
-    const kop = el("div", { class: "bkop" },
-      el("h3", {}, "Video bewerken"),
-      el("div", { class: "bkop-acties" },
-        klapKnop,
-        el("button", { class: "knop stil krond", type: "button", "aria-label": "Sluiten", title: "Sluiten (E / Esc)", onclick: () => { verlaat(); api.heropenGroot(); } }, icoon("sluit", 18))));
-
-    const knipBalk = el("div", { id: "b-knip", class: "bknip", title: "Sleep de grepen om in te korten" },
+  // 30 dec: afspelen, tijd en knippen in één brede tijdlijn onder de video, met beeldjes erin
+  function tekenTijdlijn() {
+    const gb = api.gereedschap();
+    const rond = (id, naam, label, doe) => el("button", { id, class: "knop krond", type: "button", "aria-label": label, title: label, onclick: doe }, icoon(naam, 20));
+    const balk = el("div", { id: "b-knip", class: "bknip" },
+      el("canvas", { id: "b-knip-film", class: "bknip-film", "aria-hidden": "true" }),
+      el("div", { id: "b-knip-weg1", class: "bknip-weg" }), el("div", { id: "b-knip-weg2", class: "bknip-weg" }),
       el("div", { id: "b-knip-bereik", class: "bknip-bereik" }),
       el("div", { id: "b-knip-kop", class: "bknip-kop" }),
-      el("div", { id: "b-knip-van", class: "bknip-greep", title: "Begintijd" }),
-      el("div", { id: "b-knip-tot", class: "bknip-greep", title: "Eindtijd" }));
-    bindKnipBalk(knipBalk);
+      el("div", { id: "b-knip-van", class: "bknip-greep", title: "Sleep het begin" }),
+      el("div", { id: "b-knip-tot", class: "bknip-greep", title: "Sleep het eind" }));
+    bindKnipBalk(balk);
+    gb.hidden = false;
+    vul(gb, el("div", { class: "btijdlijn" },
+      el("div", { class: "btijdrij" },
+        rond("b-speel", "speel", "Afspelen of pauzeren (spatie)", wisselSpelen),
+        rond("b-stap-terug", "terug", "Eén beeld terug (,)", () => stapBeeld(-1)),
+        rond("b-stap-verder", "verder", "Eén beeld verder (.)", () => stapBeeld(1)),
+        el("span", { id: "b-tijd-nu", class: "btijd-nu" }, "0:00,0"),
+        el("span", { id: "b-tijd-blijft", class: "btijd-blijft" }),
+        el("button", { class: "knop", type: "button", id: "b-van", title: "De video begint bij dit beeld ([)", onclick: () => { if (videoEl) zetVideoVan(videoEl.currentTime || 0); } }, "Begin hier"),
+        el("button", { class: "knop", type: "button", id: "b-tot", title: "De video eindigt bij dit beeld (])", onclick: () => { if (videoEl) zetVideoTot(videoEl.currentTime || 0); } }, "Eind hier")),
+      balk,
+      el("div", { class: "bknip-tijden" }, el("span", { id: "b-tijd-van" }, "Begin: 0:00,0"),
+        el("span", { id: "b-knip-info", class: "bknip-info", hidden: true }, videoKnipTekst), el("span", { id: "b-tijd-tot" }, "Eind: –"))));
+  }
 
-    const tijden = el("div", { class: "bknip-tijden" },
-      el("span", { id: "b-tijd-van" }, "Begin: 0:00,0"),
-      el("span", { id: "b-tijd-tot" }, "Eind: –"));
-    const info = el("p", { id: "b-knip-info", class: "bknip-info", hidden: true }, videoKnipTekst);
+  function wisselSpelen() {
+    if (!videoEl) return;
+    if (videoEl.paused) videoEl.play().catch(() => {}); else videoEl.pause();
+  }
+  function stapBeeld(n) {
+    if (!videoEl) return;
+    videoEl.pause();
+    videoEl.currentTime = Math.max(0, Math.min(videoEl.duration || 0, videoEl.currentTime + n / 30));
+  }
 
-    const knipKnoppen = el("div", { class: "bknoppen" },
-      el("button", { class: "knop", type: "button", id: "b-van", title: "Begin zetten ([)", onclick: () => { if (videoEl) zetVideoVan(videoEl.currentTime || 0); } }, "[ Begin"),
-      el("button", { class: "knop", type: "button", id: "b-tot", title: "Eind zetten (])", onclick: () => { if (videoEl) zetVideoTot(videoEl.currentTime || 0); } }, "Eind ]"));
+  // Beeldjes in de tijdlijn, één voor één uit een tweede (onzichtbare) speler. Lukt het niet, dan blijft de balk gewoon leeg.
+  async function tekenFilmpje(pad, tok) {
+    const doekje = document.getElementById("b-knip-film"), v = videoEl;
+    if (!doekje || !v || !v.videoWidth || !isFinite(v.duration)) return;
+    const h = doekje.clientHeight, b = doekje.clientWidth, dpr = Math.min(2, devicePixelRatio || 1);
+    if (!h || !b) return;
+    doekje.width = b * dpr; doekje.height = h * dpr;
+    const ctx = doekje.getContext("2d"), n = Math.max(5, Math.min(18, Math.round(b / (h * Math.max(.6, v.videoWidth / v.videoHeight))))), vak = doekje.width / n;
+    const bron = document.createElement("video");
+    bron.muted = true; bron.preload = "auto"; bron.src = v.currentSrc || v.src;
+    const wacht = (naam) => new Promise((ja, nee) => {
+      const klok = setTimeout(() => nee(new Error("traag")), 6000);
+      bron.addEventListener(naam, () => { clearTimeout(klok); ja(); }, { once: true });
+      bron.addEventListener("error", () => { clearTimeout(klok); nee(new Error("fout")); }, { once: true });
+    });
+    try {
+      await wacht("loadeddata");
+      for (let i = 0; i < n && tok === sessieId && doekje.isConnected; i++) {
+        const klaar = wacht("seeked");
+        bron.currentTime = Math.min(v.duration - .05, ((i + .5) / n) * v.duration);
+        await klaar;
+        const s = Math.max(vak / bron.videoWidth, doekje.height / bron.videoHeight), w = bron.videoWidth * s, hh = bron.videoHeight * s;
+        ctx.save(); ctx.beginPath(); ctx.rect(i * vak, 0, vak, doekje.height); ctx.clip();
+        ctx.drawImage(bron, i * vak + (vak - w) / 2, (doekje.height - hh) / 2, w, hh); ctx.restore();
+      }
+    } catch (e) { /* zonder beeldjes werkt knippen ook */ }
+    finally { bron.removeAttribute("src"); bron.load(); }
+  }
 
-    const acties = el("div", { class: "bknoppen" },
-      el("button", { class: "knop", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, icoon("draai", 16), "Draaien"),
-      el("button", { class: "knop", type: "button", id: "b-stil", "aria-pressed": String(!!recept.stil), title: "Geluid verwijderen", onclick: wisselStil }, icoon("stil", 16), "Geluid uit"));
-
-    const frame = el("button", { class: "knop bknop-breed", type: "button", id: "b-frame", title: "Huidig beeld als foto opslaan", onclick: slaBeeldOp }, icoon("beeld", 16), "Beeld opslaan");
-    const terug = el("button", { class: "knop bknop-breed", type: "button", id: "b-origineel", onclick: doeOrigineel }, "Terug naar origineel");
-    const hint = el("p", { class: "bhint" }, "Druk [ voor begin en ] voor eind. Wijzigingen worden opgeslagen als je doorgaat.");
-
-    vul(paneel, kop,
-      el("div", { class: "bsectie" }, knipBalk, tijden, knipKnoppen, info),
-      el("div", { class: "bsectie" }, acties, frame, terug),
-      hint);
+  function tekenVideoPaneel() {
+    const paneel = api.paneel();
+    tekenTijdlijn();
+    vul(paneel, paneelKop("Video bewerken"),
+      el("div", { class: "bsectie bkeuzes" },
+        el("button", { class: "knop bknop-breed", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, icoon("draai", 18), "Draaien"),
+        el("button", { class: "knop bknop-breed", type: "button", id: "b-stil", "aria-pressed": String(!!recept.stil), title: "Het geluid uit de video halen", onclick: wisselStil }, icoon("stil", 18), "Geluid eruit"),
+        el("button", { class: "knop bknop-breed", type: "button", id: "b-frame", title: "Dit beeld als losse foto opslaan", onclick: slaBeeldOp }, icoon("beeld", 18), "Dit beeld als foto"),
+        el("button", { class: "knop bknop-breed", type: "button", id: "b-origineel", onclick: doeOrigineel }, "Terug naar origineel")),
+      el("p", { class: "bhint" }, "Inkorten doe je onder de video: sleep de oranje randen, of zet het beeld goed en klik Begin hier of Eind hier."));
     werkPaneelBij();
     werkKnipBalkBij();
   }
 
   // ---------- Paneel & schuifjes ----------
+  function paneelKop(titel) {
+    const paneel = api.paneel();
+    return el("div", { class: "bkop" }, el("h3", {}, titel), el("div", { class: "bkop-acties" },
+      el("button", { class: "knop stil krond bklap", id: "b-klap", type: "button", "aria-label": "Paneel in- of uitklappen", title: "Paneel in- of uitklappen",
+        onclick: () => paneel.classList.toggle("ingeklapt") }, icoon("omlaag", 18))));
+  }
+
+  // 30 dec: Ongedaan, Opnieuw, Annuleren en Opslaan in de bovenbalk
+  const veranderd = () => !!(recept && geladenRecept) && (!gelijk(recept, geladenRecept) || (snijAan && snijKader && JSON.stringify(snijKader) !== snijBegin));
+  function werkKnoppenBij() {
+    const k = (id) => document.getElementById(id), ja = actief && veranderd();
+    if (!k("b-klaar")) return;
+    k("b-ongedaan").disabled = !stapel.length && sleepBegin === null;
+    k("b-opnieuw").disabled = !herstelStapel.length;
+    k("b-annuleer").classList.toggle("onzichtbaar", !ja);
+    k("b-klaar").classList.toggle("hoofd", ja);
+    k("b-klaar").lastChild.textContent = ja ? "Opslaan" : "Sluiten";
+  }
+  function klaar() {
+    const ja = veranderd();
+    verlaat(); api.heropenGroot();
+    if (ja) api.toast("Opgeslagen · Ctrl+Z = terug");
+  }
+  function annuleer() {                                     // terug naar hoe hij was toen je hem opende
+    if (!actief || !geladenRecept) return;
+    snijAan = false; snijKader = null; sleepBegin = null;
+    recept = kloon(geladenRecept);
+    verlaat(); api.heropenGroot();
+    api.toast("Niets veranderd");
+  }
+
   function werkPaneelBij() {
     planConcept();
+    werkKnoppenBij();
     const p = api.paneel();
     if (!p || p.hidden || !recept) return;
     if (soort === "foto") {
@@ -1150,8 +1236,8 @@ void main() {
     if (soort !== "foto" || !actief) { gb.hidden = true; vul(gb); return; }
     gb.hidden = false;
     vul(gb,
-      el("button", { class: "knop", type: "button", id: "b-tab-licht", "aria-pressed": String(!snijAan), title: "Licht en kleur", onclick: () => { if (snijAan) stopSnijden(false); } }, icoon("bewerk", 20), "Licht en kleur"),
-      el("button", { class: "knop", type: "button", id: "b-snij", "aria-pressed": String(snijAan), title: "Bijsnijden (C)", onclick: () => { if (snijAan) stopSnijden(false); else startSnijden(); } }, icoon("snij", 20), "Bijsnijden"),
+      el("button", { class: "knop", type: "button", id: "b-tab-licht", "aria-pressed": String(!snijAan), title: "Licht en kleur", onclick: () => { if (snijAan) stopSnijden(true); } }, icoon("bewerk", 20), "Licht en kleur"),
+      el("button", { class: "knop", type: "button", id: "b-snij", "aria-pressed": String(snijAan), title: "Bijsnijden (C)", onclick: () => { if (!snijAan) startSnijden(); } }, icoon("snij", 20), "Bijsnijden"),
       el("button", { class: "knop", type: "button", id: "b-draai", title: "90° rechtsom draaien (R)", onclick: doeDraai }, icoon("draai", 20), "Draaien"),
       el("button", { class: "knop", type: "button", id: "b-orig-toon", "aria-pressed": String(toonOrigineel), title: "Origineel tonen (\\)", onclick: () => { toonOrigineel = !toonOrigineel; werkPaneelBij(); planTeken(); } }, toonOrigineel ? "Bewerkt tonen" : "Origineel tonen"));
   }
@@ -1219,21 +1305,10 @@ void main() {
     const paneel = api.paneel();
     const g = api.groot ? api.groot() : null;
     if (g) g.classList.toggle("snij-actief", snijAan);
-    const klapKnop = el("button", {
-      class: "knop stil krond bklap",
-      id: "b-klap",
-      type: "button",
-      "aria-label": "Paneel in- of uitklappen",
-      title: "Paneel in- of uitklappen",
-      onclick: () => paneel.classList.toggle("ingeklapt"),
-    }, icoon("omlaag", 18));
-    const kop = el("div", { class: "bkop" },
-      el("h3", {}, snijAan ? "Bijsnijden" : "Licht en kleur"),
-      el("div", { class: "bkop-acties" },
-        klapKnop,
-        el("button", { class: "knop stil krond", type: "button", "aria-label": "Sluiten", title: "Sluiten (E / Esc)", onclick: () => { verlaat(); api.heropenGroot(); } }, icoon("sluit", 18))));
+    const kop = paneelKop(snijAan ? "Bijsnijden" : "Licht en kleur");
 
-    const schuiven = SCHUIVEN.map((s) => {
+    // Rechtzetten hoort bij Bijsnijden; de rest bij Licht en kleur
+    const schuiven = SCHUIVEN.filter((s) => (s.sleutel === "hoek") === snijAan).map((s) => {
       const waarde = el("span", { class: "bwaarde", id: s.id + "-w" }, s.fmt(recept[s.sleutel]));
       const inp = el("input", {
         id: s.id,
@@ -1294,6 +1369,7 @@ void main() {
           "aria-pressed": String(snijRatio === rt.key),
           onclick: () => zetSnijRatio(rt.key),
         }, rt.label))),
+      schuiven,
       el("div", { class: "bknoppen" },
         el("button", { class: "knop hoofd", type: "button", id: "b-snij-ok", title: "Toepassen (Enter)", onclick: () => stopSnijden(true) }, "Toepassen"),
         el("button", { class: "knop", type: "button", id: "b-snij-ann", title: "Annuleren (Esc)", onclick: () => stopSnijden(false) }, "Annuleren"))) : null;
@@ -1309,7 +1385,7 @@ void main() {
       ? "Sleep het kader of de grepen. Enter bevestigt, Esc annuleert."
       : "Houd \\ ingedrukt voor het origineel. Dubbelklik op een schuif voor 0.");
 
-    vul(paneel, kop, el("div", { class: "bsectie" }, bouwAutoBlok(), schuiven), snijSectie, terug, hint);
+    vul(paneel, kop, snijSectie || el("div", { class: "bsectie" }, bouwAutoBlok(), schuiven), terug, hint);
     tekenGereedschap();
     werkPaneelBij();
   }
@@ -1321,13 +1397,14 @@ void main() {
     const { rotB, rotH } = doelMaten(recept, false);
     const grens = veiligKader(rotB, rotH, recept.hoek);
     snijKader = recept.uitsnede ? klemKader(recept.uitsnede, grens) : { ...grens };
+    snijBegin = JSON.stringify(snijKader);
     tekenFotoPaneel();
     tekenNu();
   }
 
   function stopSnijden(bewaar) {
     if (!snijAan) return;
-    const nieuwKader = snijKader ? { ...snijKader } : null;
+    const nieuwKader = snijKader && JSON.stringify(snijKader) !== snijBegin ? { ...snijKader } : null;       // niets versleept: niets veranderd
     snijAan = false;
     snijKader = null;
     if (bewaar && nieuwKader) {
@@ -1386,6 +1463,7 @@ void main() {
 
   async function doeOrigineel() {
     if (!recept || origineelWeg) return;
+    if (snijAan) stopSnijden(false);
     if (kanTerug) {
       const oudPad = actiefPad;
       const knop = document.getElementById("b-origineel");
@@ -1429,9 +1507,17 @@ void main() {
     const vorig = stapel.pop();
     recept = vorig.recept;
     autoStaat = kloonAuto(vorig.auto);
+    herstelKader();
     werkPaneelBij();
     if (soort === "foto") planTeken();
     return true;
+  }
+
+  function herstelKader() {                                 // tijdens bijsnijden hoort het kader bij de stap van nu
+    if (!snijAan || !bronImg) return;
+    const { rotB, rotH } = doelMaten(recept, false), grens = veiligKader(rotB, rotH, recept.hoek);
+    snijKader = recept.uitsnede ? klemKader(recept.uitsnede, grens) : { ...grens };
+    snijBegin = JSON.stringify(snijKader);
   }
 
   function doeOpnieuwStap() {
@@ -1440,6 +1526,7 @@ void main() {
     const volgend = herstelStapel.pop();
     recept = volgend.recept;
     autoStaat = kloonAuto(volgend.auto);
+    herstelKader();
     werkPaneelBij();
     if (soort === "foto") planTeken();
     return true;
@@ -1558,9 +1645,10 @@ void main() {
         laadVolgendeVooruit();
       } else {
         videoKnipTekst = "";
+        if (g) g.classList.add("bewerk-video");
         tekenVideoPaneel();
         bouwVideoPodium(it.pad, tok);
-        if (recept.van > 0) haalKnipPunt(it.pad, recept.van);
+        if (recept.van > 0) haalKnipPunt(it.pad, recept.van, true);
       }
     } catch (e) {
       if (tok !== sessieId) return;
@@ -1607,13 +1695,14 @@ void main() {
       const gb = api.gereedschap ? api.gereedschap() : null;
       if (gb) { gb.hidden = true; vul(gb); }
       const g = api.groot ? api.groot() : null;
-      if (g) g.classList.remove("bewerk-open", "snij-actief", "sleept-schuif");
+      if (g) g.classList.remove("bewerk-open", "bewerk-video", "snij-actief", "sleept-schuif");
       api.knop().setAttribute("aria-pressed", "false");
     }
   }
 
   function verlaat() {
     if (!actief) return;
+    if (snijAan && recept && bronImg) stopSnijden(true);     // doorgaan met een kader open: de uitsnede telt gewoon mee
     const pad = actiefPad;
     const huidig = kloon(recept);
     const geladen = kloon(geladenRecept);
@@ -1669,13 +1758,9 @@ void main() {
     if (kl === "a" && soort === "foto") { e.preventDefault(); doeAuto(); return true; }
     if (k === "[" && soort === "video" && videoEl) { e.preventDefault(); zetVideoVan(videoEl.currentTime || 0); return true; }
     if (k === "]" && soort === "video" && videoEl) { e.preventDefault(); zetVideoTot(videoEl.currentTime || 0); return true; }
+    if ((k === "," || k === ".") && soort === "video") { e.preventDefault(); stapBeeld(k === "," ? -1 : 1); return true; }
     if (kl === "r") { e.preventDefault(); doeDraai(); return true; }
-    if (kl === "e" || k === "Escape") {
-      e.preventDefault();
-      verlaat();
-      api.heropenGroot();
-      return true;
-    }
+    if (kl === "e" || k === "Escape") { e.preventDefault(); klaar(); return true; }
     return false;
   }
 
@@ -1692,6 +1777,10 @@ void main() {
     verlaat,
     vergeet,
     toets,
+    klaar,
+    annuleer,
+    ongedaan: doeOngedaanStap,
+    opnieuw: doeOpnieuwStap,
     herschaal,
     peilStand,
     berekenAutoVanPixels,

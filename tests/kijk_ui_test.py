@@ -162,7 +162,9 @@ def test_standen(page):
     page.screenshot(path=os.path.join(TMP, "stand_editor_groot.png"))
     page.locator("#bewerkknop").click()
     expect(page.locator("#bewerkpaneel")).to_be_visible(timeout=15000)
-    page.locator("#editorgroot").click()                    # Klaar sluit ook het bewerken
+    expect(page.locator("#editorgroot")).to_be_hidden()      # 30 dec: tijdens bewerken alleen Ongedaan, Opnieuw, Annuleren en Opslaan
+    page.locator("#b-klaar").click()
+    expect(page.locator("#bewerkpaneel")).to_be_hidden(); page.locator("#editorgroot").click()
     expect(page.locator("#bewerkpaneel")).to_be_hidden()
     expect(page.locator("#weg")).to_be_hidden()
     page.keyboard.press("Escape")
@@ -572,13 +574,14 @@ def test_bewerk_auto_en_schuiven(page, cfg):
     )
     assert volgorde == [
         "b-auto", "b-sterkte", "b-belichting", "b-contrast",
-        "b-schaduwen", "b-lichte-delen", "b-verzadiging", "b-warmte", "b-hoek",
-    ], volgorde
+        "b-schaduwen", "b-lichte-delen", "b-verzadiging", "b-warmte",
+    ], volgorde                                                     # 30 dec: Rechtzetten staat bij Bijsnijden
     expect(page.locator("#b-sterkte-vak")).to_be_hidden()
 
     # Zet verzadiging, draai en hoek: Auto moet deze altijd laten staan
     zet_schuif(page, "#b-verzadiging", 0.30)
-    zet_schuif(page, "#b-hoek", 3.5)
+    page.keyboard.press("c"); expect(page.locator("#b-auto")).to_have_count(0)
+    zet_schuif(page, "#b-hoek", 3.5); page.keyboard.press("Enter")
     page.keyboard.press("r")
     voor_auto = page.evaluate("() => Bewerk.recept")
 
@@ -688,6 +691,24 @@ def test_bewerk_bijsnijden(page, cfg):
     expect(page.locator("#b-kader")).to_be_hidden()
     assert page.evaluate("() => Bewerk.recept.uitsnede") is None, "Esc had uitsnede moeten annuleren"
 
+    # 30 dec: Annuleren laat alles zoals het was; de foto ligt nergens onder een paneel
+    page.keyboard.press("c"); db = page.locator("#b-doek").bounding_box()
+    sleep_greep(page, "e", db["x"] + db["width"] / 2, db["y"] + db["height"] / 2)
+    expect(page.locator("#b-klaar")).to_have_text("Opslaan")
+    page.locator("#b-tab-licht").click()                                              # ander tabblad: de uitsnede blijft staan
+    assert page.evaluate("() => Bewerk.recept.uitsnede") is not None
+    expect(page.locator("#b-klaar")).to_have_text("Opslaan")
+    page.locator("#b-ongedaan").click(); expect(page.locator("#b-klaar")).to_have_text("Sluiten")
+    page.locator("#b-opnieuw").click(); expect(page.locator("#b-klaar")).to_have_text("Opslaan")
+    d, bp, bb = (page.locator(x).bounding_box() for x in ("#b-doek", "#bewerkpaneel", ".kpil-rechts"))
+    assert d["x"] + d["width"] <= bp["x"] and d["y"] >= bb["y"] + bb["height"], (d, bp, bb)
+    page.locator("#b-annuleer").click()
+    expect(page.locator("#bewerkpaneel")).to_be_hidden(); page.wait_for_timeout(300)
+    with Image.open(pad) as im:
+        assert im.size == (400, 200) and bewerken.stand()["wacht"] == 0
+    page.keyboard.press("e")
+    page.wait_for_function("() => { const c = document.getElementById('b-doek'); return c && c.width > 0; }", timeout=15000)
+
     # Linkerhelft kiezen -> breedte ~200 px, rood
     page.keyboard.press("c")
     expect(page.locator("#b-kader")).to_be_visible()
@@ -760,12 +781,23 @@ def test_bewerk_video(page, cfg):
     page.locator("#podium video").evaluate("v => { v.pause(); v.currentTime = 5.3; }")
     page.wait_for_timeout(120)
     page.keyboard.press("[")
-    expect(page.locator("#bewerkpaneel")).to_contain_text("0:04,0", timeout=5000)
+    expect(page.locator("#b-tijd-van")).to_have_text("Begin: 0:04,0", timeout=5000)      # 30 dec: de greep staat waar echt geknipt wordt
+    expect(page.locator("#b-knip-info")).to_contain_text("0:04,0")
     page.locator("#podium video").evaluate("v => { v.currentTime = 8.0; }")
     page.wait_for_timeout(120)
     page.keyboard.press("]")
+    expect(page.locator("#b-tijd-blijft")).to_have_text("Blijft over: 0:04,0")
+    page.locator("#podium video").evaluate("v => { v.currentTime = 1.0; }"); page.locator("#b-speel").click()   # speelt alleen wat blijft
+    page.wait_for_function("() => { const v = document.querySelector('#podium video'); return !v.paused && v.currentTime >= 4 && v.currentTime < 8; }", timeout=5000)
+    page.keyboard.press(" "); assert page.locator("#podium video").evaluate("v => v.paused")
+    t0 = page.locator("#podium video").evaluate("v => v.currentTime"); page.keyboard.press("."); page.wait_for_timeout(200)
+    assert 0.02 < page.locator("#podium video").evaluate("v => v.currentTime") - t0 < 0.05
+    page.wait_for_function("() => { const c = document.getElementById('b-knip-film'); return c.width && c.getContext('2d').getImageData(c.width - 9, 9, 1, 1).data[3] > 0; }", timeout=20000)
+    vb, kb = page.locator("#podium").bounding_box(), page.locator("#b-gereedschap").bounding_box()
+    assert vb["y"] + vb["height"] <= kb["y"] and kb["x"] + kb["width"] <= page.locator("#bewerkpaneel").bounding_box()["x"], "tijdlijn ligt over de video of het paneel"
     page.locator("#b-stil").click()
     expect(page.locator("#b-stil")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#b-klaar")).to_contain_text("Opslaan")
     page.screenshot(path=os.path.join(SHOTS, "kijk-video-bewerk.png"))
 
     # Opslaan en controleren: duur ~4 s, geen audiostroom
@@ -827,7 +859,7 @@ def test_bewerk_lastig(page, cfg):
     page.locator('[data-ratio="vrij"]').click(); sleep_greep(page, "nw", 0, 0)
     k = page.locator("#b-kader").bounding_box(); sleep_greep(page, "e", k["x"] + k["width"] * 0.6, k["y"] + k["height"] / 2)
     page.keyboard.press("Enter")
-    zet_schuif(page, "#b-hoek", 20); page.wait_for_timeout(150)
+    page.keyboard.press("c"); zet_schuif(page, "#b-hoek", 20); page.wait_for_timeout(150)      # 30 dec: en doorgaan zonder Toepassen telt ook
     p0 = os.path.join(m, "l00.jpg")
     page.keyboard.press("ArrowRight")
     assert bw.wacht_klaar(30)

@@ -130,8 +130,7 @@ body.kijk .kgroot.panelen-weg #panelenknop { pointer-events: auto; background: v
 .kgroot.sleept-schuif .kstrip { opacity: .3; }
 
 /* ---- tijdens bijsnijden: foto in de vrije ruimte zonder overlap ---- */
-.kgroot.snij-actief .kpodium { top: 82px; right: 332px; bottom: 156px; left: 28px; }
-.kgroot.bewerk-open .kstrip { max-width: calc(100% - 640px); min-width: 220px; }      /* nooit onder het paneel rechts */
+.kgroot.snij-actief .kpodium { top: 82px; right: 332px; bottom: 90px; left: 28px; }
 .kgroot.snij-actief .bkaderlaag { overflow: visible; }
 .kgroot.snij-actief .bdoekwrap { padding: 8px; }
 

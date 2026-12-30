@@ -970,6 +970,10 @@ $("bewerkknop").addEventListener("click", () => {
   if (Bewerk.actief) { Bewerk.verlaat(); toonGroot(index); }
   else { if (panelenVerborgen) schakelPanelen(false); $("draaiknop").hidden = true; Bewerk.open(items[index]); }
 });
+$("b-ongedaan").addEventListener("click", () => Bewerk.ongedaan());
+$("b-opnieuw").addEventListener("click", () => Bewerk.opnieuw());
+$("b-annuleer").addEventListener("click", () => Bewerk.annuleer());
+$("b-klaar").addEventListener("click", () => Bewerk.klaar());
 $("draaiknop").addEventListener("click", draaiBeeld);
 $("diaknop").addEventListener("click", () => schakelDia());
 $("helpknop").addEventListener("click", schakelHelp);
