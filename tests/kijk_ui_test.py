@@ -1083,7 +1083,7 @@ def test_autogroep(page, cfg):
 
 
 def test_naar_map(page, cfg):
-    """30 dec: foto's direct in een map: vinkjes, venster, nieuwe map, slepen, vanuit het grote beeld en vanuit zoeken."""
+    """30 dec: een foto direct in een map: vanuit het grote beeld, nieuwe map, slepen en vanuit zoeken."""
     bib = cfg["bibliotheek"]; m = os.path.join(bib, "2026", "Sorteertest"); os.makedirs(m)
     for i in range(6):
         Image.new("RGB", (320, 240), (40 * i, 90, 200)).save(os.path.join(m, f"IMG_20260301_10000{i}.jpg"))
@@ -1091,23 +1091,18 @@ def test_naar_map(page, cfg):
     page.reload()
     page.locator('.kmap[title="2026/Sorteertest"]').click()
     kn = page.locator("#raster .kfoto"); expect(kn).to_have_count(6, timeout=20000)
-    kn.nth(0).hover(); expect(kn.nth(0).locator(".kvink")).to_be_hidden()       # in Bekijken rustig
     page.locator("#editorknop").click()
-    kn.nth(0).hover(); expect(kn.nth(0).locator(".kvink")).to_be_visible()
-    expect(page.locator("#kiesbalk")).to_be_hidden()
-    kn.nth(0).locator(".kvink").click(); kn.nth(1).click()                          # na het eerste vinkje kiest een gewone klik ook
-    expect(page.locator("#kiesbalk")).to_contain_text("2 gekozen"); expect(page.locator("#groot")).to_be_hidden()
-    page.screenshot(path=os.path.join(TMP, "naarmap_kiezen.png"))
-    page.locator("#kiesmap").click()
+    assert page.locator(".kvink, #kiesbalk").count() == 0                          # geen vinkjes of kiesbalk: niet gewenst
+    kn.nth(0).click(); page.locator("#naarmap").click()                             # vanuit de open foto, in een nieuwe map
     page.locator(".knaarmap input").fill("Bergen")
-    page.screenshot(path=os.path.join(TMP, "naarmap_venster.png"))
     page.keyboard.press("Enter")
-    expect(page.locator("#toast")).to_contain_text("2 bestanden naar Bergen", timeout=10000)
-    expect(kn).to_have_count(4); assert len(er("2026/Bergen")) == 2, er("2026/Bergen")
-    expect(page.locator('.kmap[title="2026/Bergen"] .n')).to_have_text("2"); expect(page.locator("#kiesbalk")).to_be_hidden()
-    kn.nth(0).locator(".kvink").click(); page.keyboard.press("m")                  # laatst gebruikte map staat bovenaan: M, Enter
-    expect(page.locator(".kmapregel").first).to_contain_text("Bergen"); page.keyboard.press("Enter")
-    expect(kn).to_have_count(3); assert len(er("2026/Bergen")) == 3
+    expect(page.locator("#toast")).to_contain_text("1 bestand naar Bergen", timeout=10000)
+    expect(page.locator("#teller")).to_have_text("1 van 5")                        # de volgende foto komt in beeld
+    page.keyboard.press("m"); expect(page.locator(".kmapregel").first).to_contain_text("Bergen"); page.keyboard.press("Enter")   # laatst gebruikte map: M, Enter
+    expect(page.locator("#teller")).to_have_text("1 van 4", timeout=10000); page.keyboard.press("m"); page.keyboard.press("Enter")
+    expect(page.locator("#teller")).to_have_text("1 van 3", timeout=10000); page.keyboard.press("Escape")
+    expect(kn).to_have_count(3); assert len(er("2026/Bergen")) == 3, er("2026/Bergen")
+    expect(page.locator('.kmap[title="2026/Bergen"] .n')).to_have_text("3")
     page.keyboard.press("Control+z"); expect(kn).to_have_count(4, timeout=10000); assert len(er("2026/Bergen")) == 2
     kn.nth(1).drag_to(page.locator('.kmap[title="2026/Bergen"]'))                    # slepen
     expect(kn).to_have_count(3, timeout=10000); assert len(er("2026/Bergen")) == 3
@@ -1118,19 +1113,17 @@ def test_naar_map(page, cfg):
     expect(page.locator("#teller")).to_have_text("1 van 2", timeout=10000)          # de volgende komt in beeld
     page.keyboard.press("Escape")
     page.locator("#zoek").fill("Bergen"); expect(kn).to_have_count(4, timeout=20000)
-    kn.nth(0).click(modifiers=["Control"]); expect(page.locator("#kiesbalk")).to_contain_text("1 gekozen")
+    kn.nth(0).click(); expect(page.locator("#groot")).to_be_visible()
     page.keyboard.press("m"); page.locator(".knaarmap input").fill("sorteertest"); page.keyboard.press("Enter")
     expect(kn).to_have_count(3, timeout=20000); assert len(er("2026/Sorteertest")) == 3
-    page.keyboard.press("Control+a"); expect(page.locator("#kiesbalk")).to_contain_text("3 gekozen")
-    page.keyboard.press("Escape"); expect(page.locator("#kiesbalk")).to_be_hidden(); expect(kn).to_have_count(3)
     page.locator("#zoekwis").click()
     # buiten de trip: wel doen, wel zeggen
     r = page.evaluate("""async () => (await API.get("/api/trips"))[0]""")
     page.locator('.kmap[title="2026/Sorteertest"]').click(); expect(kn).to_have_count(3, timeout=10000)
-    kn.nth(0).locator(".kvink").click(); page.locator("#kiesmap").click()
+    kn.nth(0).click(); page.locator("#naarmap").click()
     page.locator(".knaarmap input").fill(r["map"]); page.keyboard.press("Enter")
     expect(page.locator("#toast")).to_contain_text("buiten deze trip", timeout=10000)
-    page.keyboard.press("Control+z"); expect(kn).to_have_count(3, timeout=10000)
+    page.keyboard.press("Escape"); page.keyboard.press("Control+z"); expect(kn).to_have_count(3, timeout=10000)
 
 
 def test_grote_map(page):

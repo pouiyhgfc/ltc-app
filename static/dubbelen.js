@@ -59,7 +59,7 @@ async function DubbelenScherm() {
     if (bezig) {
       eerder = true;
       balk.firstChild.style.width = (s.totaal ? Math.round(100 * s.n / s.totaal) : 0) + "%";
-      vgTekst.textContent = s.totaal && s.n < s.totaal ? `${s.n.toLocaleString("nl-NL")} van ${s.totaal.toLocaleString("nl-NL")} foto's bekeken` : "Vergelijken…";
+      vgTekst.textContent = s.totaal && s.n < s.totaal ? `${s.n.toLocaleString("nl-NL")} van ${s.totaal.toLocaleString("nl-NL")} foto's bekeken` : "Foto's en video's vergelijken…";
       return setTimeout(haal, 700);
     }
     if (s.fase === "fout") return msg.zet("fout", "Zoeken lukte niet: " + s.fout);
@@ -67,7 +67,7 @@ async function DubbelenScherm() {
     weg = new Set(groepen.flatMap((g) => g.items.filter((x) => x.weg).map((x) => x.pad)));
     if (s.fase === "klaar") {
       const p = groepen.filter((g) => g.precies).length;
-      if (!msg.vast) msg.zet("info", groepen.length ? `${groepen.length} keer dubbel gevonden. ${p ? `De precieze kopieën (${p}) staan al aangevinkt.` : "Kies zelf wat weg mag."}` : "Geen dubbele foto's gevonden.");
+      if (!msg.vast) msg.zet("info", groepen.length ? `${groepen.length} keer dubbel gevonden. ${p ? `De precieze kopieën (${p}) staan al aangevinkt.` : "Kies zelf wat weg mag."}` : "Geen dubbele foto's of video's gevonden.");
       msg.vast = false;
     }
     teken();
@@ -89,7 +89,7 @@ async function DubbelenScherm() {
     catch (e) { msg.zet("fout", e.message); }
   }
 
-  vul(main, Kop("Dubbele foto's", "Zoekt in je hele bibliotheek. Jij kiest wat weg mag; dat gaat naar de quarantaine en van elke foto blijft er altijd één staan."),
+  vul(main, Kop("Dubbele foto's en video's", "Zoekt in je hele bibliotheek. Jij kiest wat weg mag; dat gaat naar de quarantaine en er blijft er altijd één staan."),
     el("div", { class: "knoppen" }, zoekKnop), msg, vg, acties, lijst);
   await haal();
 }

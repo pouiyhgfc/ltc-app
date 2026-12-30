@@ -81,7 +81,8 @@ function zetEditor(aan) {
   else {
     if (Bewerk.actief) { Bewerk.verlaat(); toonGroot(index); }
     if (panelenVerborgen) schakelPanelen(false);
-    wisKeuze();
+    sel = new Set(); $("raster").querySelectorAll(".kfoto.sel").forEach((k) => k.classList.remove("sel"));
+    werkAutoKnopBij();
   }
   requestAnimationFrame(() => { if (!groot()) return; if (Bewerk.actief) Bewerk.herschaal(); else pasBeeld(true); });
 }
@@ -145,7 +146,7 @@ function tekenMappen() {
 
 async function openMap(rel, naTonen) {
   Zoek.sluit(false);
-  open = bron = rel; sel = new Set(); kiest = false;
+  open = bron = rel; sel = new Set();
   if (ingeklapt.delete(rel.split("/")[0])) opslag.schrijf("jaren_dicht", [...ingeklapt]);
   tekenMappen();
   opslag.schrijf("map", rel);
@@ -172,14 +173,8 @@ function zetRasterMaat(m) {
 }
 
 let ankerFoto = null;                                                  // begin van een reeks met Shift+klik
-let kiest = false;                                                     // 30 dec: bezig met foto's kiezen (vinkje, Ctrl of Shift): een klik kiest dan, en onderin staat de kiesbalk
-function wisKeuze() {
-  sel = new Set(); kiest = false;
-  $("raster").querySelectorAll(".kfoto.sel").forEach((k) => k.classList.remove("sel"));
-  werkAutoKnopBij();
-}
 function kiesEnkeleFoto(knop, pad) {
-  sel = new Set([pad]); kiest = false;
+  sel = new Set([pad]);
   $("raster").querySelectorAll(".kfoto.sel").forEach((k) => k.classList.remove("sel"));
   knop.classList.add("sel");
   ankerFoto = Number(knop.dataset.i);
@@ -220,7 +215,7 @@ function vindRijBuur(knoppen, idx, richting) {
 // 23 dec: zoeken. Zelfde raster en groot beeld als een map; `open` is dan leeg en elke foto weet zijn eigen map.
 function toonZoekresultaat(r, naam) {
   const zelfde = bron === naam && items.length === r.aantal && !r.bezig;
-  bron = naam; sel = new Set(); kiest = false;
+  bron = naam; sel = new Set();
   dagen = r.dagen.map((d) => ({ ...d }));                          // elke foto heeft zijn eigen dag: bij 'Beste eerst' is er geen dagkop
   items = dagen.flatMap((d) => d.items);
   tekenRaster();
@@ -246,37 +241,15 @@ function rasterKop() {
 }
 
 // 27 dec: Auto op veel foto's. Twee of meer gekozen: alleen die, anders alles wat in het raster staat.
-const inKeuze = () => (kiest ? items.filter((it) => sel.has(it.pad)) : []);
-const gekozen = () => (kiest ? inKeuze() : items);
-const autoGroepTekst = () => (kiest ? `Auto op ${sel.size} gekozen` : open ? "Auto op deze map" : "Auto op alles hier");
+const gekozen = () => (sel.size > 1 ? items.filter((it) => sel.has(it.pad)) : items);
+const autoGroepTekst = () => (sel.size > 1 ? `Auto op ${sel.size} gekozen` : open ? "Auto op deze map" : "Auto op alles hier");
 function startAutoGroep() {
-  AutoGroep.open(gekozen(), kiest ? `${sel.size} gekozen` : open ? mapLabel(open) : "zoekresultaat");
+  AutoGroep.open(gekozen(), sel.size > 1 ? `${sel.size} gekozen` : open ? mapLabel(open) : "zoekresultaat");
 }
 function werkAutoKnopBij() {
   const k = $("autogroep");
   if (k) k.replaceChildren(icoon("auto", 18), autoGroepTekst());
-  tekenKiesbalk();
 }
-function tekenKiesbalk() {
-  if (!sel.size) kiest = false;
-  const b = $("kiesbalk"), aan = kiest && editor;
-  document.body.classList.toggle("kiest", aan);
-  b.hidden = !aan;
-  if (!aan) return;
-  const knop = (id, naam, tekst, titel, doe, cls = "") => el("button", { id, type: "button", class: "knop " + cls, title: titel, disabled: bezig, onclick: doe }, icoon(naam, 18), tekst);
-  vul(b, el("span", { class: "kkiestel" }, `${sel.size} gekozen`),
-    knop("kiesmap", "map", "Naar map", "In een map zetten (M)", () => NaarMap.open(inKeuze()), "hoofd"),
-    knop("kiesweg", "weg", "Weggooien", "Naar de quarantaine (Delete)", () => weggooi([...sel])),
-    sel.size < items.length ? knop("kiesalles", "check", "Alles", "Alles hier kiezen (Ctrl+A)", kiesAlles, "stil") : null,
-    el("button", { type: "button", class: "knop stil krond", id: "kiesklaar", "aria-label": "Keuze wissen", title: "Keuze wissen (Esc)", onclick: wisKeuze }, icoon("sluit", 18)));
-}
-function kiesAlles() {
-  if (!items.length) return;
-  sel = new Set(items.map((it) => it.pad)); kiest = true;
-  $("raster").querySelectorAll(".kfoto").forEach((k) => k.classList.add("sel"));
-  werkAutoKnopBij();
-}
-
 
 function tekenRaster() {
   $("raster").dataset.maat = rasterMaat;
@@ -287,12 +260,10 @@ function tekenRaster() {
       const i = pos++;
       return el("button", { class: "kfoto" + (it.video ? " video" : "") + (it.vermoed ? " vermoed" : "") + (sel.has(it.pad) ? " sel" : ""), type: "button", "data-pad": it.pad, "data-i": String(i), draggable: "true", title: it.plek ? `${it.naam} · ${it.plek}` : it.naam },
         kijkThumb(it.pad, it.naam),             // het afspeelteken zit al in de miniatuur
-        el("span", { class: "kvink", title: "Kiezen", "aria-hidden": "true" }, icoon("check", 14)),
         it.waarom ? el("span", { class: "kwaarom", title: it.waarom }, it.waarom) : null);
     }))))
     : Zoek.actief ? [] : [legeStaat("leeg", "Deze map is leeg.", 88)]));
   tekenMeta();
-  tekenKiesbalk();
 }
 
 function klikRasterFoto(e) {
@@ -303,15 +274,12 @@ function klikRasterFoto(e) {
   if (editor && e.shiftKey && ankerFoto !== null && ankerFoto < items.length) {
     e.preventDefault();
     const [a, b] = ankerFoto < i ? [ankerFoto, i] : [i, ankerFoto];
-    sel = new Set(items.slice(a, b + 1).map((x) => x.pad)); kiest = true;
+    sel = new Set(items.slice(a, b + 1).map((x) => x.pad));
     $("raster").querySelectorAll(".kfoto").forEach((k) => k.classList.toggle("sel", sel.has(k.dataset.pad)));
     werkAutoKnopBij();
     return;
   }
-  if (e.ctrlKey || e.metaKey || (editor && (kiest || e.target.closest(".kvink")))) {
-    if (!editor) zetEditor(true);                        // Ctrl+klik is kiezen: dan hoort de editor aan te staan
-    if (!kiest && !(e.ctrlKey || e.metaKey)) { sel = new Set(); $("raster").querySelectorAll(".kfoto.sel").forEach((k) => k.classList.remove("sel")); }
-    kiest = true;
+  if (editor && (e.ctrlKey || e.metaKey)) {
     ankerFoto = i;
     if (sel.has(it.pad)) sel.delete(it.pad); else sel.add(it.pad);
     knop.classList.toggle("sel", sel.has(it.pad));
@@ -326,7 +294,7 @@ function klikRasterFoto(e) {
 // ---------- weggooien & ongedaan ----------
 function zetActieBezig(aan) {
   bezig = !!aan;
-  for (const id of ["weg", "mapweg", "naarmap", "kiesmap", "kiesweg"]) { const b = $(id); if (b) b.disabled = bezig; }
+  for (const id of ["weg", "mapweg", "naarmap"]) { const b = $(id); if (b) b.disabled = bezig; }
 }
 
 function vraagMapWeg() {
@@ -909,10 +877,8 @@ function verwerkToets(e) {
   if (k === "Tab" && groot() && editor) { e.preventDefault(); schakelPanelen(); return; }
   if (groot() && Bewerk.actief && Bewerk.toets(e)) return;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "z" || k === "Z")) { e.preventDefault(); maakOngedaan(); return; }
-  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "a" && !groot() && editor) { e.preventDefault(); kiesAlles(); return; }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (!groot()) {
-    if (k === "Escape" && kiest) { e.preventDefault(); wisKeuze(); return; }
     if (k.toLowerCase() === "m" && sel.size) { e.preventDefault(); if (alleenEditor()) NaarMap.open(items.filter((it) => sel.has(it.pad))); return; }
     if (k === "Escape" && $("kijkapp").classList.contains("mappen-open")) { e.preventDefault(); zetZijbalk(false); return; }
     if (k === "Escape" && Zoek.actief) { e.preventDefault(); Zoek.sluit(true); return; }
@@ -1048,7 +1014,7 @@ NaarMap.init({
   boom: () => boom,
   open: () => open,
   magSlepen: () => editor && !bezig,
-  bijSlepen: (pad) => (kiest && sel.has(pad) ? inKeuze() : items.filter((it) => it.pad === pad)),
+  bijSlepen: (pad) => (sel.size > 1 && sel.has(pad) ? gekozen() : items.filter((it) => it.pad === pad)),
   bezig: async (doe) => {
     if (bezig) return;
     clearTimeout(voorlaadTimer); zetActieBezig(true);
@@ -1058,7 +1024,7 @@ NaarMap.init({
   klaar: async (paden, map) => {
     try { boom = await API.get("/api/bib/boom"); } catch (e) { /* aantallen later */ }
     if (open) { if (map !== open) haalUitBeeld(paden); else await openMap(open); }
-    else { wisKeuze(); if (groot()) sluitGroot(); await Zoek.herlaad(() => {}); tekenMappen(); }
+    else { if (groot()) sluitGroot(); await Zoek.herlaad(() => {}); tekenMappen(); }
   },
 });
 NaarMap.koppelSlepen($("raster"), $("mappen"));
