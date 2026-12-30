@@ -148,7 +148,7 @@ def test_bewerking_volgt_een_foto_die_net_verplaatst_wordt(cfg, monkeypatch, wan
     verplaats_eerst(*{"in_de_rij": (bewerken, "volg"), "tijdens": (render, "maak"), "vlak_ervoor": (bewerken, "voeg_versie_toe")}[wanneer])
     bewerken.zet_in_rij(cfg, p, {"contrast": 0.3}, log); assert bewerken.wacht_klaar(60)
     stand = bewerken.stand(); nieuw = os.path.join(doel, "a.jpg")
-    assert stand["klaar"][-1]["oud"] == p and os.path.samefile(stand["klaar"][-1]["pad"], nieuw), stand
+    assert os.path.normpath(stand["klaar"][-1]["oud"]) == os.path.normpath(p) and os.path.samefile(stand["klaar"][-1]["pad"], nieuw), stand
     assert [f for f in os.listdir(os.path.dirname(p)) if f.startswith("a")] == [] and os.listdir(doel) == ["a.jpg"]    # geen tweede versie
     assert media.sha(nieuw) != voor and bewerken.zoek(cfg, nieuw)["recept"]["contrast"] == 0.3
     assert bibliotheek.ongedaan(cfg, None)["teruggezet"] == 1 and media.sha(os.path.join(doel, "a." + ext)) == voor     # en Ctrl+Z werkt daar ook
@@ -169,7 +169,7 @@ def test_wachtende_bewerking_annuleren_kan_ook_tijdens_een_actie(cfg, apps, monk
     bewerken.zet_in_rij(a.ctx.cfg, p, {"contrast": 0.3}, a.ctx.log)
     ander = houd_vast(cfg, "ACTIE")
     try:
-        assert post(url + "/api/bib/ongedaan", {})[1].get("geannuleerd") == p
+        assert os.path.normpath(post(url + "/api/bib/ongedaan", {})[1].get("geannuleerd") or "") == os.path.normpath(p)
     finally:
         ander.kill(); ander.wait(); bewerken._DRAAD[0] = draad
 
