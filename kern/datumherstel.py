@@ -24,7 +24,7 @@ from kern import media
 from kern.trips import trip_voor, THUIS_TZ
 from kern.bestanden import veilig_kopieren
 
-SCHRIJFBAAR = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".mp4", ".mov", ".3gp"}   # png: EXIF in eXIf-blok
+SCHRIJFBAAR = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".mp4", ".mov", ".3gp"}   # png: EXIF in eXIf-blok
 BACKUP = "Voor datumherstel"
 
 

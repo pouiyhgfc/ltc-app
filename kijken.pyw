@@ -63,11 +63,7 @@ def main(argv=None):
     venster.taakbalk_op_venster(api._venster, TAAKBALK_ID, TITEL, os.path.abspath(__file__), os.path.join(HIER, "static", "ltc.ico"))
     webview.start(icon=os.path.join(HIER, "static", "ltc.ico"))
     from kern import bewerken
-    from kern.bestanden import ACTIE
-    klaar = bewerken.sluit_af(300)                    # 22 dec: eerst de laatste bewerkingen afmaken
-    while not klaar and not ACTIE.vrij(cfg):          # 30 dec: de LTC-app verplaatst nog foto's; daarna is deze aan de beurt
-        klaar = bewerken.sluit_af(300)
-    if not klaar:
+    if not bewerken.sluit_af(300):                    # 22 dec: eerst de laatste bewerkingen afmaken
         print("Niet alle bewerkingen waren op tijd klaar; de originelen zijn ongewijzigd.")
     from kern import beeld
     beeld.sluit_alles()                               # 23 dec: inlezen stopt; gaat de volgende keer verder

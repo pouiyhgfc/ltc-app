@@ -189,7 +189,10 @@ def _opwarmen(app, stop):
     try:
         print("Opwarmen: start (metadata en miniaturen)")
         a = metacache.opwarmen(cfg, stop, bezig)
-        zoeken.bijwerken(cfg, app.ctx.tijdzone_trips(), stop, bezig)   # stippen in de kalender
+        try:
+            zoeken.bijwerken(cfg, app.ctx.tijdzone_trips(), stop, bezig)   # stippen in de kalender
+        except Exception as e:                                   # kapot zoekbestand: LTC Foto's zet het opzij; miniaturen gaan door
+            print(f"Opwarmen: zoekbestand overgeslagen ({type(e).__name__}: {e})")
         b = thumbs_opwarmen(cfg, stop, bezig)
         print(f"Opwarmen: klaar, {a} bestanden gelezen, {b} nieuwe miniaturen, {time.time() - t0:.0f} s"
               + (" (gestopt)" if stop.is_set() else ""))
@@ -519,6 +522,10 @@ def maak_handler(app):
                     _eis_rustig(app)
                     dubbelen.controleer_weg(body.get("paden", []))
                     return self._json(bibliotheek.weggooien(ctx.cfg, [bewerken.vrij(x) for x in body["paden"]], ctx.log))
+                eigen = p == "/api/bib/ongedaan" and not body.get("groep") and not bewerken.groep_vooraan()
+                wachtte = bewerken.voor_ongedaan() if eigen else None   # 22 dec: nog niet opgeslagen bewerking vervalt gewoon, ook tijdens een actie
+                if wachtte:
+                    return self._json({"teruggezet": 0, "overgeslagen": 0, "geannuleerd": wachtte})
                 if p.startswith("/api/bib/"):        # niet schuiven terwijl een actie dezelfde bestanden gebruikt
                     _eis_rustig(app)
                 if p == "/api/bib/verplaats":
@@ -532,9 +539,6 @@ def maak_handler(app):
                     if groep or bewerken.groep_vooraan():
                         groep = bewerken.groep_stop() if not groep else (bewerken.groep_stop(), groep)[1]
                         return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log, groep))
-                    wachtte = bewerken.voor_ongedaan()        # 22 dec: nog niet opgeslagen bewerking vervalt gewoon
-                    if wachtte:
-                        return self._json({"teruggezet": 0, "overgeslagen": 0, "geannuleerd": wachtte})
                     return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log, stap=body.get("stap")))
                 if p == "/api/bib/metadata/huidig":         # 19 dec: wat er nu in zit, voor het paneel
                     return self._json(metadata.huidig(ctx.cfg, ctx.tijdzone_trips(), body.get("paden", [])))

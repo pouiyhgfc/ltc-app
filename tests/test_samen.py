@@ -3,8 +3,8 @@ import json, os, subprocess, sys, threading, time
 import pytest
 import testdata
 import app as appmod
-from kern import bibliotheek, datumcheck, media, sorteren, tripsbijwerken, zoeken
-from kern.bestanden import ACTIE, SLOT, Bezet, lees_json, schrijf_json_atomair, veilig_verplaatsen
+from kern import bewerken, bibliotheek, datumcheck, media, render, sorteren, tripsbijwerken, zoeken
+from kern.bestanden import ACTIE, SLOT, Bezet, lees_json, schrijf_json_atomair, veilig_verplaatsen, waar_naartoe
 from kern.config import STANDAARD
 from test_kijk_api import get, post, q
 
@@ -45,7 +45,7 @@ def foto(cfg, rel, nr=1, tags=()):
 def ander_programma(cfg, code):
     """Echt een tweede proces, zoals de twee apps op de laptop."""
     script = ("import json, sys, time; sys.path.insert(0, %r)\nfrom kern.bestanden import ACTIE, SLOT\nfrom kern import bibliotheek\ncfg = json.loads(%r)\n" % (HIER, json.dumps(cfg))) + code
-    return subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True)
+    return subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
 
 def houd_vast(cfg, naam):
@@ -82,32 +82,105 @@ def test_foto_s_weggooien_wacht_op_een_actie_in_de_andere_app(cfg, apps):
     assert post(url + "/api/bib/weggooien", {"paden": [p]})[0] == 200 and not os.path.exists(p)
 
 
-def test_actie_houdt_beide_sloten_vast(cfg, apps):
-    """Een actie die de bibliotheek alleen leest (Naar telefoon, Back-up) houdt bewerkingen opslaan niet op."""
-    _, a = apps(False)
-    for schuift in (True, False):
-        gezien = {}
+def test_nieuwe_actieknoppen_wachten_ook(cfg, apps):
+    """Toewijzen aan een trip en een nieuwe versie installeren: nooit terwijl het andere venster bezig is."""
+    p = foto(cfg, "2026/a.jpg"); url, _ = apps(False)
+    ander = houd_vast(cfg, "ACTIE")
+    try:
+        for adres, body in (("/api/toewijzen", {"bestanden": [p], "trip": "2026"}), ("/api/versie/installeer", {})):
+            code, r = post(url + adres, body); assert code == 409, (adres, code, r)
+    finally:
+        ander.kill(); ander.wait()
 
-        class Proef:
-            naam, titel = "x", "X"
 
-            def uitvoeren(self, ctx, plan, vg, stop):
-                for n in ("ACTIE", "SLOT"):
-                    k = ander_programma(cfg, f"print({n}.vrij(cfg))"); gezien[n] = k.communicate(timeout=20)[0].strip()
-                return {"gedaan": []}
+def test_actie_begint_pas_als_terugzetten_in_het_andere_venster_klaar_is(cfg, apps):
+    _, a = apps(False); gezien = {}
 
-            def nacontrole(self, ctx, plan, res):
-                return []
-        Proef.schuift = schuift
-        a.taken.taak = a.taken._nieuw(Proef(), "uitvoeren"); a.taken._uitvoeren(Proef(), {"items": []})
-        assert a.taken.taak["fase"] == "klaar", a.taken.taak
-        assert gezien == {"ACTIE": "False", "SLOT": str(not schuift)}
-    assert not a.acties["bijwerken"].schuift and not a.acties["backup"].schuift and a.acties["trips"].schuift
+    class Proef:
+        naam, titel = "x", "X"
+
+        def uitvoeren(self, ctx, plan, vg, stop):
+            gezien.update(slot=SLOT.vrij(cfg), actie=ander_programma(cfg, "print(ACTIE.vrij(cfg))").communicate(timeout=20)[0].strip())
+            return {"gedaan": []}
+
+        def nacontrole(self, ctx, plan, res):
+            return []
+    p = ander_programma(cfg, "with SLOT(cfg):\n    print('vast', flush=True); time.sleep(1.2)\n"); p.stdout.readline()
+    t0 = time.monotonic(); a.taken.taak = a.taken._nieuw(Proef(), "uitvoeren"); a.taken._uitvoeren(Proef(), {"items": []})
+    assert time.monotonic() - t0 > 0.9 and a.taken.taak["fase"] == "klaar"
+    assert gezien == {"slot": True, "actie": "False"}                                                              # bewerkingen opslaan kan tijdens een actie
+
+
+@pytest.mark.parametrize("wat", ["bewerken", "gegevens", "toewijzen"])
+def test_wacht_op_het_andere_programma(cfg, apps, wat):
+    from kern import metadata
+    p = foto(cfg, "2026/a.jpg", 1, ["-DateTimeOriginal=2026:05:01 10:00:00"]); url, a = apps(False)
+    plan = metadata.proef(a.ctx.cfg, [], [p], "2026-05-02", None, None, "", "") if wat == "gegevens" else None
+    doe = {"bewerken": lambda: bewerken.opslaan(cfg, p, {"contrast": 0.3}, a.ctx.log), "gegevens": lambda: metadata.uitvoeren(a.ctx.cfg, plan, a.ctx.log),
+           "toewijzen": lambda: post(url + "/api/toewijzen", {"bestanden": [p], "trip": "2027"})}[wat]
+    klaar, voor = [], media.sha(p)
+    ander = houd_vast(cfg, "SLOT")
+    try:
+        t = threading.Thread(target=lambda: (doe(), klaar.append(1))); t.start(); t.join(2.5)
+        assert not klaar and os.path.exists(p) and media.sha(p) == voor, "schreef terwijl het andere programma met de bibliotheek bezig was"
+    finally:
+        ander.kill(); ander.wait()
+    t.join(30); assert klaar
+
+
+@pytest.mark.parametrize("wanneer", ["in_de_rij", "tijdens", "vlak_ervoor"])
+@pytest.mark.parametrize("ext", ["jpg", "heic"])
+def test_bewerking_volgt_een_foto_die_net_verplaatst_wordt(cfg, monkeypatch, wanneer, ext):
+    if ext == "heic":
+        import pillow_heif; pillow_heif.register_heif_opener()
+    p = os.path.join(cfg["bibliotheek"], "2026", "a." + ext); os.makedirs(os.path.dirname(p)); testdata.plaatje(1).save(p); voor = media.sha(p)
+    log, doel = os.path.join(cfg["werkmap"], "verplaatsingen.tsv"), os.path.join(cfg["bibliotheek"], "2026", "2026-11 Eiland")
+    over = [1]
+
+    def verplaats_eerst(module, naam):                         # de andere app is net op dit moment aan deze foto toe
+        echt = getattr(module, naam)
+
+        def nu(*a, **k):
+            if over:
+                over.pop(); veilig_verplaatsen(p, doel, log)
+            return echt(*a, **k)
+        monkeypatch.setattr(module, naam, nu)
+    verplaats_eerst(*{"in_de_rij": (bewerken, "volg"), "tijdens": (render, "maak"), "vlak_ervoor": (bewerken, "voeg_versie_toe")}[wanneer])
+    bewerken.zet_in_rij(cfg, p, {"contrast": 0.3}, log); assert bewerken.wacht_klaar(60)
+    stand = bewerken.stand(); nieuw = os.path.join(doel, "a.jpg")
+    assert stand["klaar"][-1]["oud"] == p and os.path.samefile(stand["klaar"][-1]["pad"], nieuw), stand
+    assert [f for f in os.listdir(os.path.dirname(p)) if f.startswith("a")] == [] and os.listdir(doel) == ["a.jpg"]    # geen tweede versie
+    assert media.sha(nieuw) != voor and bewerken.zoek(cfg, nieuw)["recept"]["contrast"] == 0.3
+    assert bibliotheek.ongedaan(cfg, None)["teruggezet"] == 1 and media.sha(os.path.join(doel, "a." + ext)) == voor     # en Ctrl+Z werkt daar ook
+
+
+def test_oude_verplaatsing_telt_niet(cfg):
+    log = os.path.join(cfg["werkmap"], "verplaatsingen.tsv"); p = foto(cfg, "2026/a.jpg")
+    b = veilig_verplaatsen(p, os.path.join(cfg["bibliotheek"], "2025"), log)
+    c = veilig_verplaatsen(b, os.path.join(cfg["bibliotheek"], "2024"), log)
+    assert waar_naartoe(log, p, time.time() - 60) == c and waar_naartoe(log, p, time.time() + 60) is None and waar_naartoe(None, p, 0) is None
+
+
+def test_wachtende_bewerking_annuleren_kan_ook_tijdens_een_actie(cfg, apps, monkeypatch):
+    p = foto(cfg, "2026/a.jpg"); url, a = apps(True)
+    monkeypatch.setattr(bewerken, "_start_draad", lambda: None)
+    draad, bewerken._DRAAD[0] = bewerken._DRAAD[0], None
+    monkeypatch.setattr(bewerken, "_werk_een", lambda: time.sleep(0.05) or False)                                   # een draad van een eerdere test pakt hem niet
+    bewerken.zet_in_rij(a.ctx.cfg, p, {"contrast": 0.3}, a.ctx.log)
+    ander = houd_vast(cfg, "ACTIE")
+    try:
+        assert post(url + "/api/bib/ongedaan", {})[1].get("geannuleerd") == p
+    finally:
+        ander.kill(); ander.wait(); bewerken._DRAAD[0] = draad
 
 
 def test_ongedaan_lijst_verliest_niets_met_twee_programmas(cfg):
-    code = "for i in range(20): bibliotheek._bewaar_batch(cfg, [{'van': '%s' + str(i), 'naar': 'x'}])\n"
+    code = "print('klaar', flush=True); sys.stdin.readline()\nfor i in range(20): bibliotheek._bewaar_batch(cfg, [{'van': '%s' + str(i), 'naar': 'x'}])\n"
     ps = [ander_programma(cfg, code % n) for n in "ab"]
+    for p in ps:
+        p.stdout.readline()
+    for p in ps:
+        p.stdin.write("start\n"); p.stdin.flush()                                                                  # echt tegelijk
     assert [p.wait(timeout=60) for p in ps] == [0, 0]
     alle = lees_json(os.path.join(cfg["werkmap"], bibliotheek.BATCHES))
     assert sorted(b[0]["van"] for b in alle) == sorted(n + str(i) for n in "ab" for i in range(20))
@@ -141,8 +214,13 @@ def test_zelfde_dag_in_elk_scherm(cfg, apps, tmp_path):
     assert not tripsbijwerken.maak_plan(ctx.cfg, ctx.trips(), ctx.tijdzone_trips())["items"]                         # Trips bijwerken: staat goed
     assert not a.acties["datums"].proef(ctx, lambda *x: None)["items"]                                              # Datums controleren: ook
     assert [d["dag"] for d in json.loads(get(url + "/api/bib/map?rel=" + q("2026/2026-11 Eiland"))[2])["dagen"]] == ["2026-11-06"]
-    zoeken.bijwerken(ctx.cfg, ctx.tijdzone_trips())
-    assert list(json.loads(get(url + "/api/bib/dagen")[2])) == ["2026-11-06"]
+    r = json.loads(get(url + "/api/zoek?q=" + q("6 november 2026"))[2]); assert "Snapchat-1.mp4" in json.dumps(r), r    # Zoeken
+    foto(cfg, "2026/nieuw.jpg", 3, ["-DateTimeOriginal=2026:12:24 10:00:00"])
+    assert sorted(json.loads(get(url + "/api/bib/dagen")[2])) == ["2026-11-06", "2026-12-24"]                        # kalender, ook wat er net bij kwam
+    for m in ("import", "twijfel"):
+        testdata.video(os.path.join(cfg[m], "Snapchat-2.mp4"), utc="2026-11-05T18:40:00Z")
+    assert sorteren.maak_plan(ctx.cfg, ctx.trips(), tz_trips=ctx.tijdzone_trips())["items"][0]["trip"] == REIS["map"]    # Sorteren
+    assert json.loads(get(url + "/api/twijfel")[2])[0]["voorstel"] == REIS["map"]                                   # Nakijken
 
 
 def test_toewijzen_bewaart_het_origineel_en_zegt_het_als_iets_niet_lukt(cfg, tmp_path):
@@ -155,6 +233,21 @@ def test_toewijzen_bewaart_het_origineel_en_zegt_het_als_iets_niet_lukt(cfg, tmp
     d, _ = media.datum(gedaan[0], media.meta_van(media.exif(cfg["exiftool"], gedaan), gedaan[0]), trips)
     assert d.strftime("%Y-%m-%d %H:%M") == "2026-11-12 12:00"
     assert any("clip.mp4" in fs for _, _, fs in os.walk(cfg["quarantaine"]))                                        # origineel is terug te halen
+
+
+def test_webp_krijgt_een_datum(cfg):
+    p = os.path.join(cfg["bibliotheek"], "2026", "IMG_20260929_120000.webp"); os.makedirs(os.path.dirname(p)); testdata.plaatje(3).save(p)
+    plan = datumcheck.controleer(cfg, []); assert plan["items"][0]["categorie"] == "auto_meta"
+    r = datumcheck.voer_auto_uit(cfg, plan, lambda *a: None, threading.Event(), None)
+    assert len(r["gedaan"]) == 1 and not r["fouten"] and not datumcheck.controleer(cfg, [])["items"]
+
+
+def test_kapot_zoekbestand_houdt_miniaturen_niet_tegen(cfg, apps, monkeypatch):
+    foto(cfg, "2026/a.jpg"); _, a = apps(False)
+    with open(os.path.join(cfg["werkmap"], "zoek.sqlite"), "wb") as f:
+        f.write(b"kapot" * 999)
+    monkeypatch.setattr(appmod, "MIN_PAUZE", 0); appmod._LAATST_GEVRAAGD[0] = 0
+    appmod._opwarmen(a, threading.Event()); assert len(os.listdir(os.path.join(cfg["werkmap"], "thumbs"))) == 1
 
 
 def test_albums_en_whatsapp_overal_hetzelfde(cfg):

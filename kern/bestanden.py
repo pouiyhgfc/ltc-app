@@ -30,7 +30,11 @@ class Slot:
             finally:
                 self._diep -= 1
                 if not self._diep:
-                    os.close(self._f)                        # sluiten geeft het slot vrij
+                    if os.name == "nt":                      # zelf vrijgeven: na alleen sluiten kan Windows dat iets later doen
+                        import msvcrt
+                        with contextlib.suppress(OSError):
+                            msvcrt.locking(self._f, msvcrt.LK_UNLCK, 1)
+                    os.close(self._f)
                     self._f = None
         finally:
             self._draad.release()
@@ -63,7 +67,7 @@ class Slot:
 
 
 SLOT = Slot("bibliotheek.slot")          # wie bestanden in de bibliotheek verplaatst, vervangt of terugzet
-ACTIE = Slot("actie.slot")               # er loopt een actie uit de LTC-app (ook als die de bibliotheek alleen leest)
+ACTIE = Slot("actie.slot")               # er loopt een actie uit de LTC-app. Bewerkingen opslaan wacht hier niet op (bewerken._plaats)
 
 
 def vrije_naam(pad):
@@ -81,6 +85,20 @@ def log_regel(log, src, dst, wat="verplaatst"):
         return
     with _log_lock, open(log, "a", encoding="utf-8") as f:
         f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}\t{wat}\t{src}\t{dst}\n")
+
+
+def waar_naartoe(log, pad, sinds):
+    """Waar staat dit bestand nu, volgens het logboek van verplaatsingen vanaf `sinds`? None als het niet verplaatst is."""
+    nu, k = None, lambda p: os.path.normcase(os.path.realpath(p))
+    try:
+        with open(log, encoding="utf-8") as f:
+            for r in f:
+                d = r.rstrip("\n").split("\t")
+                if len(d) == 4 and d[1] == "verplaatst" and d[0] >= f"{datetime.fromtimestamp(sinds):%Y-%m-%d %H:%M:%S}" and k(d[2]) == k(nu or pad):
+                    nu = d[3]
+    except (OSError, TypeError):
+        pass
+    return nu
 
 
 def veilig_verplaatsen(src, doelmap, log=None, naam=None):

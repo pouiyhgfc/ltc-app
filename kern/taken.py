@@ -29,7 +29,6 @@ class Actie:
     titel = ""
     uitleg = ""
     nodig_telefoon = False
-    schuift = True           # verandert bestanden in de bibliotheek: LTC Foto's wacht dan met bewerkingen opslaan
 
     def vereisten(self, ctx):
         return []
@@ -215,11 +214,15 @@ class Taakbeheer:
             self._zet(fase="fout", melding=self._melding_fout("proefdraaien", e))
 
     def _uitvoeren(self, actie, plan):
-        try:
-            with ACTIE(self.ctx.cfg), SLOT(self.ctx.cfg) if actie.schuift else contextlib.nullcontext():
-                self._uitvoeren_met_slot(actie, plan)
-        except OSError as e:                    # alleen het slot zelf: er is dan nog niets begonnen
-            self._zet(fase="fout", melding=f"Kon niet beginnen: {e}. Er is niets veranderd.")
+        with contextlib.ExitStack() as st:
+            try:
+                st.enter_context(ACTIE(self.ctx.cfg))       # vanaf nu weigert het andere venster weggooien, verplaatsen en Ctrl+Z
+                with SLOT(self.ctx.cfg):                     # en wat daar al liep, is eerst klaar
+                    pass
+            except OSError as e:
+                self._zet(fase="fout", melding=f"Kon niet beginnen: {e}. Er is niets veranderd.")
+                return
+            self._uitvoeren_met_slot(actie, plan)
 
     def _uitvoeren_met_slot(self, actie, plan):
         _wakker(True)

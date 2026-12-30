@@ -5,7 +5,7 @@ import contextlib, os, shutil, tempfile, threading, time, uuid
 from collections import OrderedDict, deque
 from datetime import timedelta
 from . import bibliotheek as bb, kijken, media, render
-from .bestanden import lees_json, schrijf_json_atomair, veilig_kopieren, veilig_verplaatsen, vrije_naam
+from .bestanden import lees_json, schrijf_json_atomair, veilig_kopieren, veilig_verplaatsen, vrije_naam, waar_naartoe
 from .render import is_neutraal, schoon
 
 MAP = "bewerkingen"
@@ -136,13 +136,20 @@ def _opzij(cfg, pad, sha, map_, log):
     return dst
 
 
+class Verhuisd(RuntimeError):
+    """De foto staat niet meer op deze plek: de LTC-app heeft hem net verplaatst."""
+
+
 def _zet_neer(bron, doel):
     """bron -> doel.ltcbewerk.part -> doel, in één stap. De aanroeper heeft al een kopie van wat er stond."""
     part = doel + ".ltcbewerk.part"
     shutil.copy2(bron, part)
-    if os.path.getsize(part) != os.path.getsize(bron) or not media.vervang(part, doel):
+    weg = not os.path.isfile(doel)                           # vlak ervoor kijken: nooit een tweede versie op de oude plek zetten
+    if weg or os.path.getsize(part) != os.path.getsize(bron) or not media.vervang(part, doel):
         with contextlib.suppress(OSError):
             os.remove(part)                                  # eigen tijdelijke kopie
+        if weg:
+            raise Verhuisd(f"{os.path.basename(doel)} is ondertussen verplaatst; de bewerking is niet opgeslagen")
         raise RuntimeError(f"{os.path.basename(doel)} is in gebruik door een ander programma; er is niets veranderd")
 
 
@@ -190,7 +197,9 @@ def opslaan(cfg, pad, recept, log, groep=None):
 def _plaats(cfg, pad, sha, nieuw_best, z, r, meta, log, groep=None):
     ext = os.path.splitext(nieuw_best)[1]
     with bb.SLOT(cfg):                                       # niet tegelijk met weggooien, verplaatsen of Ctrl+Z
-        if not os.path.isfile(pad) or media.sha(pad) != sha:
+        if not os.path.isfile(pad):
+            raise Verhuisd("Deze foto is ondertussen verplaatst; de bewerking is niet opgeslagen")
+        if media.sha(pad) != sha:
             raise RuntimeError("Deze foto is ondertussen veranderd of verplaatst; de bewerking is niet opgeslagen")
         is_orig = not z or media.sha(z["origineel"]) == sha
         kopie = z["origineel"] if z and is_orig else _opzij(cfg, pad, sha, ORIGINEEL if is_orig else TUSSEN, log)
@@ -202,7 +211,12 @@ def _plaats(cfg, pad, sha, nieuw_best, z, r, meta, log, groep=None):
         else:                                                # HEIC <-> JPG: andere naam, de oude pas daarna weg
             stam = os.path.splitext(os.path.basename(z["origineel"] if is_neutraal(r) and z else pad))[0]
             doel = veilig_kopieren(nieuw_best, vrije_naam(os.path.join(os.path.dirname(pad), stam + ext)), log)
-            veilig_verplaatsen(pad, os.path.join(cfg["quarantaine"], TUSSEN, _rel_map(cfg, pad)), log)
+            opzij = os.path.join(cfg["quarantaine"], TUSSEN, _rel_map(cfg, pad))
+            try:
+                veilig_verplaatsen(pad, opzij, log)
+            except FileNotFoundError:                        # net verplaatst: de nieuwe versie niet op de oude plek laten staan
+                veilig_verplaatsen(doel, opzij, log)
+                raise Verhuisd("Deze foto is ondertussen verplaatst; de bewerking is niet opgeslagen") from None
         st = {"soort": "bewerk", "pad": doel, "kopie": kopie, "terug": pad}
         if groep:                                            # sha: terugzetten slaat over wat je daarna zelf nog hebt veranderd
             st.update(groep=groep, sha=media.sha(nieuw_best), tijd=int(time.time()))
@@ -269,6 +283,7 @@ def frame(cfg, pad, sec, log, trips=()):
 
 _COND = threading.Condition()
 _RIJ = OrderedDict()                                         # sleutel -> (cfg, pad, recept, log, naam, groep)
+_SINDS = {}                                                  # sleutel -> wanneer hij in de rij kwam
 _BEZIG = {}                                                  # hooguit één: sleutel -> recept
 _KLAAR, _FOUTEN = deque(maxlen=50), deque(maxlen=50)
 _HERNOEMD = {}                                               # a.heic -> a.jpg, voor vragen met de oude naam
@@ -325,6 +340,7 @@ def zet_in_rij(cfg, pad, recept, log, naam=None, nr=None):
         _CONCEPT["werk"] = None
         _RIJ.pop(_k(pad), None)                               # nieuwste telt
         _RIJ[_k(pad)] = (cfg, pad, r, log, naam or pad, None)
+        _SINDS[_k(pad)] = time.time()
         _start_draad()
 
 
@@ -354,12 +370,21 @@ def _werk_een():
             return False
         k = next((k for k, w in _RIJ.items() if not w[5]), None) or next(iter(_RIJ))       # wat je zelf net deed gaat voor
         cfg, pad, r, log, naam, groep = _RIJ.pop(k)
+        sinds = _SINDS.pop(k, time.time())
         _BEZIG[k] = r
         _GROEP["nu"] = groep
     uit = fout = None
     try:
-        pad = volg(pad)
-        uit = opslaan(cfg, pad, r, log, groep)["pad"]
+        for nog in (2, 1, 0):                                 # 30 dec: verplaatst een actie in de LTC-app hem net, dan daar opslaan
+            pad = volg(pad)
+            if not os.path.isfile(pad):
+                pad = waar_naartoe(log, pad, sinds) or pad
+            try:
+                uit = opslaan(cfg, pad, r, log, groep)["pad"]
+                break
+            except Exception:
+                if not nog or os.path.isfile(pad):
+                    raise
     except Exception as e:
         fout = str(e) if isinstance(e, (ValueError, RuntimeError)) else f"{type(e).__name__}: {e}"
         print(f"Bewerken mislukt: {pad}: {fout}")
@@ -372,7 +397,8 @@ def _werk_een():
             if groep == _GROEP["id"]:
                 _GROEP["fout" if fout else "klaar"] += 1
         elif fout is None:
-            _KLAAR.append({"nr": _TELLER[0], "oud": naam, "pad": os.path.join(os.path.dirname(naam), os.path.basename(uit))})
+            zelfde = _k(os.path.dirname(uit)) == _k(os.path.dirname(naam))        # schrijfwijze van het scherm houden, tenzij verhuisd
+            _KLAAR.append({"nr": _TELLER[0], "oud": naam, "pad": os.path.join(os.path.dirname(naam), os.path.basename(uit)) if zelfde else uit})
         else:
             _FOUTEN.append({"nr": _TELLER[0], "pad": naam, "fout": fout})
         _BEZIG.clear()
@@ -465,6 +491,7 @@ def groep_start(cfg, werk, log):
         for k, w in rij.items():
             if k not in _RIJ and k not in _BEZIG:             # daar ben je zelf net mee bezig
                 _RIJ[k] = (*w, id_)
+                _SINDS[k] = time.time()
                 _GROEP["totaal"] += 1
         _start_draad()
     return id_

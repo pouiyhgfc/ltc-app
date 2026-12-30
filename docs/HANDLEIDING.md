@@ -96,7 +96,8 @@ LTC Foto's begint altijd in **bekijken**: bladeren, zoeken, zoomen, diavoorstell
 
 Klik op **Editor** (rechtsboven) voor de rest: weggooien, bewerken, draaien, de filmstrip en Openen in Verkenner. Op elke foto zie je dan ook wat er in het bestand zelf staat: een kalendertje voor de datum, een speldje voor de plaats. Geen icoontje betekent dat het ontbreekt. **Klaar** brengt je terug naar bekijken.
 
-De LTC-app en LTC Foto's mogen tegelijk open staan. Loopt er in de LTC-app een actie, dan wacht LTC Foto's daarop. Kom je terug in een van
+De LTC-app en LTC Foto's mogen tegelijk open staan. Loopt er in de LTC-app een actie, dan kun je in LTC Foto's
+zolang niets weggooien of verplaatsen; bekijken en bewerken gaan gewoon door. Kom je terug in een van
 de twee vensters, dan zie je meteen wat er in de andere is veranderd. **Ctrl+Z** draait de laatste stap terug; was die in de andere app, dan vraagt
 hij dat eerst en druk je nog een keer.
 

@@ -110,7 +110,7 @@ def _zet_datum(cfg, p, moment, tz_trips, log):
     if media.rel(os.path.realpath(p), os.path.realpath(cfg["bibliotheek"])).startswith(".."):
         return "staat niet in de bibliotheek"
     if os.path.splitext(p)[1].lower() not in datumherstel.SCHRIJFBAAR:
-        return "in dit soort bestand kan de app geen datum zetten"
+        return "in dit soort bestand kan de app geen datum zetten; kies 'Datum laten staan'"
     ok, melding = datumherstel.zet_een(cfg, p, moment, datumherstel.tz_voor(tz_trips, moment[:10]), log)
     return "" if ok else melding
 
