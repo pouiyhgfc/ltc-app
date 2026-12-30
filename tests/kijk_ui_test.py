@@ -106,7 +106,7 @@ def test_mappen_en_raster(page):
     assert page.evaluate("() => document.activeElement.dataset.pad") == pad_tweede
     page.keyboard.press("Enter")
     expect(page.locator("#groot")).to_be_visible()
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
     page.reload()
     expect(page.locator(".kfoto").first).to_be_visible(timeout=15000)
@@ -240,7 +240,7 @@ def test_zoeken(page, cfg):
     page.keyboard.press("Control+z")
     expect(page.locator("#teller")).to_have_text("1 van 3", timeout=10000)
     expect(n_map).to_have_text(str(voor))
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
     # volgorde omdraaien
     eerste = page.locator("#raster .kfoto").first.get_attribute("data-pad")
@@ -314,7 +314,7 @@ def test_zoeken_beeld(page, cfg):
         page.keyboard.press("i")
         expect(page.locator("#info")).to_contain_text("Kassa 3 · Totaal 2580 yen")
         page.keyboard.press("i")
-        page.keyboard.press("Escape")
+        page.locator("#terug").click()
         page.locator("#zoek").fill("2 strand")
         expect(page.locator(".kzoekregel", has_text="Tellen lukt niet")).to_have_count(1)
         page.locator("#zoekwis").click()
@@ -364,7 +364,7 @@ def test_groot_zoom_en_extras(page):
     page.wait_for_function("t => document.querySelector('#teller').innerText !== t", arg=t1, timeout=10000)
     assert page.locator("#strip button.aan").count() == 1
     # I, R, H, ?, S
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     heic.click()
     page.wait_for_function("() => { const i = document.querySelector('#podium img.kbeeld'); return i && i.complete && i.naturalWidth > 0; }", timeout=10000)
     page.keyboard.press("i")
@@ -411,7 +411,7 @@ def test_groot_zoom_en_extras(page):
     page.keyboard.press("Escape")
     page.wait_for_function("() => !document.querySelector('#groot').classList.contains('vol')", timeout=5000)
     expect(page.locator("#groot")).to_be_visible()
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
 
 
@@ -524,7 +524,7 @@ def test_bewerk_foto(page, cfg):
     assert all(abs(herstel_schijf[i] - orig_schijf[i]) <= 3 for i in range(3)), (orig_schijf, herstel_schijf)
 
     # HEIC krijgt nieuw .jpg-pad in items en raster
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     heic = page.locator('.kfoto[data-pad$="heic-test.heic"]')
     expect(heic).to_have_count(1, timeout=10000)
     heic.click()
@@ -546,7 +546,7 @@ def test_bewerk_foto(page, cfg):
     page.screenshot(path=os.path.join(SHOTS, "kijk-560.png"))
     page.screenshot(path=os.path.join(TMP, "kijk_bewerk_smal.png"))
     page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
     page.set_viewport_size({"width": 1280, "height": 820})
 
@@ -662,7 +662,7 @@ def test_bewerk_auto_en_schuiven(page, cfg):
     page.wait_for_timeout(250)
     page.keyboard.press("Escape")
     expect(page.locator("#bewerkpaneel")).to_be_hidden()
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
 
 
@@ -759,7 +759,7 @@ def test_bewerk_bijsnijden(page, cfg):
         gem = np.asarray(im.convert("RGB")).mean(axis=(0, 1))
     assert w > h and abs(w - 200) <= 2 and abs(h - 100) <= 2, (w, h)
     assert gem[0] > 180 and gem[2] < 90, gem
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
 
 
@@ -828,7 +828,7 @@ def test_bewerk_video(page, cfg):
     page.keyboard.press("Control+z")
     expect(page.locator('.kfoto[data-pad*="bewerk-video (beeld "]')).to_have_count(0, timeout=15000)
     assert not os.path.exists(frame_pad), "Ctrl+Z haalde het opgeslagen beeld niet weg"
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
 
 
@@ -906,7 +906,7 @@ def test_bewerk_lastig(page, cfg):
     page.keyboard.press("e"); page.keyboard.press("Tab"); page.wait_for_timeout(150)
     page.keyboard.press("e")                                                # E terwijl de panelen verborgen zijn: paneel moet zichtbaar worden
     expect(page.locator("#b-belichting")).to_be_visible()
-    page.keyboard.press("Escape"); page.keyboard.press("Escape")
+    page.keyboard.press("Escape"); page.locator("#terug").click()
 
 
 def test_weggooien_en_map(page, cfg):
@@ -943,10 +943,10 @@ def test_weggooien_en_map(page, cfg):
     expect(page.locator("#toast")).to_contain_text("teruggezet")
     assert os.path.exists(pad_jpg), "Ctrl+Z zette het bestand niet terug"
     assert page.locator(".kfoto").count() == n0
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     # raster: Ctrl+klik kiest meer, Delete gooit weg, Ctrl+Z terug
     kn = page.locator(".kfoto")
-    kn.nth(0).click(); page.keyboard.press("Escape")
+    kn.nth(0).click(); page.locator("#terug").click()
     kn.nth(1).click(modifiers=["Control"])
     assert page.locator(".kfoto.sel").count() == 2
     page.keyboard.press("Delete")
@@ -998,7 +998,7 @@ def test_videos(page):
     expect(page.locator(".vtip")).to_be_visible()
     assert ":" in page.locator(".vtip").inner_text()
     page.screenshot(path=os.path.join(TMP, "kijk_video.png"))
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
     # HEVC -> omzetten
     page.locator('.kfoto[data-pad$="hevc-test.mp4"]').click()
@@ -1006,7 +1006,7 @@ def test_videos(page):
     expect(page.locator("#podium")).to_contain_text("Deze video kan dit venster niet direct afspelen.")
     page.locator("#omzetten").click()
     page.wait_for_function("() => { const v = document.querySelector('#podium video'); return v && v.videoWidth > 0; }", timeout=60000)
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
 
 
@@ -1098,9 +1098,11 @@ def test_naar_map(page, cfg):
     page.keyboard.press("Enter")
     expect(page.locator("#toast")).to_contain_text("1 bestand naar Bergen", timeout=10000)
     expect(page.locator("#teller")).to_have_text("1 van 5")                        # de volgende foto komt in beeld
+    page.route("**/api/trips", lambda r: (time.sleep(0.8), r.continue_()))              # trage tripcontrole: een snelle tweede M, Enter mag niet verloren gaan
     page.keyboard.press("m"); expect(page.locator(".kmapregel").first).to_contain_text("Bergen"); page.keyboard.press("Enter")   # laatst gebruikte map: M, Enter
     expect(page.locator("#teller")).to_have_text("1 van 4", timeout=10000); page.keyboard.press("m"); page.keyboard.press("Enter")
-    expect(page.locator("#teller")).to_have_text("1 van 3", timeout=10000); page.keyboard.press("Escape")
+    expect(page.locator("#teller")).to_have_text("1 van 3", timeout=10000); page.unroute("**/api/trips"); page.locator("#terug").click()
+    page.wait_for_function("() => !document.querySelector('#naarmap').disabled", timeout=10000)
     expect(kn).to_have_count(3); assert len(er("2026/Bergen")) == 3, er("2026/Bergen")
     expect(page.locator('.kmap[title="2026/Bergen"] .n')).to_have_text("3")
     page.keyboard.press("Control+z"); expect(kn).to_have_count(4, timeout=10000); assert len(er("2026/Bergen")) == 2
@@ -1111,7 +1113,7 @@ def test_naar_map(page, cfg):
     expect(page.locator(".knaarmap")).to_have_count(0); expect(page.locator("#groot")).to_be_visible()
     page.locator("#naarmap").click(); page.keyboard.press("Enter")
     expect(page.locator("#teller")).to_have_text("1 van 2", timeout=10000)          # de volgende komt in beeld
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     page.locator("#zoek").fill("Bergen"); expect(kn).to_have_count(4, timeout=20000)
     kn.nth(0).click(); expect(page.locator("#groot")).to_be_visible()
     page.keyboard.press("m"); page.locator(".knaarmap input").fill("sorteertest"); page.keyboard.press("Enter")
@@ -1123,7 +1125,27 @@ def test_naar_map(page, cfg):
     kn.nth(0).click(); page.locator("#naarmap").click()
     page.locator(".knaarmap input").fill(r["map"]); page.keyboard.press("Enter")
     expect(page.locator("#toast")).to_contain_text("buiten deze trip", timeout=10000)
-    page.keyboard.press("Escape"); page.keyboard.press("Control+z"); expect(kn).to_have_count(3, timeout=10000)
+    page.locator("#terug").click(); page.keyboard.press("Control+z"); expect(kn).to_have_count(3, timeout=10000)
+
+
+def test_esc_editor(page):
+    """30 dec: Esc zet de editor uit, steeds één stap tegelijk; daarna doet Esc weer wat hij altijd deed."""
+    knop, groot, raster = page.locator("#editorgroot"), page.locator("#groot"), page.locator("#editorknop")
+    esc = lambda: page.keyboard.press("Escape")
+    uit = lambda: page.evaluate("() => !document.body.classList.contains('editor')")
+    page.locator('.kmap[title="2026"]').click(); expect(page.locator(".kfoto").first).to_be_visible(timeout=20000)
+    if uit(): raster.click()
+    page.locator(".kfoto").nth(1).click(modifiers=["Control"]); expect(page.locator(".kfoto.sel")).to_have_count(1)
+    esc(); expect(raster).to_have_text("Editor"); assert uit(); expect(page.locator(".kfoto.sel")).to_have_count(0)
+    raster.click(); page.keyboard.press("?"); expect(page.locator("#helpdialoog")).to_be_visible()
+    esc(); expect(page.locator("#helpdialoog")).to_be_hidden(); assert not uit(), "Esc hoort eerst het venster te sluiten"
+    page.locator(".kfoto:not(.video)").first.click(); expect(groot).to_be_visible(); teller = page.locator("#teller").inner_text()
+    page.keyboard.press("e"); expect(page.locator("#bewerkpaneel")).to_be_visible()
+    esc(); expect(page.locator("#bewerkpaneel")).to_be_hidden(); assert not uit()       # 1: bewerken dicht
+    esc(); expect(knop).to_have_text("Editor"); assert uit()                             # 2: editor uit, zelfde foto blijft staan
+    expect(groot).to_be_visible(); assert page.locator("#teller").inner_text() == teller
+    esc(); expect(groot).to_be_hidden()                                                  # 3: terug naar het raster
+    raster.click()
 
 
 def test_grote_map(page):
@@ -1142,7 +1164,7 @@ def test_grote_map(page):
         page.keyboard.press("ArrowRight")
     assert page.evaluate("() => document.querySelector('#strip button') === window._stripRef"), "filmstrip werd herbouwd"
     assert page.locator("#teller").inner_text() == "156 van 310"
-    page.keyboard.press("Escape")
+    page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()
     print(f"grote map (310 foto's, 6 dagen): geladen in {duur:.2f} s; content-visibility=auto; filmstrip hergebruikt")
 
@@ -1185,6 +1207,7 @@ def route(pw, poort):
     test_weggooien_en_map(page, cfg)
     test_autogroep(page, cfg)
     test_naar_map(page, cfg)
+    test_esc_editor(page)
     test_grote_map(page)
     test_smal_venster(page)
     assert not los, "iconen komen uit de pagina zelf; los ophalen laat ze even verdwijnen"

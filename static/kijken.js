@@ -76,7 +76,9 @@ function zetEditor(aan) {
     const k = $(id);
     k.setAttribute("aria-pressed", String(editor));
     k.replaceChildren(icoon(editor ? "check" : "potlood", 18), editor ? "Klaar" : "Editor");
+    k.title = editor ? "Editor uit (Esc)" : "Foto's aanpassen, weggooien en nakijken";
   }
+  $("terug").title = editor ? "Terug naar raster" : "Terug naar raster (Esc)";
   if (editor) { $("toast").hidden = true; tekenMeta(); if (groot()) tekenStrip(); }
   else {
     if (Bewerk.actief) { Bewerk.verlaat(); toonGroot(index); }
@@ -880,6 +882,7 @@ function verwerkToets(e) {
   if (!groot()) {
     if (k.toLowerCase() === "m" && sel.size) { e.preventDefault(); if (alleenEditor()) NaarMap.open(items.filter((it) => sel.has(it.pad))); return; }
     if (k === "Escape" && $("kijkapp").classList.contains("mappen-open")) { e.preventDefault(); zetZijbalk(false); return; }
+    if (k === "Escape" && editor) { e.preventDefault(); zetEditor(false); return; }         // 30 dec: Esc zet de editor uit
     if (k === "Escape" && Zoek.actief) { e.preventDefault(); Zoek.sluit(true); return; }
     if ((k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown") && beweegRasterFocus(k)) { e.preventDefault(); return; }
     if (k === "Delete") {
@@ -896,7 +899,7 @@ function verwerkToets(e) {
   const acties = {
     ArrowRight: () => toonGroot(index + 1),
     ArrowLeft: () => toonGroot(index - 1),
-    Escape: () => { if (diaAan) schakelDia(false); else if (isVol()) schakelVolscherm(false); else sluitGroot(); },
+    Escape: () => { if (diaAan) schakelDia(false); else if (isVol()) schakelVolscherm(false); else if (editor) zetEditor(false); else sluitGroot(); },
     "+": () => zoomOp(zoom.z * 1.25, 0, 0),
     "=": () => zoomOp(zoom.z * 1.25, 0, 0),
     "-": () => zoomOp(zoom.z * 0.8, 0, 0),
@@ -1008,18 +1011,20 @@ Bewerk.init({
   zetVolume: (v) => { volume = v; opslag.schrijf("vol", volume); },
 });
 
+let mapRij = Promise.resolve();
 NaarMap.init({
   toast, opslag,
   boom: () => boom,
   open: () => open,
   magSlepen: () => editor && !bezig,
   bijSlepen: (pad) => (sel.size > 1 && sel.has(pad) ? gekozen() : items.filter((it) => it.pad === pad)),
-  bezig: async (doe) => {
-    if (bezig) return;
+  bezig: (doe) => (mapRij = mapRij.then(async () => {                    // snel achter elkaar M, Enter: op volgorde, nooit stil overslaan
+    while (bezig) await new Promise((r) => setTimeout(r, 40));
     clearTimeout(voorlaadTimer); zetActieBezig(true);
     try { await doe(); } catch (e) { toast(e.message || "In een map zetten lukte niet."); }
     finally { zetActieBezig(false); }
-  },
+  })),
+  inBeeld: (it) => items.some((x) => x.pad === it.pad),
   klaar: async (paden, map) => {
     try { boom = await API.get("/api/bib/boom"); } catch (e) { /* aantallen later */ }
     if (open) { if (map !== open) haalUitBeeld(paden); else await openMap(open); }

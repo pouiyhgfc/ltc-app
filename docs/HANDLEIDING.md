@@ -115,7 +115,7 @@ dan gaat hij de volgende keer verder. In het zoekveld zie je hoe ver hij is, met
 `zoeken-beeld-installeren.bat` (ongeveer 1 GB).
 
 Onder de balk zie je hoe hij je opdracht begreep; klik op een kruisje om dat stuk weg te halen. **Ook tonen** voegt foto's zonder
-locatie toe die op dezelfde dagen zijn gemaakt of ontvangen (stippellijn). **Esc** wist en brengt je terug naar je map.
+locatie toe die op dezelfde dagen zijn gemaakt of ontvangen (stippellijn). **Esc** wist en brengt je terug naar je map. Staat **Editor** aan, dan gaat **Esc** één stap terug: eerst bewerken dicht, dan Editor uit.
 Zoeken verandert niets aan je foto's. Het zoekbestand (`data/zoek.sqlite`) mag weg: het wordt vanzelf opnieuw gemaakt.
 
 ## LTC Foto's: foto's en video's bewerken

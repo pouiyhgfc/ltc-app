@@ -24,9 +24,10 @@ const NaarMap = (() => {
   }
 
   async function zet(lijst, doel) {                      // doel: {rel} of {ouder, naam}
-    if (!lijst.length) return;
-    const n = lijst.length, wat = n === 1 ? "1 bestand" : `${n} bestanden`;
     await h.bezig(async () => {
+      lijst = lijst.filter(h.inBeeld);                   // stond nog in de rij, maar is intussen al verplaatst
+      const n = lijst.length, wat = n === 1 ? "1 bestand" : `${n} bestanden`;
+      if (!n) return;
       const r = await API.post("/api/bib/verplaats", { paden: lijst.map((it) => it.pad), doel: doel.rel, nieuw: doel.naam ? doel : null });
       trips = null;
       if (!r.gedaan) return h.toast("Staat al in deze map.");
