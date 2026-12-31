@@ -137,7 +137,8 @@ function tekenMappen() {
     if (dicht) return [kop];
     return [kop, ...perJaar.get(j).map((b) => el("button", {
       class: "kmap" + (b.rel === open ? " aan" : "") + (b.n === 0 ? " leegmap" : ""),
-      type: "button", title: b.rel, onclick: () => openMap(b.rel),
+      type: "button", title: b.rel, onclick: (e) => { if (e.detail < 2) openMap(b.rel); },          // dubbelklik is één keer openen
+     
     },
     el("span", { style: `padding-left:${Math.max(0, b.rel.split("/").length - 2) * 12}px` },
       mapLabel(b.rel)),
@@ -145,20 +146,26 @@ function tekenMappen() {
   }));
 }
 
+const mapWissel = VorigeMap();
+let openNr = 0, terugNaar = null;                                      // map waar je net uit kwam: plek en selectie, tot hij getekend is
 async function openMap(rel, naTonen) {
   Zoek.sluit(false);
-  open = bron = rel; sel = new Set();
+  const zelfde = open === rel, terug = mapWissel(open, rel, terugNaar ? terugNaar.plek : onthoudPlek($("raster"), ".kdagblok", ".kfoto"), sel);
+  if (!zelfde) terugNaar = terug;
+  open = bron = rel; sel = new Set(terugNaar ? terugNaar.sel : []);
   if (ingeklapt.delete(rel.split("/")[0])) opslag.schrijf("jaren_dicht", [...ingeklapt]);
   tekenMappen();
   opslag.schrijf("map", rel);
   if (window.matchMedia("(max-width: 760px)").matches) zetZijbalk(false);
   vul($("raster"), legeStaat("foto", "Map wordt geladen…", 36));
-  const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
-  if (open !== rel) return;
+  const nr = ++openNr, m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
+  if (open !== rel || nr !== openNr) return;                           // intussen een andere map, of dezelfde nog eens: alleen de laatste tekent
   dagen = m.dagen.map((d) => ({ ...d, items: d.items.map((it) => ({ ...it, dag: d.dag })) }));
   items = dagen.flatMap((d) => d.items);
+  const plek = terugNaar && terugNaar.plek; terugNaar = null;
+  if (sel.size) { const er = new Set(items.map((it) => it.pad)); sel = new Set([...sel].filter((p) => er.has(p))); }
   tekenRaster();
-  if (naTonen) naTonen();
+  if (naTonen) naTonen(); else if (plek) plek();
 }
 
 // ---------- raster ----------
@@ -971,7 +978,7 @@ Zoek.init({
   toast, opslag,
   isGroot: groot,
   toonResultaat: toonZoekresultaat,
-  begint: () => { if (open) voorZoeken = { map: open, y: $("raster").scrollTop }; open = null; sel = new Set(); tekenMappen(); },
+  begint: () => { if (open) voorZoeken = { map: open, y: $("raster").scrollTop }; mapWissel(open, null, open && onthoudPlek($("raster"), ".kdagblok", ".kfoto"), sel); open = null; sel = new Set(); tekenMappen(); },
   terug: () => {                                                       // Esc of leeg veld: terug naar de map en plek van voor het zoeken
     const v = voorZoeken; voorZoeken = null;
     if (v && boom.some((b) => b.rel === v.map)) { openMap(v.map, () => { $("raster").scrollTop = v.y; }); return; }

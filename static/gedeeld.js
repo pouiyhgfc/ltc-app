@@ -29,6 +29,18 @@ function icoon(naam, maat = 20, label) {
   u.setAttribute("href", "#i-" + naam); s.append(u);
   return s;
 }
+// 31 dec: per ongeluk een andere map aangeklikt? Binnen 10 s terug = zelfde plek en zelfde selectie. Onthoudt alleen de map waar je net uit komt.
+// wissel(van, naar, plek, sel): bij elke mapwissel aanroepen vóór het tekenen; geeft { plek, sel } terug als `naar` die vorige map is, anders null.
+function VorigeMap(duur = 10000) {
+  let vorige = null;
+  return (van, naar, plek, sel) => {
+    if (van === naar) return null;                       // zelfde map opnieuw laden is geen wissel
+    const terug = vorige && vorige.map === naar && Date.now() < vorige.tot ? vorige : null;
+    vorige = van ? { map: van, plek, sel, tot: Date.now() + duur } : null;
+    return terug;
+  };
+}
+
 // 30 dec: Ctrl+Z. Was de laatste stap in de andere app, dan komt er eerst een vraag terug (r.vraag); binnen 15 s nog een keer = ja.
 let _ongedaanStap = null, _ongedaanTot = 0;
 async function ongedaanMaken() {

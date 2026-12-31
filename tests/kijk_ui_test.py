@@ -1169,6 +1169,32 @@ def test_grote_map(page):
     print(f"grote map (310 foto's, 6 dagen): geladen in {duur:.2f} s; content-visibility=auto; filmstrip hergebruikt")
 
 
+VORIGE_ZICHT = """([bak, foto]) => { const v = document.querySelector(bak), r = v.getBoundingClientRect(); return [...v.querySelectorAll(foto)].filter((f) => {
+    const b = f.getBoundingClientRect(); return b.top >= r.top + 5 && b.bottom <= r.bottom - 5; }).map((f) => [f.dataset.pad, Math.round(f.getBoundingClientRect().top)]); }"""
+
+
+def test_vorige_map(page, grote, andere, derde, bak, foto, gekozen):
+    """31 dec: per ongeluk een andere map: binnen 10 s terug = zelfde plek en selectie. Alleen de laatste map; daarna vergeten. Werkt voor beide apps."""
+    zicht = lambda: page.evaluate(VORIGE_ZICHT, [bak, foto]); top = lambda: page.locator(bak).evaluate("e => e.scrollTop")
+    def naar(m, n=None):
+        page.locator(m).click(); expect(page.locator(f"{bak} {foto}").first).to_be_visible(timeout=20000)
+        if n: expect(page.locator(f"{bak} {foto}")).to_have_count(n, timeout=20000)
+        page.wait_for_timeout(350)
+    def plek():
+        page.locator(bak).evaluate("e => { e.scrollTop = e.scrollHeight * .6; }"); page.wait_for_timeout(500); z = zicht(); assert len(z) >= 4 and top() > 500; return z
+    def zelfde(voor):
+        nu = dict(zicht()); goed = [p for p, t in voor if p in nu and abs(nu[p] - t) <= 3]; assert len(goed) == len(voor), f"{len(goed)} van {len(voor)} op hun plek"
+    page.clock.install()
+    naar(grote, 310); voor = plek(); page.locator(f"{bak} {foto}[data-pad={json.dumps(voor[1][0])}]").click(modifiers=["Control"])
+    naar(andere); assert top() < 50; expect(page.locator(gekozen)).to_have_count(0)
+    page.clock.fast_forward(6000); page.locator(grote).dblclick(); expect(page.locator(f"{bak} {foto}")).to_have_count(310, timeout=20000); page.wait_for_timeout(500)
+    zelfde(voor); expect(page.locator(gekozen)).to_have_count(1)                      # ook met een dubbelklik
+    assert page.locator(gekozen).get_attribute("data-pad") == voor[1][0]
+    naar(andere); naar(derde); naar(grote, 310); assert top() < 50                    # doorgeklikt: alleen de laatste map telt nog
+    voor = plek(); naar(andere); page.clock.fast_forward(11000); naar(grote, 310); assert top() < 50      # na 10 s vergeten
+    voor = plek(); page.locator(andere).click(); page.locator(grote).click(); page.locator(andere).click(); naar(grote, 310); zelfde(voor)       # heel snel heen en weer
+
+
 def test_twee_apps(page, cfg):
     """30 dec: LTC-app en LTC Foto's naast elkaar. Terug in het venster: wat in de andere app veranderde is te zien, op dezelfde plek."""
     import urllib.request
@@ -1195,6 +1221,9 @@ def test_twee_apps(page, cfg):
     # en andersom
     b = page.context.browser.new_page(viewport={"width": 1280, "height": 820}); b.goto(url + "/#bibliotheek")
     b.locator('.boom button[title="2025/GroteMap"]').click(); expect(b.locator(".raster .foto")).to_have_count(310, timeout=60000)
+    c = page.context.browser.new_page(viewport={"width": 1280, "height": 820}); c.goto(url + "/#bibliotheek")
+    test_vorige_map(c, '.boom button[title="2025/GroteMap"]', '.boom button[title="2026"]', '.boom button[title="2025"]', ".fotovak", ".foto", ".fotovak .foto.gekozen")
+    c.set_viewport_size({"width": 620, "height": 820}); c.close()
     page.keyboard.press("Escape"); page.locator("#editorknop").click() if page.locator("#editorknop").inner_text() == "Editor" else None
     kn.nth(3).focus()
     weg_en_terug(b, lambda: (page.keyboard.press("Delete"), expect(kn).to_have_count(309, timeout=10000)))
@@ -1244,6 +1273,8 @@ def route(pw, poort):
     test_naar_map(page, cfg)
     test_esc_editor(page)
     test_grote_map(page)
+    c = page.context.browser.new_page(viewport={"width": 1280, "height": 820}); c.goto(page.url); c.locator("#editorknop").click()      # kiezen kan alleen met Editor aan
+    test_vorige_map(c, '.kmap[title="2025/GroteMap"]', '.kmap[title="2026"]', '.kmap[title="2025"]', "#raster", ".kfoto", "#raster .kfoto.sel"); c.close()
     test_twee_apps(page, cfg)
     test_smal_venster(page)
     assert not los, "iconen komen uit de pagina zelf; los ophalen laat ze even verdwijnen"

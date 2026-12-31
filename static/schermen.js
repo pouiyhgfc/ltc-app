@@ -442,7 +442,7 @@ async function BibliotheekScherm(startMap) {
     const jaren = [...perJaar.keys()].sort().reverse();
     const maakKnop = (b, basisDiepte) => {
       const inspring = Math.max(0, b.rel.split("/").length - basisDiepte) * 12;
-      return el("button", { class: b.rel === open ? "aan" : "", type: "button", title: b.rel, onclick: () => openMap(b.rel) },
+      return el("button", { class: b.rel === open ? "aan" : "", type: "button", title: b.rel, onclick: (e) => { if (e.detail < 2) openMap(b.rel); } },
         el("span", { class: "boom-label", style: inspring ? `padding-left:${inspring}px` : null }, mapLabel(b.rel)),
         el("small", {}, String(b.n)));
     };
@@ -556,26 +556,35 @@ async function BibliotheekScherm(startMap) {
     updateMapKnoppen(); zetTelling();
     vak.replaceChildren(leegVak("Kies links een map."));
   };
+  const schuiver = () => (getComputedStyle(vak).overflowY === "visible" ? main : vak);      // smal venster: het hele scherm schuift
+  const mapWissel = VorigeMap();
+  let openNr = 0, terugNaar = null;                      // map waar je net uit kwam: plek en selectie, tot hij getekend is
   const openMap = async (rel) => {
-    open = rel; gekozen = new Set(); laatst = null; items = []; dagenNu = []; tekenBoom(); updateMapKnoppen();
+    const zelfde = open === rel, terug = mapWissel(open, rel, terugNaar ? terugNaar.plek : onthoudPlek(schuiver(), ".raster", ".foto"), gekozen);
+    if (!zelfde) terugNaar = terug;
+    open = rel; gekozen = new Set(terugNaar ? terugNaar.sel : []); laatst = null; items = []; dagenNu = []; tekenBoom(); updateMapKnoppen();
     try { localStorage.setItem("ltc_bib_laatste", rel); } catch (e) { /* opslag niet beschikbaar */ }
     naamKop.textContent = mapLabel(rel); naamKop.title = rel;
     metaEl.textContent = "";
     melding.zet();
     zetTelling();
     vak.replaceChildren(el("p", { class: "leeg" }, "Laden… (eerste keer kan even duren)"));
-    const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
-    if (!actief() || open !== rel) return;
+    const nr = ++openNr, m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
+    if (!actief() || open !== rel || nr !== openNr) return;
     dagenNu = m.dagen || [];
     items = dagenNu.flatMap((d) => d.items);
+    const plek = terugNaar && terugNaar.plek; terugNaar = null;
+    if (gekozen.size) { const er = new Set(items.map((it) => it.pad)); gekozen = new Set([...gekozen].filter((p) => er.has(p))); }
     tekenMap(m);
+    if (gekozen.size) teken();
+    if (plek) plek();
   };
   const vernieuw = async (veranderd = []) => {      // 17 dec: na Ctrl+Z stil, zonder 'Laden…' en op dezelfde plek
     const rel = open;
     const m = await API.get("/api/bib/map?rel=" + encodeURIComponent(rel));
     if (!actief() || open !== rel) return;
     gekozen = new Set(); laatst = null; dagenNu = m.dagen || []; items = dagenNu.flatMap((d) => d.items);
-    const bak = getComputedStyle(vak).overflowY === "visible" ? main : vak, plek = onthoudPlek(bak, ".raster", ".foto", veranderd);   // smal venster: het hele scherm schuift
+    const plek = onthoudPlek(schuiver(), ".raster", ".foto", veranderd);
     tekenMap(m); plek();
   };
   const openHernoem = () => {
