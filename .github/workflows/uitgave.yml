@@ -48,7 +48,7 @@ jobs:
           if (-not (Test-Path "$env:RUNNER_TEMP\et\exiftool.exe")) { Rename-Item "$env:RUNNER_TEMP\et\$($et.Name)" exiftool.exe }
           $env:PATH = "$env:RUNNER_TEMP\et;$env:PATH"
           python -m pip install -q imageio-ffmpeg pillow-heif timezonefinder numpy tzdata
-          python -m pytest -q -rs tests/test_telefoonlijst.py tests/test_zelfde.py tests/test_vangnet.py tests/test_vernieuwen.py tests/test_sync.py tests/test_dubbelen.py tests/test_bibliotheek.py tests/test_samen.py
+          python -m pytest -q -rs tests/test_telefoonlijst.py tests/test_zelfde.py tests/test_vangnet.py tests/test_vernieuwen.py tests/test_sync.py tests/test_dubbelen.py tests/test_bibliotheek.py tests/test_samen.py tests/test_terugdraaien.py
           if ($LASTEXITCODE) { throw "samenwerking mislukt" }
       - uses: actions/upload-artifact@v4
         if: always()

@@ -415,7 +415,7 @@ def maak_handler(app):
                 if p == "/api/bib/map":
                     return self._json(bibliotheek.inhoud(ctx.cfg, q.get("rel", [""])[0], ctx.tijdzone_trips()))
                 if p == "/api/acties":
-                    return self._json([{"naam": a.naam, "titel": a.titel, "uitleg": a.uitleg, "telefoon": a.nodig_telefoon, "meteen": a.meteen}
+                    return self._json([{"naam": a.naam, "titel": a.titel, "uitleg": a.uitleg, "telefoon": a.nodig_telefoon, "meteen": a.meteen, "terug": a.terug}
                                        for a in app.acties.values()])
                 if p.startswith("/api/vereisten/"):
                     return self._json(app.acties[p.rsplit("/", 1)[1]].vereisten(ctx))
@@ -431,6 +431,8 @@ def maak_handler(app):
                     return self._json(dubbelen.uitkomst())
                 if p == "/api/bib/dagen":                   # 30 dec: stippen in de kalender
                     return self._json(zoeken.dagen(ctx.cfg, ctx.tijdzone_trips()))
+                if p.startswith("/api/terug/"):
+                    return self._json(bibliotheek.laatste_actie(ctx.cfg, p.rsplit("/", 1)[1]))
                 if p == "/api/bib/stand":                   # 30 dec: verandert zodra een van de twee apps iets verplaatst of bewerkt
                     return self._json(bibliotheek.stand(ctx.cfg))
                 if p == "/api/bib/plaatsen":                # 19 dec: suggesties voor plaats en land
@@ -535,6 +537,8 @@ def maak_handler(app):
                 if p == "/api/bib/weggooien":              # 17 dec: Delete -> quarantaine (Ctrl+Z = ongedaan)
                     return self._json(bibliotheek.weggooien(ctx.cfg, [bewerken.vrij(x) for x in body.get("paden", [])], ctx.log))
                 if p == "/api/bib/ongedaan":
+                    if str(body.get("groep") or "").startswith("actie-"):      # 31 dec: knop Terugdraaien bij Sorteren en Trips
+                        return self._json(bibliotheek.ongedaan(ctx.cfg, ctx.log, body["groep"]))
                     groep = body.get("groep") or None         # 27 dec: een hele Auto-groep in één keer
                     if groep or bewerken.groep_vooraan():
                         groep = bewerken.groep_stop() if not groep else (bewerken.groep_stop(), groep)[1]

@@ -88,13 +88,14 @@ def maak_plan(cfg, trips, tz_trips):
             "samenvatting": {"verplaatsen": len(items), **tel, **blijft}, "melding": melding}
 
 
-def voer_uit(plan, vg, stop, log):
+def voer_uit(plan, vg, stop, log, stap=lambda **st: None):
     gedaan = []
     for i, it in enumerate(plan["items"]):
         if stop.is_set():
             break
         if os.path.exists(it["bestand"]):
             gedaan.append({"van": it["bestand"], "naar": veilig_verplaatsen(it["bestand"], it["doel"], log)})
+            stap(**gedaan[-1])
         vg(i + 1, len(plan["items"]), it["naam"])
     # lege tripmappen opruimen (alleen leeg; 12 dec)
     bronmappen = sorted({os.path.dirname(it["bestand"]) for it in plan["items"] if TRIPMAP.match(os.path.basename(os.path.dirname(it["bestand"])))},

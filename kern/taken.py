@@ -2,7 +2,7 @@
 import contextlib, os, sys, threading, time, traceback, uuid
 from datetime import datetime
 from kern.bestanden import ACTIE, SLOT, lees_json, schrijf_json_atomair
-from kern import tijdschatting
+from kern import bibliotheek, tijdschatting
 
 BEZIG = {"controleren", "proef", "uitvoeren", "nacontrole"}
 
@@ -29,7 +29,8 @@ class Actie:
     titel = ""
     uitleg = ""
     nodig_telefoon = False
-    meteen = False           # alleen kopiëren, er kan niets stuk: na de proef vanzelf door, tenzij er een waarschuwing is (31 dec)
+    meteen = False           # één klik: na de proef vanzelf door, tenzij er een waarschuwing is (31 dec). Alleen als er niets stuk kan of `terug`
+    terug = False            # onthoudt elke stap; daarna is er een knop Terugdraaien
 
     def vereisten(self, ctx):
         return []
@@ -234,7 +235,12 @@ class Taakbeheer:
         self._klok = tijdschatting.Klok(plan["kosten"], vast) if plan.get("kosten") else None
         self._klok_start = time.monotonic()
         try:
-            res = actie.uitvoeren(self.ctx, plan, self._vg, self._stop)
+            stappen = bibliotheek.Stappen(self.ctx.cfg, actie) if actie.terug else None
+            try:
+                res = actie.uitvoeren(self.ctx, plan, self._vg, self._stop, *([stappen] if stappen else []))
+            finally:
+                if stappen:                                 # ook na een fout halverwege
+                    stappen.bewaar()
             if self._klok:
                 try:
                     tijdschatting.leer(self.ctx.cfg, actie.naam, self._klok.geschat(self.taak["voortgang"]["n"]) + vast, time.monotonic() - self._klok_start)

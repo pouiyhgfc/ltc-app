@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from kern import media
 from kern.trips import trip_voor, THUIS_TZ
-from kern.bestanden import veilig_kopieren
+from kern.bestanden import veilig_kopieren, vrije_naam
 
 SCHRIJFBAAR = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".mp4", ".mov", ".3gp"}   # png: EXIF in eXIf-blok
 BACKUP = "Voor datumherstel"
@@ -120,11 +120,18 @@ def voorstel(p, m, trips, tijden):
             "tz": tz or (tz_voor(trips, d.strftime("%Y-%m-%d")) if d else None)}
 
 
-def zet_een(cfg, p, zet_datum, tz, log=None):
-    """Kopie van het origineel naar de quarantaine, datum erin, bestandsdatum gelijk. Geeft (ok, melding)."""
+def bewaar_origineel(cfg, p, log=None):
+    """Kopie naar de quarantaine; geeft het pad. Zelfde naam, andere foto (WhatsApp-namen herhalen zich): eigen kopie met ' (2)' (31 dec)."""
     kopie = os.path.join(cfg["quarantaine"], BACKUP, os.path.relpath(p, cfg["bibliotheek"]))
-    if not os.path.exists(kopie):
-        veilig_kopieren(p, kopie, log)                # eerst het origineel veilig
+    if os.path.exists(kopie) and os.path.getsize(kopie) == os.path.getsize(p) and media.sha(kopie) == media.sha(p):
+        return kopie
+    return veilig_kopieren(p, vrije_naam(kopie), log)
+
+
+def zet_een(cfg, p, zet_datum, tz, log=None, bewaard=False):
+    """Kopie van het origineel naar de quarantaine (tenzij al `bewaard`), datum erin, bestandsdatum gelijk. Geeft (ok, melding)."""
+    if not bewaard:
+        bewaar_origineel(cfg, p, log)                 # eerst het origineel veilig
     d = datetime.fromisoformat(zet_datum)
     ok, melding = media.schrijf_tags(cfg["exiftool"], p, tags_voor(p, d, tz))
     if ok:

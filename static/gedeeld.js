@@ -174,6 +174,28 @@ function ActieFlow(c, naam, opties = {}) {
   const ver = el("ul", { class: "vereisten" });
   const stappen = el("ol", { class: "stappen" }, STAPPEN.map((s) => el("li", { title: s }, s)));
   // 31 dec: één hoofdknop op één plek. Alleen kopiëren (a.meteen): één klik doet alles. Anders wordt Proefdraaien daar Uitvoeren.
+  // Sorteren en Trips (a.terug): ook één klik, met daarna een knop die precies die ronde terugzet.
+  let terug = null;
+  const knopTerug = el("button", { class: "knop stil terug", hidden: true, onclick: async () => {
+    knopTerug.disabled = knopProef.disabled = true; toon("info", "Bezig met terugzetten…");
+    try {
+      const r = await API.post("/api/bib/ongedaan", { groep: terug.groep });
+      toon(r.overgeslagen || r.in_gebruik ? "let" : "goed", `${r.teruggezet} ${r.teruggezet === 1 ? "bestand staat" : "bestanden staan"} weer waar ${r.teruggezet === 1 ? "het stond" : "ze stonden"}.`
+        + (r.overgeslagen ? ` ${r.overgeslagen} niet: intussen verplaatst of veranderd.` : "") + (r.in_gebruik ? ` ${r.in_gebruik} in gebruik door een ander programma; probeer die straks nog eens.` : ""));
+    } catch (e) { toon("fout", e.message); }
+    knopTerug.disabled = false; laadVereisten(true); await laadTerug();
+  } });
+  const laadTerug = async () => {
+    if (!a.terug) return;
+    terug = await API.get("/api/terug/" + naam).catch(() => null);
+    if (!actief()) return;
+    if (terug) {
+      const d = new Date(terug.tijd * 1000), vandaag = d.toDateString() === new Date().toDateString();
+      knopTerug.textContent = `Terugdraaien (${terug.n})`;
+      knopTerug.title = `Zet ${terug.n} ${terug.n === 1 ? "bestand" : "bestanden"} terug van ${vandaag ? "vandaag" : d.toLocaleDateString("nl-NL", { day: "numeric", month: "long" })} ${d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}`;
+    }
+    if (FB.status) bij(FB.status);
+  };
   const startTekst = a.meteen ? "Starten" : "Proefdraaien";
   const knopProef = el("button", { class: "knop proef hoofd", onclick: async () => { melding.zet(); try { await API.post("/api/proef/" + naam, { door: true }); } catch (e) { toon("fout", e.message); } } }, startTekst);
   const knopUit = el("button", { class: "knop hoofd proef", hidden: true, disabled: true, onclick: async () => { const t = FB.status.taak; try { await API.post("/api/uitvoeren", { plan_id: t.plan_id, ...(vraagBevestig(t) ? { bevestigd: true } : {}) }); } catch (e) { toon("fout", e.message); } } }, "Uitvoeren");
@@ -197,7 +219,7 @@ function ActieFlow(c, naam, opties = {}) {
   const verKop = el("h3", {}, "Klaar om te starten?");
   // Melding altijd op dezelfde plek vóór voortgang en bestandslijst, zodat niets verschuift.
   vul(c, Kop(a.titel, a.uitleg),
-    stappen, verKop, ver, el("div", { class: "knoppen" }, knopUit, knopProef, knopStop),
+    stappen, verKop, ver, el("div", { class: "knoppen" }, knopUit, knopProef, knopTerug, knopStop),
     melding, let_op, voortgang, tegels, extra, tabel);
 
   // Na een gelukte actie is "Import is leeg" geen fout maar het gevolg: dan grijs en een andere kop.
@@ -217,6 +239,7 @@ function ActieFlow(c, naam, opties = {}) {
     const t = s.taak, mijn = t.actie === naam;
     const bezig = ["controleren", "proef", "uitvoeren", "nacontrole"].includes(t.fase);
     knopProef.disabled = bezig;
+    knopTerug.hidden = !terug || bezig;
     const leeg = a.meteen && !t.aantal_items;                 // niets te kopiëren: ook niets uit te voeren
     const klaarVoor = mijn && t.fase === "wacht" && !leeg;
     if (klaarVoor && knopUit.hidden) { uitVanaf = Date.now() + 600; setTimeout(() => actief() && bij(FB.status), 620); }   // dubbelklik op Proefdraaien voert niet meteen uit
@@ -253,8 +276,8 @@ function ActieFlow(c, naam, opties = {}) {
           el("tbody", {}, items.slice(0, 200).map((i) => el("tr", { class: "u-" + (i.uitkomst || i.categorie) },
             el("td", {}, i.naam), el("td", {}, i.uitkomst || i.categorie), el("td", {}, i.doel ? kort(i.doel) + (i.reden ? " — " + i.reden : "") : i.reden || ""))))));
     }
-    if (t.fase !== laatsteFase) {
-      laatsteFase = t.fase;
+    if (t.id + t.fase !== laatsteFase) {                      // met id: twee snelle rondes na elkaar eindigen allebei op 'klaar'
+      laatsteFase = t.id + t.fase;
       const teksten = { proef: a.meteen ? "Kijken wat er nieuw is…" : "Proef loopt: er verandert niets.", wacht: (t.melding || "Proef klaar.") + (leeg || a.meteen ? "" : vinkNodig(t) ? " Lees de waarschuwing hieronder en zet het vinkje aan." : " Klopt dit? Druk dan op Uitvoeren."),
         uitvoeren: "Bezig. Je kunt intussen andere schermen bekijken; de actie loopt door.", nacontrole: "Controleren of alles goed staat…" };
       if (teksten[t.fase]) toon("info", teksten[t.fase]);
@@ -264,11 +287,13 @@ function ActieFlow(c, naam, opties = {}) {
           onchange: (e) => { aangevinkt[t.plan_id] = e.target.checked; knopUit.disabled = !e.target.checked; } }), " Toch doorgaan") : null;
         vul(let_op, t.waarschuwing.tekst, t.waarschuwing.knop ? knopNaar(t.waarschuwing.knop) : null, vink);
       }
-      if (t.fase === "klaar") { toon("goed", "Gelukt. " + (t.melding || "")); laadVereisten(true); }
+      if (t.fase === "klaar") { toon("goed", "Gelukt. " + (t.melding || "") + (a.terug ? " Klopt het niet? Klik op Terugdraaien." : "")); laadVereisten(true); }
+      if (t.fase === "klaar" || fout) laadTerug();
       if (fout) toon(t.fase === "geweigerd" ? "let" : "fout", t.melding || "Er ging iets mis.", t.knop);   // geweigerd = uitleg, geen fout
       if (opties.naKlaar && (t.fase === "klaar" || t.fase === "wacht")) opties.naKlaar(extra, t);
     }
   };
+  laadTerug();
   const stop = opStatus((s) => (actief() ? bij(s) : stop()));
 }
 
@@ -430,7 +455,7 @@ async function TripsPaneel(c) {
   const teken = () => body.replaceChildren(...trips.map(rij), rij({}));
   teken();
   const lees = () => [...body.rows].map((r) => Object.fromEntries([...r.querySelectorAll("input")].map((x) => [x.dataset.k, x.value.trim()])));
-  vul(c, Kop("Trips", "Vul naam, van en tot in en sla op. Proefdraaien laat zien welke foto's verhuizen; pas Uitvoeren verplaatst ze."),
+  vul(c, Kop("Trips", "Vul naam, van en tot in en sla op. Starten zet de foto's in de goede map; met Terugdraaien staan ze weer waar ze stonden."),
     el("div", { class: "breed" }, el("table", { class: "trips" }, el("thead", {}, el("tr", {}, ["Naam", "Van", "Tot", "Foto's", ""].map((h) => el("th", {}, h)))), body)),
     el("div", { class: "knoppen trips-acties" }, el("button", { class: "knop hoofd", onclick: async () => {
       try {

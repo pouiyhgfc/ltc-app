@@ -8,7 +8,7 @@ Met de LTC-app haal je foto's en video's veilig van je telefoon, zet je ze overz
 
 De app werkt volgens een vast veiligheidsprincipe zodat je nooit per ongeluk herinneringen kwijtraakt:
 
-1. **Vaste stappen bij elke actie:** elke handeling die bestanden verplaatst of aanpast verloopt via **Controleren → Proefdraaien → Bevestigen → Uitvoeren → Nacontrole**. Je ziet dus altijd eerst precies wat er gaat gebeuren voordat er echt iets verschuift. Acties die alleen kopiëren (**Ophalen** en **Back-up**) doen dit in één klik en stoppen alleen als er iets is om op te letten.
+1. **Vaste stappen bij elke actie:** elke handeling die bestanden verplaatst of aanpast verloopt via **Controleren → Proefdraaien → Bevestigen → Uitvoeren → Nacontrole**. Je ziet dus altijd eerst precies wat er gaat gebeuren voordat er echt iets verschuift. **Ophalen**, **Back-up**, **Sorteren** en **Trips bijwerken** doen dit in één klik en stoppen alleen als er iets is om op te letten. Bij Sorteren en Trips bijwerken staat daarna de knop **Terugdraaien**: die zet precies die ronde terug zoals het was.
 2. **Nooit automatisch wissen:** dubbele foto's of bestanden die je weggooit worden nooit zomaar van je schijf verwijderd. Ze gaan naar de **quarantaine** (en op je telefoon naar de map `_Opruimen`), zodat je alles altijd nog kunt terugvinden.
 3. **Direct terugdraaien in Bibliotheek:** heb je in de Bibliotheek foto's verplaatst, weggegooid of een map hernoemd of samengevoegd? Met **Ctrl+Z** (of de knop **Ongedaan maken**) zet je de laatste stap meteen terug.
 
@@ -20,11 +20,11 @@ Als je een keer nieuwe foto's van je telefoon wilt verwerken en alles weer bij w
 
 1. **Telefoon aansluiten (Start):** plug de USB-kabel in. Zodra **Start** groen aangeeft dat je telefoon verbonden is, zie je meteen hoeveel nieuwe foto's er klaarstaan. (Vraagt je telefoon om toestemming? Tik dan op je telefoon op *Toestaan*.)
 2. **Nieuwe foto's ophalen:** klik op **Importeren** (of ga naar **Nieuwe foto's → 1 Ophalen**). Druk op **Starten**. De app kijkt wat er nieuw is en haalt het meteen op.
-3. **Sorteren:** ga naar stap **2 Sorteren** en druk op **Proefdraaien**. Klopt het, dan is dezelfde knop nu **Uitvoeren**. De app zoekt de juiste dag en zet camera-foto's, video's, WhatsApp-foto's en screenshots in de goede map (en zet dubbele foto's in de quarantaine).
+3. **Sorteren:** ga naar stap **2 Sorteren** en druk op **Starten**. De app zoekt de juiste dag en zet camera-foto's, video's, WhatsApp-foto's en screenshots in de goede map (en zet dubbele foto's in de quarantaine).
 4. **Nakijken:** staat er bij stap **3 Nakijken** dat er twijfelgevallen of openstaande datums zijn? Open die dan:
    - Bij **Twijfelgevallen** zie je de nieuwe foto naast de bestaande foto uit je bibliotheek. Met de toetsen **1** (*Andere foto*), **2** (*Zelfde foto*) of **3** (*Weet ik niet*) beslis je snel één voor één.
    - Bij **Datums controleren** / **Voorstellen en zelf kiezen** keur je voorstellen met één klik goed of koppel je foto's zonder datum zelf aan een trip.
-5. **Trips bijwerken (als je een reis hebt toegevoegd):** ga naar **Trips**, vul onderaan naam, begindatum en einddatum in en klik op **Opslaan**. Draai daarna onderaan **Trips bijwerken** (*Proefdraaien → Uitvoeren*), zodat alle foto's uit die periode in die tripmap belanden.
+5. **Trips bijwerken (als je een reis hebt toegevoegd):** ga naar **Trips**, vul onderaan naam, begindatum en einddatum in en klik op **Opslaan**. Draai daarna onderaan **Trips bijwerken** (*Starten*), zodat alle foto's uit die periode in die tripmap belanden.
 6. **Naar telefoon (en Back-up):** ga tot slot naar **Naar telefoon**. Met stap **1 Naar telefoon** werk je het foto-archief op je telefoon bij zodat je telefoon en bibliotheek weer gelijk lopen. Maak daarna bij stap **2 Back-up** af en toe een verse reservekopie naar je back-upschijf.
 
 ---
@@ -61,7 +61,7 @@ In de **Bibliotheek** blader je door al je bewaarde mappen en zie je de foto's e
 
 ![Trips-scherm met triplijst en Trips bijwerken](handleiding/trips.png)
 
-In **Trips** houd je bij welke reizen en langere verblijven je hebt gemaakt, zodat foto's uit die data automatisch een eigen map krijgen. Je vult alleen een **Naam**, **Van**-datum en **Tot**-datum in (in de lege rij onderaan voeg je een nieuwe trip toe); de app bepaalt zelf de bijbehorende mapnaam en telt hoeveel foto's er al in staan. Klik eerst op **Opslaan** om de lijst te bewaren — daarmee verhuist er nog geen enkele foto. Daarna draai je onderaan **Trips bijwerken** (*Proefdraaien → Uitvoeren*), zodat de app foto's netjes naar de tripmap verplaatst of terugzet in de jaarmap als je een trip hebt weggehaald.
+In **Trips** houd je bij welke reizen en langere verblijven je hebt gemaakt, zodat foto's uit die data automatisch een eigen map krijgen. Je vult alleen een **Naam**, **Van**-datum en **Tot**-datum in (in de lege rij onderaan voeg je een nieuwe trip toe); de app bepaalt zelf de bijbehorende mapnaam en telt hoeveel foto's er al in staan. Klik eerst op **Opslaan** om de lijst te bewaren — daarmee verhuist er nog geen enkele foto. Daarna draai je onderaan **Trips bijwerken** (*Starten*), zodat de app foto's netjes naar de tripmap verplaatst of terugzet in de jaarmap als je een trip hebt weggehaald.
 
 ---
 

@@ -181,6 +181,7 @@ class Ophalen(Actie):
 
 class Sorteren(Actie):
     naam, titel = "sorteren", "Sorteren"
+    meteen = terug = True
     uitleg = ("Zet de import in de Fotobibliotheek (jaarmap, of tripmap als je met trips werkt). Dubbelen naar quarantaine, twijfel naar jou. "
               "Bestanden zonder datum erin (WhatsApp) krijgen meteen de datum, zoals bij Datums herstellen; eerst gaat een kopie naar de quarantaine.")
 
@@ -200,8 +201,8 @@ class Sorteren(Actie):
             raise Gebruikersfout(f"Niet genoeg ruimte voor de kopieën: nodig {r['MB_kopie'] / 1000:.1f} GB (+2 GB marge), vrij {vrij / 1000:.1f} GB.")
         return r
 
-    def uitvoeren(self, ctx, plan, vg, stop):
-        return sorteren.voer_uit(ctx.cfg, plan, vg, stop, ctx.log)
+    def uitvoeren(self, ctx, plan, vg, stop, stappen=None):
+        return sorteren.voer_uit(ctx.cfg, plan, vg, stop, ctx.log, stappen)
 
     def nacontrole(self, ctx, plan, res):
         return sorteren.nacontrole(ctx.cfg, plan, res)
@@ -298,6 +299,7 @@ class Platmaken(Actie):
 class TripsBijwerken(Actie):
     """16 dec: foto's van datum tot datum in de tripmappen uit het Trips-scherm (kern/tripsbijwerken.py)."""
     naam, titel = "trips", "Trips bijwerken"
+    meteen = terug = True
     uitleg = ("Zet elke foto in de trip waar zijn datum in valt (map JJJJ/JJJJ-MM Naam), of terug in de jaarmap als hij "
               "bij geen trip meer hoort. Albums en Screenshots blijven staan. Niets wordt gewist; lege tripmappen worden opgeruimd.")
 
@@ -314,8 +316,8 @@ class TripsBijwerken(Actie):
         r = tripsbijwerken.maak_plan(ctx.cfg, ctx.trips(), ctx.tijdzone_trips())
         return {**r, "vingerafdruk": self.vingerafdruk(ctx)}
 
-    def uitvoeren(self, ctx, plan, vg, stop):
-        return tripsbijwerken.voer_uit(plan, vg, stop, ctx.log)
+    def uitvoeren(self, ctx, plan, vg, stop, stappen=None):
+        return tripsbijwerken.voer_uit(plan, vg, stop, ctx.log, *([stappen] if stappen else []))
 
     def nacontrole(self, ctx, plan, res):
         over = tripsbijwerken.maak_plan(ctx.cfg, ctx.trips(), ctx.tijdzone_trips())["items"]

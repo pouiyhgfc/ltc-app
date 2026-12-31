@@ -6,6 +6,7 @@ import app as appmod
 from kern import bewerken, bibliotheek, datumcheck, media, render, sorteren, tripsbijwerken, zoeken
 from kern.bestanden import ACTIE, SLOT, Bezet, lees_json, schrijf_json_atomair, veilig_verplaatsen, waar_naartoe
 from kern.config import STANDAARD
+from kern.taken import Actie
 from test_kijk_api import get, post, q
 
 HIER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -96,7 +97,7 @@ def test_nieuwe_actieknoppen_wachten_ook(cfg, apps):
 def test_actie_begint_pas_als_terugzetten_in_het_andere_venster_klaar_is(cfg, apps):
     _, a = apps(False); gezien = {}
 
-    class Proef:
+    class Proef(Actie):
         naam, titel = "x", "X"
 
         def uitvoeren(self, ctx, plan, vg, stop):

@@ -124,7 +124,14 @@ def route(pw, poort):
     page.locator('[data-kaart="nieuw"] button').click()
     expect(page.get_by_role("heading", name="Nieuwe foto's", exact=True)).to_be_visible()
     stap(page, "ophalen"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
-    stap(page, "sorteren"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
+    stap(page, "sorteren"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt") and "Terugdraaien" in m, m
+    # 31 dec: Terugdraaien zet alles terug in de import; daarna gewoon opnieuw
+    terug = page.locator("#werk .knop.terug"); expect(terug).to_be_visible(timeout=10000); n = int(terug.inner_text().split("(")[1].rstrip(")")); assert n > 6
+    page.screenshot(path=f"{UIT}/2a-terugdraaien.png"); terug.click()
+    expect(page.locator("#werk .melding").first).to_have_text(f"{n} bestanden staan weer waar ze stonden.", timeout=30000); expect(terug).to_be_hidden()
+    expect(page.locator("#werk .vereisten")).to_contain_text(f"Import: {n} bestanden")
+    s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m; expect(terug).to_have_text(f"Terugdraaien ({n})", timeout=10000)
+    scherm(page, "start"); scherm(page, "importeren"); stap(page, "sorteren"); expect(terug).to_have_text(f"Terugdraaien ({n})", timeout=10000)      # blijft er ook later
     page.screenshot(path=f"{UIT}/2-importeren.png", full_page=True)
     stap(page, "nakijken")
     page.get_by_role("button", name="Twijfelgevallen").click()
@@ -300,7 +307,7 @@ def route(pw, poort):
     page.get_by_role("button", name="Opslaan").click()
     expect(page.locator(".trips-melding.goed")).to_have_text("Opgeslagen.", timeout=5000)
     expect(page.locator("table.trips")).to_contain_text("2026/2026-12 Malakka")
-    expect(page.get_by_role("button", name="Proefdraaien")).to_be_visible(timeout=10000)
+    expect(page.get_by_role("button", name="Starten", exact=True)).to_be_visible(timeout=10000)
     page.set_viewport_size({"width": 720, "height": 700})
     assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1"), "horizontale schuifbalk op half scherm"
     breed = page.locator("table.trips").evaluate("t => [t.scrollWidth, t.parentElement.clientWidth]")

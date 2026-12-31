@@ -39,7 +39,8 @@ def test_uitvoeren_niets_kwijt_en_nacontrole_schoon(omgeving):
     assert sorteren.nacontrole(cfg, plan, res) == []
     assert tel() == voor                                                  # niets kwijt, niets dubbel in de bibliotheek
     n_kopie = sum(len(f) for _, _, f in os.walk(kopieen))
-    assert n_kopie == res["datums"] == plan["samenvatting"]["datum erin zetten"] and not res["fouten"]
+    assert res["datums"] == plan["samenvatting"]["datum erin zetten"] and not res["fouten"]
+    assert n_kopie == sum(1 for i in plan["items"] if i.get("zet_datum") or i.get("geo"))        # 31 dec: ook vóór een geschatte plek eerst een kopie
     assert not os.listdir(cfg["import"])
 
 

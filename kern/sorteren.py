@@ -146,7 +146,7 @@ def maak_plan(cfg, trips, vg=None, tz_trips=None):
                                + (f", datum wordt erin gezet ({zet['reden']})" if zet else "")})
     tel = Counter(i["uitkomst"] for i in items)
     datums = [i for i in items if i.get("zet_datum")]
-    mb = sum(i["grootte"] for i in datums) / 1e6
+    mb = sum(i["grootte"] for i in items if i.get("zet_datum") or i.get("geo")) / 1e6
     return {"items": items, "samenvatting": {"naar bibliotheek": tel["sorteer"], "dubbel": tel["quarantaine"], "twijfel": tel["twijfel"],
                                              "datum erin zetten": len(datums)},
             "MB_kopie": round(mb),
@@ -154,12 +154,13 @@ def maak_plan(cfg, trips, vg=None, tz_trips=None):
                        + (f" {len(datums)} krijgen meteen een datum erin (kopie {round(mb)} MB naar de quarantaine)." if datums else "")}
 
 
-def voer_uit(cfg, plan, vg, stop, log):
+def voer_uit(cfg, plan, vg, stop, log, stappen=None):
     with media.sessie(cfg["exiftool"]):                # één ExifTool-proces voor locaties en datums
-        return _voer_uit(cfg, plan, vg, stop, log)
+        return _voer_uit(cfg, plan, vg, stop, log, stappen or (lambda **st: None))
 
 
-def _voer_uit(cfg, plan, vg, stop, log):
+def _voer_uit(cfg, plan, vg, stop, log, stap):
+    """stap(van=, naar=, ...): onthoudt elke verplaatsing voor de knop Terugdraaien (31 dec)."""
     from kern import datumherstel
     gedaan, fouten, datums = [], [], 0
     for i, it in enumerate(plan["items"]):
@@ -168,20 +169,27 @@ def _voer_uit(cfg, plan, vg, stop, log):
         if not os.path.exists(it["bestand"]):
             continue                       # al verwerkt bij een eerdere (onderbroken) poging
         if it["uitkomst"] == "sorteer":
-            if it.get("geo"):
-                media.schrijf_metadata(cfg["exiftool"], it["bestand"], locatie=it["geo"])
-            dst = veilig_verplaatsen(it["bestand"], it["doel"], log)
-            if it.get("zet_datum"):                    # zelfde stap als Datums herstellen, nu op de plek in de bibliotheek
-                ok, melding = datumherstel.zet_een(cfg, dst, it["zet_datum"], it["tz"], log)
-                if ok:
-                    datums += 1
-                else:
-                    fouten.append(f"{it['naam']}: datum niet gezet ({melding}); staat wel in de bibliotheek")
+            dst, kopie = veilig_verplaatsen(it["bestand"], it["doel"], log), None
+            try:
+                if it.get("geo") or it.get("zet_datum"):
+                    kopie = datumherstel.bewaar_origineel(cfg, dst, log)
+                if it.get("geo"):
+                    media.schrijf_metadata(cfg["exiftool"], dst, locatie=it["geo"])
+                if it.get("zet_datum"):                # zelfde stap als Datums herstellen, nu op de plek in de bibliotheek
+                    ok, melding = datumherstel.zet_een(cfg, dst, it["zet_datum"], it["tz"], log, bewaard=True)
+                    if ok:
+                        datums += 1
+                    else:
+                        fouten.append(f"{it['naam']}: datum niet gezet ({melding}); staat wel in de bibliotheek")
+            finally:
+                stap(van=it["bestand"], naar=dst, **({"kopie": kopie} if kopie else {}))
         elif it["uitkomst"] == "quarantaine":
             dst = veilig_verplaatsen(it["bestand"], os.path.join(cfg["quarantaine"], "_Dubbel bij import"), log)
+            stap(van=it["bestand"], naar=dst)
         else:
             dst = veilig_verplaatsen(it["bestand"], cfg["twijfel"], log)
             schrijf_json_atomair(dst + ".twijfel.json", {"reden": it["reden"], "lijkt_op": it.get("lijkt_op"), "van": it["bestand"]})
+            stap(van=it["bestand"], naar=dst, bij=dst + ".twijfel.json")
         gedaan.append({"van": it["bestand"], "naar": dst, "uitkomst": it["uitkomst"], "zet_datum": it.get("zet_datum")})
         vg(i + 1, len(plan["items"]), f"{it['naam']} -> {os.path.relpath(dst, os.path.dirname(cfg['bibliotheek']))}")
     return {"gedaan": gedaan, "fouten": fouten, "datums": datums,

@@ -1,5 +1,5 @@
 """Bibliotheek-scherm: mappen bekijken (per dag gegroepeerd), foto's verplaatsen, weggooien naar quarantaine en ongedaan maken."""
-import functools, os, re, time
+import functools, os, re, time, uuid
 from kern import media, metacache
 from kern.bestanden import SLOT, binnen_bibliotheek, lees_json, schrijf_json_atomair, veilig_verplaatsen
 
@@ -144,6 +144,59 @@ def verplaats(cfg, paden, doel_rel, log):
     finally:                                         # ook een half gelukte verplaatsing is ongedaan te maken
         _bewaar_batch(cfg, batch)
     return {"gedaan": len(batch), "overgeslagen": over}
+
+
+class Stappen:
+    """Onthoudt wat een actie (Sorteren, Trips bijwerken) verplaatst, als één stap voor Terugdraaien en Ctrl+Z (31 dec).
+    Schrijft tussendoor: ook na een stop of een uitgevallen laptop is terug te draaien wat al gedaan was."""
+    def __init__(self, cfg, actie):
+        self.cfg, self.kop, self.rij = cfg, {"groep": f"actie-{uuid.uuid4().hex[:12]}", "actie": actie.naam, "titel": actie.titel}, []
+
+    def __call__(self, **st):
+        if "kopie" in st:
+            st["grootte"] = os.path.getsize(st["naar"])      # later veranderd? dan niet meer aankomen
+        self.rij.append({"soort": "actie", **self.kop, **st})
+        if len(self.rij) >= 50:
+            self.bewaar()
+
+    def bewaar(self):
+        rij, self.rij = self.rij, []
+        with SLOT(self.cfg):
+            _bewaar_batch(self.cfg, rij, self.kop["groep"])
+
+
+def _kan_terug(st):
+    return os.path.exists(st["naar"]) and not os.path.exists(st["van"]) and (
+        "kopie" not in st or (os.path.exists(st["kopie"]) and os.path.getsize(st["naar"]) == st["grootte"]))
+
+
+def laatste_actie(cfg, naam):
+    """Voor de knop Terugdraaien: {groep, n, tijd} van de laatste keer dat deze actie iets verplaatste, of None als er niets (meer) terug kan."""
+    for b in reversed(lees_json(os.path.join(cfg["werkmap"], BATCHES), []) or []):
+        if b and b[0].get("actie") == naam:
+            n = sum(1 for st in b if _kan_terug(st))
+            return {"groep": b[0]["groep"], "n": n, "tijd": b[0]["tijd"]} if n else None
+    return None
+
+
+def _actie_terug(cfg, st, log):
+    """Eén bestand van een actie terug naar waar het stond; had de actie er een datum in gezet, dan het origineel. Geeft lege-map-kandidaten."""
+    leeg, naam = [os.path.dirname(st["naar"])], os.path.basename(st["van"])
+    if "kopie" not in st:
+        veilig_verplaatsen(st["naar"], os.path.dirname(st["van"]), log, naam=naam)
+    else:
+        from kern.metadata import ONGEDAAN
+        rel = os.path.relpath(os.path.dirname(st["naar"]), os.path.realpath(cfg["bibliotheek"]))
+        weg = veilig_verplaatsen(st["naar"], os.path.join(cfg["quarantaine"], ONGEDAAN, "" if rel.startswith("..") else rel), log)
+        try:
+            veilig_verplaatsen(st["kopie"], os.path.dirname(st["van"]), log, naam=naam)
+        except OSError:                                      # nooit half: de foto met datum weer op zijn plek, later nog eens proberen
+            veilig_verplaatsen(weg, os.path.dirname(st["naar"]), log, naam=os.path.basename(st["naar"]))
+            raise
+        leeg.append(os.path.dirname(st["kopie"]))
+    if st.get("bij") and os.path.exists(st["bij"]):
+        os.remove(st["bij"])                                 # briefje van de app bij een twijfelgeval, geen foto
+    return leeg
 
 
 WEGGEGOOID = "Weggegooid"
@@ -305,22 +358,34 @@ def map_weggooien(cfg, rel, log, trips=None):
 def ongedaan(cfg, log, groep=None, stap=None):
     """Laatste verplaatsing terugzetten (alleen wat nog op de doelplek staat en waarvan de oude plek vrij is).
     Met `groep`: juist die groep foto's, ook als er daarna nog iets anders gedaan is.
-    Was de laatste stap in de andere app, dan eerst een vraag; met dezelfde `stap` erbij gaat hij door (30 dec)."""
+    Was de laatste stap in de andere app of een hele actie, dan eerst een vraag; met dezelfde `stap` erbij gaat hij door (30 dec)."""
     pad = os.path.join(cfg["werkmap"], BATCHES)
     alle = lees_json(pad, []) or []
     nr = next((i for i in range(len(alle) - 1, -1, -1) if not groep or (alle[i] and alle[i][0].get("groep") == groep)), None)
     if nr is None:
         return {"teruggezet": 0, "overgeslagen": 0}
     eerste = alle[nr][0]
-    if not groep and eerste.get("app") and cfg.get("_app") not in (None, eerste["app"]) and stap != eerste["tijd"]:
+    ander = eerste.get("app") and cfg.get("_app") not in (None, eerste["app"])
+    if not groep and (ander or eerste.get("actie")) and stap != eerste["tijd"]:
         n = len(alle[nr])
+        waar = " ".join(x for x in (eerste.get("titel"), f"in {eerste['app']}" if ander else "") if x)
         return {"teruggezet": 0, "overgeslagen": 0, "stap": eerste["tijd"],
-                "vraag": f"De laatste stap was in {eerste['app']} ({n} bestand{'en' if n > 1 else ''}, {time.strftime('%d-%m %H:%M', time.localtime(eerste['tijd']))}). "
+                "vraag": f"De laatste stap was {waar} ({n} bestand{'en' if n > 1 else ''}, {time.strftime('%d-%m %H:%M', time.localtime(eerste['tijd']))}). "
                          "Druk nog een keer op Ctrl+Z om die terug te draaien."}
     terug, over = 0, 0
     later = []                                           # in gebruik door een ander programma: blijft staan voor een volgende keer
     opruimen = set()
     for st in reversed(alle[nr]):
+        if st.get("soort") == "actie":                # 31 dec: Sorteren of Trips bijwerken
+            if not _kan_terug(st):
+                over += 1
+                continue
+            try:
+                opruimen.update(_actie_terug(cfg, st, log))
+                terug += 1
+            except OSError:
+                later.insert(0, st)
+            continue
         if st.get("soort") == "bewerk":               # 22 dec: vorige versie terug, bewerkte versie naar quarantaine
             from kern.bewerken import zet_terug
             try:
@@ -354,5 +419,7 @@ def ongedaan(cfg, log, groep=None, stap=None):
             over += 1
     for d in sorted(opruimen, key=len, reverse=True):
         _ruim_leeg_omhoog(d, (cfg["bibliotheek"], cfg.get("quarantaine")), cfg["bibliotheek"])
+    if later:                                            # wie, wat en wanneer staan in de eerste stap
+        later[0] = {**{k: eerste[k] for k in ("app", "tijd", "groep", "actie", "titel") if k in eerste}, **later[0]}
     schrijf_json_atomair(pad, alle[:nr] + ([later] if later else []) + alle[nr + 1:])
     return {"teruggezet": terug, "overgeslagen": over, **({"in_gebruik": len(later)} if later else {})}

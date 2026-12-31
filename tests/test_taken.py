@@ -143,4 +143,5 @@ def test_in_een_klik_alleen_als_er_niets_stuk_kan(tmp_path):
 
 def test_welke_acties_in_een_klik():
     from acties.alle import alle_acties
-    assert {n for n, a in alle_acties().items() if a.meteen} == {"ophalen", "backup"}
+    assert {n for n, a in alle_acties().items() if a.meteen} == {"ophalen", "backup", "sorteren", "trips"}
+    assert {n for n, a in alle_acties().items() if a.terug} == {"sorteren", "trips"}
