@@ -135,7 +135,13 @@ def test_in_een_klik_alleen_als_er_niets_stuk_kan(tmp_path):
         d = Dummy(n=0 if extra.get('items') == [] else 5); d.meteen = meteen; echt = d.proef; d.proef = lambda *a: {**echt(*a), **extra}
         tb = Taakbeheer(Ctx(tmp_path), {"dummy": d}); tb.start_proef("dummy", True)
         return tb
-    assert wacht(start(True), {"klaar", "fout"})["fase"] == "klaar"
+    fasen, echt_zet = [], Taakbeheer._zet
+    Taakbeheer._zet = lambda self, **k: (fasen.append(k["fase"]) if "fase" in k else None, echt_zet(self, **k))[1]
+    try:
+        assert wacht(start(True), {"klaar", "fout"})["fase"] == "klaar"
+    finally:
+        Taakbeheer._zet = echt_zet
+    assert "wacht" not in fasen and fasen[-3:] == ["uitvoeren", "nacontrole", "klaar"], fasen      # geen tussenmoment waarin de knop flitst
     for tb in (start(False), start(True, waarschuwing={"tekst": "Let op", "bevestig": True}), start(True, waarschuwing={"tekst": "Let op"}), start(True, items=[])):
         wacht(tb, {"wacht"}); time.sleep(0.15); assert tb.status()["fase"] == "wacht"
     assert wacht(start(True, items=[], ook_leeg=True), {"klaar", "fout"})["fase"] == "klaar"         # back-up: ook als er niets nieuws is, is hij gemaakt
