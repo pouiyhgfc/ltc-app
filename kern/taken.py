@@ -29,6 +29,7 @@ class Actie:
     titel = ""
     uitleg = ""
     nodig_telefoon = False
+    meteen = False           # alleen kopiëren, er kan niets stuk: na de proef vanzelf door, tenzij er een waarschuwing is (31 dec)
 
     def vereisten(self, ctx):
         return []
@@ -69,7 +70,7 @@ class Taakbeheer:
             self._herstel_onderbroken()
 
     # ---------- openbaar ----------
-    def start_proef(self, naam):
+    def start_proef(self, naam, door=False):
         with self._lock:
             if self.taak.get("fase") in BEZIG:
                 raise Bezig(f"Er loopt al een actie: {self.taak.get('titel')}")
@@ -82,10 +83,11 @@ class Taakbeheer:
                 self._zet(fase="geweigerd", melding="Nog niet klaar om te starten: " + "; ".join(mis))
                 return self.taak["id"]
             self._zet(fase="proef")
-            threading.Thread(target=self._proef, args=(actie,), daemon=True).start()
+            threading.Thread(target=self._proef, args=(actie, door and actie.meteen), daemon=True).start()
             return self.taak["id"]
 
-    def start_uitvoeren(self, plan_id, bevestigd=False):
+    def start_uitvoeren(self, plan_id, bevestigd=False, vers=False):
+        """vers: de proef is net klaar en hoeft niet nog eens nagelopen te worden."""
         with self._lock:
             if self.taak.get("fase") in BEZIG:
                 raise Bezig(f"Er loopt al een actie: {self.taak.get('titel')}")
@@ -98,7 +100,7 @@ class Taakbeheer:
             geldig = self.ctx.cfg.get("proef_geldig_min", 60)    # 15 dec: 15 -> 60; de vingerafdruk is de echte bewaker
             if time.time() - plan["tijd"] > geldig * 60:
                 raise Verouderd(f"De proef is ouder dan {geldig} minuten. Draai opnieuw een proef.")
-            if actie.vingerafdruk(self.ctx) != plan["vingerafdruk"]:
+            if not vers and actie.vingerafdruk(self.ctx) != plan["vingerafdruk"]:
                 raise Verouderd("Er is iets veranderd sinds de proef (bestanden of telefoon). Draai opnieuw een proef.")
             self._stop.clear()
             self._zet(fase="uitvoeren", voortgang={"n": 0, "totaal": len(plan["items"]), "tekst": ""})
@@ -191,7 +193,7 @@ class Taakbeheer:
             return f"{e} (bij stap {stap}). Er is niets gewist."
         return f"Er ging iets mis bij stap {stap}: {type(e).__name__}: {e}. Details staan in het logboek; er is niets gewist."
 
-    def _proef(self, actie):
+    def _proef(self, actie, door=False):
         try:
             plan = actie.proef(self.ctx, self._vg)
             plan_id = uuid.uuid4().hex[:8]
@@ -206,6 +208,8 @@ class Taakbeheer:
                 extra["duur"] = tijdschatting.tekst(sum(plan["kosten"]) + tijdschatting.VAST.get(actie.naam, 0), kort=True)
             self._zet(fase="wacht", plan_id=plan_id, samenvatting=plan.get("samenvatting", {}),
                       items=plan["items"], melding=plan.get("melding", ""), **extra)
+            if door and not plan.get("waarschuwing") and (plan["items"] or plan.get("ook_leeg")):
+                self.start_uitvoeren(plan_id, vers=True)
         except Gebruikersfout as e:                 # geweigerd met uitleg, niets mis
             self._log(f"geweigerd: {e}")
             self._zet(fase="geweigerd", melding=self._melding_fout("proefdraaien", e), **({"knop": e.knop} if e.knop else {}))

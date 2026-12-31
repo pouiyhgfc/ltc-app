@@ -656,7 +656,7 @@ async function BibliotheekScherm(startMap) {
     dialoog.showModal();
     ok.focus();
   };
-  const openMeta = () => {                           // 17 dec: datum/tijd/plek aanpassen: eerst Proef, dan Uitvoeren
+  const openMeta = () => {                           // 17 dec: datum/tijd/plek aanpassen. 31 dec: Opslaan doet proef en uitvoeren; alleen bij een waarschuwing eerst vragen
     if (!gekozen.size) return meld("fout", "Kies eerst foto's om aan te passen.");
     const pads = [...gekozen];
     const dlg = el("dialog", { class: "mapdialoog metapaneel", onclick: (e) => { if (e.target === dlg) dlg.close(); }, onclose: () => dlg.remove() });
@@ -712,11 +712,11 @@ async function BibliotheekScherm(startMap) {
       dlLand.replaceChildren(...b.landen.map((x) => el("option", { value: x }))); }).catch(() => {});
     const fout = el("div", { class: "melding fout", hidden: true });
     const uitkomst = el("div", { class: "metauitkomst" });
-    const proefKnop = el("button", { type: "button", class: "knop" }, "Proef");
-    const ok = el("button", { type: "button", class: "knop hoofd", disabled: true }, "Uitvoeren");
+    const proefKnop = el("button", { type: "button", class: "knop stil" }, "Voorbeeld");
+    const ok = el("button", { type: "button", class: "knop hoofd" }, "Opslaan");
     const ann = el("button", { type: "button", class: "knop stil", onclick: () => dlg.close() }, "Annuleren");
     let plan = false;
-    const verouderd = () => { plan = false; ok.disabled = true; };
+    const verouderd = () => { plan = false; ok.textContent = "Opslaan"; };
     // 19 dec: velden tonen wat er nu in zit; alleen wat je zelf verandert wordt meegestuurd
     const nu = el("p", { class: "uitleg metanu" }, "Nu: gegevens laden…");
     const veranderd = new Set(), was = {};
@@ -738,8 +738,9 @@ async function BibliotheekScherm(startMap) {
     }).catch(() => { nu.textContent = "Nu: kon de huidige gegevens niet lezen."; });
     const mee = (k, v) => veranderd.has(k) && v.value !== (was[k] || "") ? v.value : "";
     const toonFout = (t) => { fout.textContent = t; fout.hidden = !t; };
-    proefKnop.onclick = async () => {
-      toonFout(""); uitkomst.replaceChildren(); verouderd(); proefKnop.disabled = true;
+    const proef = async () => {                          // geeft de waarschuwingen terug, of null als het niet kan
+      toonFout(""); uitkomst.replaceChildren(); verouderd(); ok.disabled = proefKnop.disabled = true;
+      let let_op = null;
       try {
         const [la, lo] = plek.value ? plek.value.split(",").map(Number) : [];
         const t = mee("tijd", tijd), d = mee("datum", datum) || (t ? datum.value : "");
@@ -751,19 +752,25 @@ async function BibliotheekScherm(startMap) {
           el("thead", {}, el("tr", {}, el("th", {}, "Naam"), el("th", {}, "Nu"), el("th", {}, "Wordt"))),
           el("tbody", {}, r.items.map((x) => el("tr", {}, el("td", {}, x.naam), el("td", {}, x.oud || "—"), el("td", {}, x.nieuw || x.oud || "—"))))),
           el("p", { class: r.waarschuwingen && r.waarschuwingen.length ? "melding let" : "uitleg" }, r.melding));
-        plan = true; ok.disabled = false;
+        plan = true; let_op = r.waarschuwingen || [];
       } catch (e) { toonFout(e.message); }
-      proefKnop.disabled = false;
+      ok.disabled = proefKnop.disabled = false;
+      return let_op;
     };
+    proefKnop.onclick = proef;
     ok.onclick = async () => {
-      if (!plan) return;
+      if (!plan) {
+        const let_op = await proef();
+        if (!let_op) return;
+        if (let_op.length) { ok.textContent = "Toch opslaan"; return; }
+      }
       ok.disabled = proefKnop.disabled = true; toonFout("");
       try {
         const r = await API.post("/api/bib/metadata/uitvoeren", {});
         dlg.close();
         meld(r.fouten && r.fouten.length ? "let" : "goed", r.melding + (r.fouten && r.fouten.length ? " " + r.fouten.join("; ") : ""));
         await vernieuw(pads);
-      } catch (e) { toonFout(e.message); proefKnop.disabled = false; }
+      } catch (e) { toonFout(e.message); verouderd(); ok.disabled = proefKnop.disabled = false; }
     };
     vul(dlg, el("h3", {}, "Gegevens aanpassen"),
       el("p", { class: "uitleg" }, `${pads.length} geselecteerd. Er gaat eerst een kopie naar de quarantaine; Ctrl+Z zet terug.`),
@@ -773,7 +780,7 @@ async function BibliotheekScherm(startMap) {
       el("label", { class: "veldlabel" }, "Plek overnemen van", plek),
       el("label", { class: "veldlabel" }, "Plaats", plaats, hintPlaats),
       el("label", { class: "veldlabel" }, "Land", land, hintLand), dlPlaats, dlLand,
-      fout, uitkomst, el("div", { class: "knoppen" }, proefKnop, ok, ann));
+      fout, uitkomst, el("div", { class: "knoppen" }, ok, proefKnop, ann));
     main.appendChild(dlg);
     dlg.showModal();
     datum.focus();

@@ -46,17 +46,33 @@ GEZIEN = {}
 
 def doorloop(page, wacht=90000):
     werk = page.locator("#werk")
-    werk.get_by_role("button", name="Proefdraaien").click()
     uit = werk.get_by_role("button", name="Uitvoeren")
     vink = werk.locator(".bevestig")
+    start = werk.get_by_role("button", name="Starten")           # 31 dec: Ophalen en Back-up: één klik, tenzij er een waarschuwing is
+    knop = start.or_(werk.get_by_role("button", name="Proefdraaien")); expect(knop).to_be_visible(); expect(uit).to_have_count(0)
+    expect(werk.locator(".vereisten li").first).to_be_visible(); page.wait_for_timeout(200); kop = werk.locator("h2").first; hoogte = lambda k: k.bounding_box()["y"] - kop.bounding_box()["y"]; plek = (knop.bounding_box()["x"], hoogte(knop))
+    if start.count():
+        start.click(); af = werk.locator(".melding.goed, .melding.fout").first; toch = werk.get_by_role("button", name="Toch doorgaan")
+        expect(af.or_(toch).first).to_be_visible(timeout=wacht)
+        if toch.count():
+            GEZIEN["toch"] = 1; expect(vink).to_have_count(0); expect(toch).to_be_enabled(); yield "proef"
+            toch.click(); expect(af).to_be_visible(timeout=wacht)
+        else:
+            GEZIEN["meteen"] = 1; yield "proef"
+        yield werk.locator(".melding").first.inner_text()
+        return
+    else:
+        knop.dblclick()                                          # dubbelklik mag nooit meteen uitvoeren
     # 17 dec: bij een bevestig-waarschuwing blijft Uitvoeren uit tot "Toch doorgaan" is aangevinkt
-    expect(uit.or_(vink)).to_be_visible(timeout=wacht)
+    expect(uit).to_be_visible(timeout=wacht)
     expect(werk.get_by_role("button", name="Opnieuw proefdraaien")).to_be_visible(timeout=wacht)
     if vink.count() and vink.first.is_visible():
-        expect(uit).to_be_disabled()
+        expect(uit).to_be_disabled(); expect(vink.first).to_be_in_viewport(); expect(werk.locator(".melding").first).to_contain_text("zet het vinkje aan")
+        page.screenshot(path=f"{UIT}/3c-vinkje.png")
         vink.first.check()
         GEZIEN["bevestig"] = GEZIEN.get("bevestig", 0) + 1
     expect(uit).to_be_enabled(timeout=wacht)
+    b = (uit.bounding_box()["x"], hoogte(uit)); assert abs(b[0] - plek[0]) < 2 and abs(b[1] - plek[1]) < 2, f"de hoofdknop versprong: {plek} -> {b}"
     yield "proef"
     uit.click()
     expect(werk.locator(".melding.goed, .melding.fout").first).to_be_visible(timeout=wacht)
@@ -79,8 +95,7 @@ def veel_dagen(page):
         expect(page.locator(".metapaneel .metanu")).not_to_contain_text("laden", timeout=15000)
         if datum: page.locator(".metapaneel input[type=date]").fill(datum)
         else: page.locator(".metapaneel input[aria-label=Land]").fill("Oostenrijk"); page.locator(".metapaneel input[aria-label=Land]").blur()
-        page.locator(".metapaneel").get_by_role("button", name="Proef").click()
-        page.locator(".metapaneel").get_by_role("button", name="Uitvoeren").click(timeout=20000)
+        page.locator(".metapaneel").get_by_role("button", name="Opslaan").click()                # 31 dec: één klik
         expect(page.locator(".metapaneel")).to_have_count(0, timeout=20000); page.wait_for_timeout(700)
         nu = blijft(); zelfde = [p for p, t in voor if p != doel and p in nu and abs(nu[p] - t) <= 3]
         assert len(zelfde) >= (len(voor) - 1) * (.9 if not datum else .4), f"beeld versprong ({datum}): {len(zelfde)} van {len(voor)} op hun plek"
@@ -132,6 +147,14 @@ def route(pw, poort):
     scherm(page, "exporteren"); stap(page, "bijwerken")
     expect(page.locator(".synclog")).to_contain_text("Laatst naar telefoon", timeout=10000)
     s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
+    # 31 dec: alles staat op de telefoon, dus geen waarschuwing: Back-up en Ophalen zijn nu echt één klik
+    stap(page, "backup"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m
+    import testdata; testdata.plaatje(777).save(os.path.join(nep, "telefoon", "DCIM", "Camera", "IMG_20261204_090000.jpg"), quality=85)
+    stap(page, "bijwerken"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt"), m      # nog niet opgehaalde foto: hier blijft het vinkje "Toch doorgaan"
+    scherm(page, "importeren"); stap(page, "ophalen"); s = doorloop(page); next(s); m = next(s); assert m.startswith("Gelukt. 1 nieuwe"), m
+    page.screenshot(path=f"{UIT}/3b-een-klik.png")
+    page.locator("#werk").get_by_role("button", name="Starten").click()                      # nog een keer: niets nieuws, en dan ook geen Uitvoeren
+    expect(page.locator("#werk .melding").first).to_have_text("Geen nieuwe foto's op je telefoon.", timeout=30000); expect(page.locator("#werk").get_by_role("button", name="Uitvoeren")).to_have_count(0)
     # Bibliotheek: map openen, twee selecteren, verplaatsen, ongedaan maken
     scherm(page, "bibliotheek")
     page.locator(".boom button", has_text="Maleisië (Kuching)").first.click()
@@ -215,7 +238,11 @@ def route(pw, poort):
     expect(page.locator(".metapaneel input[aria-label=Land]")).to_have_value("Duitsland")
     page.locator(".metapaneel input[aria-label=Plaats]").fill("")
     page.locator(".metapaneel input[aria-label=Land]").fill("")
-    expect(page.locator(".metapaneel").get_by_role("button", name="Uitvoeren")).to_be_disabled()
+    page.locator(".metapaneel").get_by_role("button", name="Opslaan").click(); expect(page.locator(".metapaneel .melding.fout")).to_contain_text("nog niets veranderd")
+    page.locator(".metapaneel input[aria-label=Land]").fill("Maleisia"); page.locator(".metapaneel h3").click()   # onbekend land: eerst vragen, niets schrijven
+    page.locator(".metapaneel").get_by_role("button", name="Opslaan").click()
+    expect(page.locator(".metapaneel").get_by_role("button", name="Toch opslaan")).to_be_visible(timeout=15000); expect(page.locator(".metapaneel .melding.let")).to_contain_text("ken ik niet")
+    page.locator(".metapaneel input[aria-label=Land]").fill(""); expect(page.locator(".metapaneel").get_by_role("button", name="Opslaan", exact=True)).to_be_visible()
     page.locator(".metapaneel input[type=date]").fill("2024-05-07")                         # typen kan nog steeds
     page.locator(".metapaneel input[type=date]").click()                                       # 30 dec: eigen kalender, ook in een venster
     expect(page.locator(".kal-titel")).to_have_text("mei 2024")
@@ -224,9 +251,9 @@ def route(pw, poort):
     page.locator(".metapaneel input[type=date]").click()
     page.locator('.kalender [data-dag="2024-05-06"]').click()
     expect(page.locator(".kalender")).to_have_count(0); expect(page.locator(".metapaneel input[type=date]")).to_have_value("2024-05-06")
-    page.locator(".metapaneel").get_by_role("button", name="Proef").click()
+    page.locator(".metapaneel").get_by_role("button", name="Voorbeeld").click()
     expect(page.locator(".metapaneel table tbody tr")).to_have_count(1, timeout=15000)
-    expect(page.locator(".metapaneel").get_by_role("button", name="Uitvoeren")).to_be_enabled()
+    expect(page.locator(".metapaneel").get_by_role("button", name="Opslaan")).to_be_enabled()
     page.screenshot(path=f"{UIT}/4c-gegevens-aanpassen.png")
     page.locator(".metapaneel").get_by_role("button", name="Annuleren").click()
     expect(page.locator(".metapaneel")).to_have_count(0)
@@ -307,6 +334,8 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         try:
             f = route(pw, 18900)
+            assert GEZIEN.get("meteen"), "Starten in één klik kwam in de route nergens voor"
+            assert GEZIEN.get("toch"), "Toch doorgaan bij Ophalen kwam in de route nergens voor"
             assert GEZIEN.get("bevestig"), "het Toch doorgaan-vinkje kwam in de route nergens voor"
             print(f"route geslaagd; paginafouten: {f or 'geen'}")
             sys.exit(1 if f else 0)

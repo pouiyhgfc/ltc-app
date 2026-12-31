@@ -415,7 +415,7 @@ def maak_handler(app):
                 if p == "/api/bib/map":
                     return self._json(bibliotheek.inhoud(ctx.cfg, q.get("rel", [""])[0], ctx.tijdzone_trips()))
                 if p == "/api/acties":
-                    return self._json([{"naam": a.naam, "titel": a.titel, "uitleg": a.uitleg, "telefoon": a.nodig_telefoon}
+                    return self._json([{"naam": a.naam, "titel": a.titel, "uitleg": a.uitleg, "telefoon": a.nodig_telefoon, "meteen": a.meteen}
                                        for a in app.acties.values()])
                 if p.startswith("/api/vereisten/"):
                     return self._json(app.acties[p.rsplit("/", 1)[1]].vereisten(ctx))
@@ -486,7 +486,7 @@ def maak_handler(app):
                     beeld.pauzeer(bool(body.get("aan")))
                     return self._json({"beeld": beeld.stand(ctx.cfg)})
                 if p.startswith("/api/proef/"):
-                    return self._json({"id": app.taken.start_proef(p.rsplit("/", 1)[1])})
+                    return self._json({"id": app.taken.start_proef(p.rsplit("/", 1)[1], bool(body.get("door")))})
                 if p == "/api/uitvoeren":
                     app.taken.start_uitvoeren(body.get("plan_id"), bool(body.get("bevestigd")))
                     return self._json({"ok": True})

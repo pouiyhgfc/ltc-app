@@ -44,6 +44,7 @@ def _map_ok(pad, naam):
 
 class Ophalen(Actie):
     naam, titel = "ophalen", "Nieuwe foto's ophalen"
+    meteen = True
     uitleg = "Kopieert nieuwe foto's en video's van je telefoon naar _Import telefoon. Op de telefoon verandert niets."
     nodig_telefoon = True
 
@@ -597,6 +598,7 @@ class Bijwerken(Actie):
 
 class Backup(Actie):
     naam, titel = "backup", "Back-up"
+    meteen = True
     uitleg = "Kopieert nieuwe en gewijzigde bestanden naar de externe schijf. Oude versies worden apart bewaard, niets gewist."
 
     def vereisten(self, ctx):
@@ -622,7 +624,7 @@ class Backup(Actie):
 
     def proef(self, ctx, vg):
         items = self._verschil(ctx)
-        return {"items": items, "vingerafdruk": _vingerafdruk(items), "samenvatting": {"te kopieren": len(items), "MB": _mb(sum(i["grootte"] for i in items) / 1e6)}}
+        return {"items": items, "ook_leeg": True, "vingerafdruk": _vingerafdruk(items), "samenvatting": {"te kopieren": len(items), "MB": _mb(sum(i["grootte"] for i in items) / 1e6)}}
 
     def uitvoeren(self, ctx, plan, vg, stop):
         stempel = datetime.now().strftime("%Y-%m-%d %H%M")

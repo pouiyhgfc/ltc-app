@@ -127,3 +127,20 @@ def test_proef_standaard_een_uur_geldig(tmp_path, monkeypatch):
     monkeypatch.setattr(kt.time, "time", lambda: echt() + 61 * 60)
     with pytest.raises(Verouderd, match="ouder dan 60 minuten"):
         tb.start_uitvoeren(s["plan_id"])
+
+
+def test_in_een_klik_alleen_als_er_niets_stuk_kan(tmp_path):
+    """31 dec: 'door' werkt alleen bij acties die kopiëren, en stopt bij een waarschuwing of als er niets te doen is."""
+    def start(meteen, **extra):
+        d = Dummy(n=0 if extra.get('items') == [] else 5); d.meteen = meteen; echt = d.proef; d.proef = lambda *a: {**echt(*a), **extra}
+        tb = Taakbeheer(Ctx(tmp_path), {"dummy": d}); tb.start_proef("dummy", True)
+        return tb
+    assert wacht(start(True), {"klaar", "fout"})["fase"] == "klaar"
+    for tb in (start(False), start(True, waarschuwing={"tekst": "Let op", "bevestig": True}), start(True, waarschuwing={"tekst": "Let op"}), start(True, items=[])):
+        wacht(tb, {"wacht"}); time.sleep(0.15); assert tb.status()["fase"] == "wacht"
+    assert wacht(start(True, items=[], ook_leeg=True), {"klaar", "fout"})["fase"] == "klaar"         # back-up: ook als er niets nieuws is, is hij gemaakt
+
+
+def test_welke_acties_in_een_klik():
+    from acties.alle import alle_acties
+    assert {n for n, a in alle_acties().items() if a.meteen} == {"ophalen", "backup"}

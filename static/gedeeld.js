@@ -173,8 +173,10 @@ function ActieFlow(c, naam, opties = {}) {
   const actief = claim(c);
   const ver = el("ul", { class: "vereisten" });
   const stappen = el("ol", { class: "stappen" }, STAPPEN.map((s) => el("li", { title: s }, s)));
-  const knopProef = el("button", { class: "knop proef", onclick: async () => { melding.zet(); try { await API.post("/api/proef/" + naam); } catch (e) { toon("fout", e.message); } } }, "Proefdraaien");
-  const knopUit = el("button", { class: "knop hoofd", disabled: true, onclick: async () => { const t = FB.status.taak; try { await API.post("/api/uitvoeren", { plan_id: t.plan_id, ...(vraagBevestig(t) ? { bevestigd: true } : {}) }); } catch (e) { toon("fout", e.message); } } }, "Uitvoeren");
+  // 31 dec: één hoofdknop op één plek. Alleen kopiëren (a.meteen): één klik doet alles. Anders wordt Proefdraaien daar Uitvoeren.
+  const startTekst = a.meteen ? "Starten" : "Proefdraaien";
+  const knopProef = el("button", { class: "knop proef hoofd", onclick: async () => { melding.zet(); try { await API.post("/api/proef/" + naam, { door: true }); } catch (e) { toon("fout", e.message); } } }, startTekst);
+  const knopUit = el("button", { class: "knop hoofd proef", hidden: true, disabled: true, onclick: async () => { const t = FB.status.taak; try { await API.post("/api/uitvoeren", { plan_id: t.plan_id, ...(vraagBevestig(t) ? { bevestigd: true } : {}) }); } catch (e) { toon("fout", e.message); } } }, "Uitvoeren");
   const knopStop = el("button", { class: "knop stil onzichtbaar", disabled: true, onclick: () => API.post("/api/stop") }, "Stoppen");
   const balk = el("div", { class: "balk" }, el("span"));
   const vgTekst = el("p", { class: "vg-tekst" });
@@ -188,14 +190,15 @@ function ActieFlow(c, naam, opties = {}) {
   // 17 dec: waarschuwing met bevestig:true = eerst "Toch doorgaan" aanvinken; de stand blijft per plan_id bewaard
   const aangevinkt = {};
   const vraagBevestig = (t) => !!(t.waarschuwing && t.waarschuwing.bevestig);
+  const vinkNodig = (t) => vraagBevestig(t) && !a.meteen;               // alleen kopiëren: de knop "Toch doorgaan" is genoeg
   const knopNaar = (k) => el("button", { class: "knop", onclick: () => (window.openStap ? window.openStap(k.actie) : openPaneel(c, k.actie)) }, k.tekst);
   const toon = (soort, tekst, knop) => melding.zet(soort, tekst, knop ? knopNaar(knop) : null);
 
   const verKop = el("h3", {}, "Klaar om te starten?");
   // Melding altijd op dezelfde plek vóór voortgang en bestandslijst, zodat niets verschuift.
   vul(c, Kop(a.titel, a.uitleg),
-    stappen, verKop, ver, el("div", { class: "knoppen" }, knopProef, knopUit, knopStop),
-    melding, voortgang, tegels, let_op, extra, tabel);
+    stappen, verKop, ver, el("div", { class: "knoppen" }, knopUit, knopProef, knopStop),
+    melding, let_op, voortgang, tegels, extra, tabel);
 
   // Na een gelukte actie is "Import is leeg" geen fout maar het gevolg: dan grijs en een andere kop.
   const laadVereisten = async (naKlaar = false) => {
@@ -208,14 +211,20 @@ function ActieFlow(c, naam, opties = {}) {
     return v.every((x) => x.ok);
   };
   laadVereisten();
-  let laatsteFase = null, laatstePlan = null;
+  let laatsteFase = null, laatstePlan = null, uitVanaf = 0;
 
   const bij = (s) => {
     const t = s.taak, mijn = t.actie === naam;
     const bezig = ["controleren", "proef", "uitvoeren", "nacontrole"].includes(t.fase);
     knopProef.disabled = bezig;
-    knopProef.textContent = mijn && t.fase === "wacht" ? "Opnieuw proefdraaien" : "Proefdraaien";
-    knopUit.disabled = !(mijn && t.fase === "wacht") || (vraagBevestig(t) && !aangevinkt[t.plan_id]);
+    const leeg = a.meteen && !t.aantal_items;                 // niets te kopiëren: ook niets uit te voeren
+    const klaarVoor = mijn && t.fase === "wacht" && !leeg;
+    if (klaarVoor && knopUit.hidden) { uitVanaf = Date.now() + 600; setTimeout(() => actief() && bij(FB.status), 620); }   // dubbelklik op Proefdraaien voert niet meteen uit
+    knopUit.hidden = !klaarVoor;
+    knopUit.disabled = !klaarVoor || Date.now() < uitVanaf || (vinkNodig(t) && !aangevinkt[t.plan_id]);
+    knopUit.textContent = vraagBevestig(t) && a.meteen ? "Toch doorgaan" : "Uitvoeren";
+    knopProef.textContent = klaarVoor ? "Opnieuw proefdraaien" : startTekst;
+    knopProef.classList.toggle("hoofd", !klaarVoor); knopProef.classList.toggle("stil", klaarVoor);
     const magStop = mijn && t.fase === "uitvoeren";
     knopStop.classList.toggle("onzichtbaar", !magStop);
     knopStop.disabled = !magStop;
@@ -246,12 +255,12 @@ function ActieFlow(c, naam, opties = {}) {
     }
     if (t.fase !== laatsteFase) {
       laatsteFase = t.fase;
-      const teksten = { proef: "Proef loopt: er verandert niets.", wacht: (t.melding || "Proef klaar.") + " Klopt dit? Druk dan op Uitvoeren.",
+      const teksten = { proef: a.meteen ? "Kijken wat er nieuw is…" : "Proef loopt: er verandert niets.", wacht: (t.melding || "Proef klaar.") + (leeg || a.meteen ? "" : vinkNodig(t) ? " Lees de waarschuwing hieronder en zet het vinkje aan." : " Klopt dit? Druk dan op Uitvoeren."),
         uitvoeren: "Bezig. Je kunt intussen andere schermen bekijken; de actie loopt door.", nacontrole: "Controleren of alles goed staat…" };
       if (teksten[t.fase]) toon("info", teksten[t.fase]);
       let_op.hidden = !(t.fase === "wacht" && t.waarschuwing);
       if (!let_op.hidden) {
-        const vink = vraagBevestig(t) ? el("label", { class: "bevestig-rij" }, el("input", { type: "checkbox", class: "bevestig", checked: !!aangevinkt[t.plan_id],
+        const vink = vinkNodig(t) ? el("label", { class: "bevestig-rij" }, el("input", { type: "checkbox", class: "bevestig", checked: !!aangevinkt[t.plan_id],
           onchange: (e) => { aangevinkt[t.plan_id] = e.target.checked; knopUit.disabled = !e.target.checked; } }), " Toch doorgaan") : null;
         vul(let_op, t.waarschuwing.tekst, t.waarschuwing.knop ? knopNaar(t.waarschuwing.knop) : null, vink);
       }
