@@ -72,7 +72,8 @@ def _steden():
 def _vind_stad(tekst, cc=None):
     """Stad bij deze schrijfwijze; met landcode eerst in dat land. Geeft (stad, in_ander_land) of (None, False)."""
     st = _steden()
-    hits = [st[i] for i in _C["index"].get(_plat(tekst), [])]
+    # 31 dec: Bordeaux heet ergens ook 'Porto' en is groter; wie echt zo heet gaat voor, tenzij de ander veel groter is (Vienna = Wenen)
+    hits = sorted((st[i] for i in _C["index"].get(_plat(tekst), [])), key=lambda s: -s[4] * (4 if _plat(s[0]) == _plat(tekst) else 1))
     if not hits:
         return None, False
     if cc:
@@ -135,7 +136,10 @@ def herken(cfg, plaats="", land="", trips=()):
     if plaats:
         eigen = next((x for x in b["plaatsen"] if _plat(x) == _plat(plaats)), None)
         stad, ander = _vind_stad(plaats, cc)
-        if stad and not (eigen and ander):
+        dorp = punt(plaats, land) if (not stad or ander) and not uit["land_onbekend"] else None   # 31 dec: dorp of bekende plek
+        if dorp:
+            uit["plaats"], uit["plaats_land"] = dorp[2], dorp[3]
+        elif stad and not (eigen and ander):
             uit["plaats"], uit["plaats_land"], uit["ander_land"] = stad[0], land_naam(stad[3]), ander
         elif eigen:
             uit["plaats"] = eigen
@@ -192,6 +196,33 @@ def zoek(cfg, tekst, n=15, trips=(), land=""):
             if any(_plat(x).startswith(t) for x in ((s[0],) if alleen_naam else s[5])):
                 uit.append({"naam": s[0], "land": land_naam(s[3])}); gezien.add((_plat(s[0]), s[3]))
     return uit[:n]
+
+
+def punt(plaats, land=""):
+    """31 dec: (lat, lon, naam, land) van het midden van een getypte plaats, of None. Bij twijfel (ander land, of meerdere dorpen
+    met die naam) liever niets dan een verkeerd punt op de kaart."""
+    if not (plaats or "").strip():
+        return None
+    cc = land_code(land)
+    if (land or "").strip() and not cc:
+        return None
+    stad, ander = _vind_stad(plaats, cc)
+    if stad and not ander:
+        return stad[1], stad[2], stad[0], land_naam(stad[3])
+    for r in _regels("plekken_eigen.txt"):
+        namen, la, lo, _, c = r.split(";")
+        if _plat(plaats) in map(_plat, namen.split("|")) and cc in (None, c.strip()):
+            return float(la), float(lo), namen.split("|")[0], land_naam(c.strip())
+    if "dorpen" not in _C:                         # dorpen vanaf 1.000 inwoners
+        from kern import plekken
+        d = {}
+        for r in plekken._laad()["klein"]:
+            d.setdefault(_plat(r[0]), []).append(r)
+        _C["dorpen"] = d
+    raak = [r for r in _C["dorpen"].get(_plat(plaats), []) if cc in (None, r[3])]
+    if len(raak) != 1 or stad and not cc:
+        return None
+    return float(raak[0][1]), float(raak[0][2]), raak[0][0], land_naam(raak[0][3])
 
 
 def bij_gps(lat, lon):

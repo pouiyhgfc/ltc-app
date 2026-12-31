@@ -198,3 +198,56 @@ def test_proef_standaardiseert_plaats_met_land(tmp_path):
     a = _foto(cfg, "2026/a.jpg", "2026:09:28 08:44:00")
     it = md.proef(cfg, TZ_TRIPS, [a], plaats="Munich", land="Germany")["items"][0]
     assert (it["plaats"], it["land"]) == ("München", "Duitsland")
+
+
+def test_getypte_plaats_geeft_punt_op_de_kaart(tmp_path):
+    """31 dec: alleen foto's zonder echte locatie krijgen het midden van de plaats, gemerkt als schatting; een echt punt blijft staan."""
+    from kern.locaties import SCHATTING
+    cfg, log = _cfg(tmp_path)
+    kaal, echt = _foto(cfg, "2026/kaal.jpg", "2026:10:01 10:00:00"), _foto(cfg, "2026/echt.jpg", "2026:10:01 11:00:00", gps=(41.15, 8.61))
+    film = _video(cfg, "2026/film.mp4")
+    fout = lambda p: float(media.meta_van(media.exif(cfg["exiftool"], [p]), p).get("GPSHPositioningError") or 0)
+    plek = lambda p: media.gps(media.meta_van(media.exif(cfg["exiftool"], [p]), p))
+    voor = open(kaal, "rb").read()
+    plan = md.proef(cfg, [], [kaal, echt, film], plaats="Lisbon")
+    assert plan["waarschuwingen"] == [] and "2 komen op de kaart bij Lissabon (Portugal)" in plan["melding"], plan["melding"]
+    r = md.uitvoeren(cfg, plan, log); assert r["gedaan"] == 3 and "op de kaart" in r["melding"], r
+    for p in (kaal, film):
+        assert plek(p) == pytest.approx((38.72, -9.13), abs=.05) and fout(p) == SCHATTING
+    assert plek(echt) == pytest.approx((41.15, 8.61), abs=.001) and fout(echt) == 0
+    md.uitvoeren(cfg, md.proef(cfg, [], [kaal, echt], plaats="Porto", land="Portugal"), log)      # plaats verbeterd: de schatting schuift mee
+    assert plek(kaal) == pytest.approx((41.15, -8.61), abs=.05) and plek(echt) == pytest.approx((41.15, 8.61), abs=.001)
+    assert md.proef(cfg, [], [kaal], plaats="Porto")["items"][0]["punt"] is None                       # staat er al
+    bibliotheek_terug = [bb.ongedaan(cfg, log) for _ in range(2)]; assert open(kaal, "rb").read() == voor, bibliotheek_terug
+
+
+def test_plek_overnemen_gaat_voor_getypte_plaats(tmp_path):
+    cfg, log = _cfg(tmp_path); a = _foto(cfg, "2026/a.jpg", "2026:10:01 10:00:00")
+    md.uitvoeren(cfg, md.proef(cfg, [], [a], plek={"lat": 38.7, "lon": -9.42}, plaats="Lissabon"), log)
+    m = _lees(a); assert (m["GPSLatitude"], m["GPSLongitude"]) == pytest.approx((38.7, -9.42), abs=1e-4)
+
+
+def test_geen_punt_bij_twijfel(tmp_path):
+    """Onbekende plaats, of een plaats in een ander land dan er bij de foto staat: liever geen punt dan een verkeerd punt."""
+    cfg, _ = _cfg(tmp_path); a = _foto(cfg, "2026/a.jpg", "2026:10:01 10:00:00")
+    for vraag in ({"plaats": "Qwertydorp"}, {"plaats": "Lissabon", "land": "Japan"}, {"plaats": "Lissabon", "land_nu": "Japan"}, {"land": "Portugal"}):
+        plan = md.proef(cfg, [], [a], **vraag); assert not plan["items"][0].get("punt"), vraag
+    es = md.proef(cfg, [], [a], plaats="Valencia", land_nu="Spanje")["items"][0]                     # land dat al in de foto staat telt mee
+    assert es["punt"] == pytest.approx((39.47, -0.38), abs=.05) and es["land"] == ""
+
+
+def test_aangepast_bestand_houdt_nooit_dezelfde_grootte(tmp_path):
+    """Naar telefoon vergelijkt op naam en grootte; even groot = de telefoon houdt de oude plek."""
+    cfg, log = _cfg(tmp_path); a, b = _foto(cfg, "2026/a.jpg", "2026:10:01 10:00:00"), _video(cfg, "2026/b.mp4")
+    beeld = subprocess.run(["exiftool", "-ImageDataHash", "-s3", a], capture_output=True).stdout
+    for p in (a, b):
+        maten = [os.path.getsize(p)]
+        for plaats in ("Porto", "Wenen", "Tokio", "Dakar"):
+            md.uitvoeren(cfg, md.proef(cfg, [], [p], plaats=plaats), log); maten.append(os.path.getsize(p))
+            assert media.gps(media.meta_van(media.exif(cfg["exiftool"], [p]), p))[0] is not None
+        assert all(x != y for x, y in zip(maten, maten[1:])), maten
+    assert _lees(a)["City"] == "Dakar" and subprocess.run(["exiftool", "-ImageDataHash", "-s3", a], capture_output=True).stdout == beeld
+    assert sorted(os.listdir(os.path.dirname(a))) == ["a.jpg", "b.mp4"]                                 # geen restjes
+    c = _foto(cfg, "2026/c.jpg", "2026:10:01 10:00:00"); n = os.path.getsize(c)                        # alleen een andere datum
+    md.uitvoeren(cfg, md.proef(cfg, [], [c], datum="2026-10-02"), log); assert os.path.getsize(c) != n
+    n = os.path.getsize(c); md.uitvoeren(cfg, md.proef(cfg, [], [c], datum="2026-10-03"), log); assert os.path.getsize(c) != n

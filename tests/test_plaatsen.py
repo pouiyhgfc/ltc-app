@@ -1,5 +1,6 @@
 """19 dec: plaats en land foutbestendig: bekende namen, nette schrijfwijze, waarschuwing bij een tikfout."""
 import json, os
+import pytest
 from kern import plaatsen as pl
 
 
@@ -45,8 +46,8 @@ def test_zoek_steden_wereldlijst_en_eigen(tmp_path):
     r = pl.zoek(cfg, "kuching")
     assert r[0] == {"naam": "Kuching", "land": "Maleisië"}
     assert any(x["naam"] == "Taipei" for x in pl.zoek(cfg, "taip"))
-    pl.onthoud(cfg, "Jiufen", "Taiwan")
-    assert pl.zoek(cfg, "jiu")[0]["naam"] == "Jiufen"
+    pl.onthoud(cfg, "Kenting", "Taiwan")
+    assert pl.zoek(cfg, "kent")[0]["naam"] == "Kenting"
     assert len(pl.zoek(cfg, "a")) <= 15
 
 
@@ -86,3 +87,14 @@ def test_land_eerst_geeft_betere_herkenning(tmp_path):
     h = pl.herken(cfg, "Kuching", "Taiwan")
     assert h["ander_land"] and h["plaats_land"] == "Maleisië"
     assert any("ligt in Maleisië" in x for x in pl.controleer(cfg, "Kuching", "Taiwan"))
+
+
+def test_punt_van_een_plaats(tmp_path):
+    from kern import plaatsen as pl
+    assert pl.punt("Munich")[2:] == ("München", "Duitsland") and pl.punt("Munich")[0] == pytest.approx(48.14, abs=.03)
+    assert pl.punt("Shibuya", "Japan")[3] == "Japan" and pl.punt("Kenting", "Taiwan")[:2] == (21.948, 120.78)                                 # bekende plek uit plekken_eigen.txt
+    assert pl.punt("Anyós", "Andorra")[:2] == (42.535, 1.525)                                          # dorp uit de grote lijst
+    assert pl.punt("Porto")[2:] == ("Porto", "Portugal") and pl.punt("Zaragoza")[3] == "Spanje"          # was Bordeaux en Tijuana (andere schrijfwijze)
+    assert pl.punt("Vienna")[2] == "Wenen" and pl.punt("Athens")[2] == "Athene"                          # niet het stadje in Amerika
+    h = pl.herken(_cfg(tmp_path), "Kenting", "Taiwan"); assert h["plaats"] == "Kenting" and not h["plaats_tip"] and not h["ander_land"]
+    assert pl.punt("Lissabon", "Japan") is None and pl.punt("Qwertydorp") is None and pl.punt("") is None

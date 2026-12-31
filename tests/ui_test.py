@@ -3,7 +3,7 @@ import shutil, json, os, sys, threading, tempfile, time
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HIER)); sys.path.insert(0, HIER)
 from playwright.sync_api import sync_playwright, expect
-import demo, app as appmod
+import demo, testdata, app as appmod
 from kern.config import laad_config
 
 UIT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HIER, "..", "screenshots")
@@ -94,13 +94,18 @@ def veel_dagen(page):
         page.locator(f".foto[data-pad={json.dumps(doel)}]").click(); page.locator("#bibmeta").click()
         expect(page.locator(".metapaneel .metanu")).not_to_contain_text("laden", timeout=15000)
         if datum: page.locator(".metapaneel input[type=date]").fill(datum)
-        else: page.locator(".metapaneel input[aria-label=Land]").fill("Oostenrijk"); page.locator(".metapaneel input[aria-label=Land]").blur()
+        else: page.locator(".metapaneel input[aria-label=Plaats]").fill("Wenen"); page.locator(".metapaneel input[aria-label=Land]").fill("Oostenrijk"); page.locator(".metapaneel input[aria-label=Land]").blur()
         page.locator(".metapaneel").get_by_role("button", name="Opslaan").click()                # 31 dec: één klik
         expect(page.locator(".metapaneel")).to_have_count(0, timeout=20000); page.wait_for_timeout(700)
         nu = blijft(); zelfde = [p for p, t in voor if p != doel and p in nu and abs(nu[p] - t) <= 3]
         assert len(zelfde) >= (len(voor) - 1) * (.9 if not datum else .4), f"beeld versprong ({datum}): {len(zelfde)} van {len(voor)} op hun plek"
-    expect(page.locator(f".foto[data-pad={json.dumps(doel)}] .kmeta")).to_have_count(1)            # nu wel een datum in het bestand
+    expect(page.locator(f".foto[data-pad={json.dumps(doel)}] .kmeta.md.mp")).to_have_count(1)      # nu wel een plek (31 dec: door de getypte plaats) en een datum in het bestand
     expect(page.locator(f".foto[data-pad={json.dumps(voor[0][0])}] .kmeta")).to_have_count(0)      # en hier niet
+    ander = voor[1][0]; testdata.exif(ander, "-XMP:City=Wenen", "-XMP:Country=Oostenrijk")       # plaats stond er al, nog geen punt: Opslaan zet hem alsnog op de kaart
+    page.keyboard.press("Escape"); page.locator(f".foto[data-pad={json.dumps(ander)}]").click(); page.locator("#bibmeta").click()
+    expect(page.locator(".metapaneel input[aria-label=Plaats]")).to_have_value("Wenen", timeout=15000); page.screenshot(path=f"{UIT}/4f-plaats.png")
+    page.locator(".metapaneel").get_by_role("button", name="Opslaan").click(); expect(page.locator(".metapaneel")).to_have_count(0, timeout=20000)
+    expect(page.locator(f".foto[data-pad={json.dumps(ander)}] .kmeta.mp")).to_have_count(1, timeout=15000); page.wait_for_timeout(500)
     page.keyboard.press("Control+z"); page.wait_for_timeout(1200)
     nu = blijft(); assert len([p for p, t in voor if p in nu and abs(nu[p] - t) <= 3]) >= len(voor) * .4, "beeld versprong na Ctrl+Z"
     page.locator('.boom button[title*="Kuching"]').first.click()

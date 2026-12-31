@@ -728,12 +728,12 @@ async function BibliotheekScherm(startMap) {
     const verouderd = () => { plan = false; ok.textContent = "Opslaan"; };
     // 19 dec: velden tonen wat er nu in zit; alleen wat je zelf verandert wordt meegestuurd
     const nu = el("p", { class: "uitleg metanu" }, "Nu: gegevens laden…");
-    const veranderd = new Set(), was = {};
+    const veranderd = new Set(), was = {}; let zonderPlek = false;
     [["datum", datum], ["tijd", tijd], ["plek", plek], ["plaats", plaats], ["land", land]].forEach(([k, v]) =>
       v.addEventListener("input", () => { veranderd.add(k); verouderd(); }));
     const dmj = (d) => d.split("-").reverse().join("-");
     API.post("/api/bib/metadata/huidig", { paden: pads }).then((h) => {
-      const vs = new Set(h.verschilt || []);
+      const vs = new Set(h.verschilt || []); zonderPlek = h.met_gps < h.aantal;
       if (h.datum && !veranderd.has("datum")) datum.value = was.datum = h.datum;
       if (h.tijd && !veranderd.has("tijd")) tijd.value = was.tijd = h.tijd;
       if (h.plaats && !veranderd.has("plaats")) plaats.value = was.plaats = h.plaats;
@@ -753,10 +753,11 @@ async function BibliotheekScherm(startMap) {
       try {
         const [la, lo] = plek.value ? plek.value.split(",").map(Number) : [];
         const t = mee("tijd", tijd), d = mee("datum", datum) || (t ? datum.value : "");
-        const pl = mee("plaats", plaats), ld = mee("land", land);
+        const ld = mee("land", land);                     // stond de plaats er al, maar nog geen punt op de kaart? Dan alsnog met Opslaan
+        const pl = mee("plaats", plaats) || (!d && !plek.value && !ld && zonderPlek ? plaats.value.trim() : "");
         if (!d && !plek.value && !pl && !ld) throw new Error("Je hebt nog niets veranderd.");
         const r = await API.post("/api/bib/metadata/proef", { paden: pads, datum: d, tijd: t,
-          plek: plek.value ? { lat: la, lon: lo } : null, plaats: pl, land: ld });
+          plek: plek.value ? { lat: la, lon: lo } : null, plaats: pl, land: ld, land_nu: land.value });
         uitkomst.replaceChildren(el("table", { class: "metatabel" },
           el("thead", {}, el("tr", {}, el("th", {}, "Naam"), el("th", {}, "Nu"), el("th", {}, "Wordt"))),
           el("tbody", {}, r.items.map((x) => el("tr", {}, el("td", {}, x.naam), el("td", {}, x.oud || "—"), el("td", {}, x.nieuw || x.oud || "—"))))),
@@ -782,7 +783,7 @@ async function BibliotheekScherm(startMap) {
       } catch (e) { toonFout(e.message); verouderd(); ok.disabled = proefKnop.disabled = false; }
     };
     vul(dlg, el("h3", {}, "Gegevens aanpassen"),
-      el("p", { class: "uitleg" }, `${pads.length} geselecteerd. Er gaat eerst een kopie naar de quarantaine; Ctrl+Z zet terug.`),
+      el("p", { class: "uitleg" }, `${pads.length} geselecteerd. Er gaat eerst een kopie naar de quarantaine; Ctrl+Z zet terug. Vul je een plaats in, dan komen foto's zonder locatie daar op de kaart.`),
       nu,
       el("label", { class: "veldlabel" }, "Datum", datum),
       el("label", { class: "veldlabel" }, "Tijd (niet veranderen = eigen tijd houden)", tijd),

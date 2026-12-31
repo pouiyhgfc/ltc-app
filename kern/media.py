@@ -1,6 +1,6 @@
 """Gedeelde hulp voor foto's en video's: metadata lezen, datum bepalen, GPS, vingerafdrukken.
 Getest in Test 1-6 (december 2026)."""
-import contextlib, hashlib, json, os, re, subprocess, sys, threading, time
+import contextlib, hashlib, json, os, random, re, subprocess, sys, threading, time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from PIL import Image
@@ -259,6 +259,26 @@ VOOR_SCHRIJVEN = []      # haakjes(pad) -> functie of None; die functie draait n
 NA_SCHRIJVEN = []        # haakjes(pad): na elke geslaagde schrijfactie (metacache vergeet dan dat bestand)
 
 
+def eigen_lengte():
+    """Tags die alleen de lengte veranderen: wanneer de gegevens zijn aangepast, en door welk programma met een willekeurig aantal puntjes."""
+    return [f"-XMP-xmp:MetadataDate={datetime.now().astimezone().isoformat(timespec='seconds')}", "-XMP-x:XMPToolkit=LTC-app" + "." * random.randint(1, 200)]
+
+
+def _andere_grootte(exiftool, part, timeout):
+    """31 dec: 'Porto' -> 'Wenen' laat een bestand precies even groot, en Naar telefoon vergelijkt op naam en grootte: de telefoon hield
+    dan de oude plek. Daarom een paar tekens extra in de XMP-kop (welk programma schreef dit). Lukt het niet, dan blijft `part` zoals hij was."""
+    extra, st = part + ".gr", os.stat(part)
+    for _ in range(3):
+        if os.path.exists(extra):
+            os.remove(extra)
+        _exiftool(exiftool, ["-q", "-m", *eigen_lengte()], [part], timeout, voor=["-o", extra])
+        if os.path.exists(extra) and os.path.getsize(extra) not in (0, st.st_size):
+            os.replace(extra, part)
+            return
+    if os.path.exists(extra):
+        os.remove(extra)
+
+
 def schrijf_tags(exiftool, pad, tags, timeout=120):
     """Schrijft tags zonder ExifTool zelf het origineel te laten vervangen: eerst naar <naam>.exif.part
     (-o), dan vervangen met herhalen. Een restje '<naam>_exiftool_tmp' van een eerdere poging hindert
@@ -280,6 +300,8 @@ def schrijf_tags(exiftool, pad, tags, timeout=120):
         if r.returncode in (0, 2):
             return True, "overgeslagen"
         return False, (r.stderr or r.stdout).decode("utf-8", "replace").strip()
+    if os.path.getsize(part) == st.st_size:
+        _andere_grootte(exiftool, part, timeout)
     os.utime(part, (st.st_atime, st.st_mtime))       # bestandsdatum van het origineel houden
     if not vervang(part, pad):
         return False, f"{os.path.basename(pad)} is in gebruik door een ander programma (virusscanner?); " \

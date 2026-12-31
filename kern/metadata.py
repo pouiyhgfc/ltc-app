@@ -1,5 +1,5 @@
 """17 dec: datum/tijd/plek van een selectie aanpassen vanuit Bibliotheek (proef -> uitvoeren -> Ctrl+Z)."""
-import json, os, re
+import json, math, os, re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from kern import media
@@ -16,12 +16,13 @@ def _fmt(d):
     return d.strftime("%Y-%m-%d %H:%M") if d else None
 
 
-def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", land=""):
-    """Wat er per bestand zou veranderen; schrijft niets."""
+def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", land="", land_nu=""):
+    """Wat er per bestand zou veranderen; schrijft niets. land_nu: het land dat al bij de foto's staat (alleen om de plaats te vinden).
+    31 dec: een getypte plaats geeft foto's zonder echte locatie een geschat punt: het midden van die plaats."""
     from kern.bibliotheek import _in_bib
     from kern import plaatsen
     land = plaatsen.netjes(cfg, land, "land", tz_trips)
-    plaats = plaatsen.netjes(cfg, plaats, "plaats", tz_trips, land=land)
+    plaats = plaatsen.netjes(cfg, plaats, "plaats", tz_trips, land=land or land_nu)
     if not (datum or plek or plaats or land):
         raise ValueError("Vul een datum of plek in")
     if not paden:
@@ -41,16 +42,20 @@ def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", lan
             raise ValueError("Ongeldige plek")
     bronnen = sorted({_in_bib(cfg, p) for p in paden}, key=lambda p: os.path.basename(p).lower())
     metas = media.exif(cfg["exiftool"], bronnen)
+    midden = plaatsen.punt(plaats, land or land_nu) if plaats and not plek else None
     items, zonder = [], 0
     for i, p in enumerate(bronnen):
         m = media.meta_van(metas, p)
         oud, _ = media.datum(p, m, tz_trips)
         eigen = media.gps(m)
+        punt = list(midden[:2]) if midden and (eigen[0] is None or _geschat_elders(m, eigen, midden)) else None
         op = dag or (oud.date() if oud else None)
         if plek:
             tz = media.tf().timezone_at(lat=plek["lat"], lng=plek["lon"]) or THUIS_TZ
         elif op and trip_voor(tz_trips, op.strftime("%Y-%m-%d")):
             tz = tz_voor(tz_trips, op.strftime("%Y-%m-%d"))
+        elif punt:
+            tz = media.tf().timezone_at(lat=punt[0], lng=punt[1]) or THUIS_TZ
         elif eigen[0] is not None:
             tz = media.tf().timezone_at(lat=eigen[0], lng=eigen[1]) or THUIS_TZ
         else:
@@ -70,15 +75,30 @@ def proef(cfg, tz_trips, paden, datum=None, tijd=None, plek=None, plaats="", lan
         items.append({"pad": p, "naam": os.path.basename(p), "grootte": os.path.getsize(p),
                       "oud": _fmt(oud), "nieuw": _fmt(nieuw), "tz": tz,
                       "zet": nieuw.strftime("%Y-%m-%dT%H:%M:%S") if (dag and nieuw) else None,
-                      "plek": plek, "plaats": plaats, "land": land})
+                      "plek": plek, "punt": punt, "plaats": plaats, "land": land})
     wat = " en ".join(x for x in (f"datum {dag.strftime('%d-%m-%Y')}" if dag else "",
                                     "plek" if (plek or plaats or land) else "") if x)
     wie = "1 bestand krijgt" if len(items) == 1 else f"{len(items)} bestanden krijgen"
     namen = ", ".join(x for x in (plaats, land) if x)
-    let = plaatsen.controleer(cfg, plaats, land, tz_trips)
-    return {"items": items, "waarschuwingen": let,
+    let = plaatsen.controleer(cfg, plaats, land or land_nu, tz_trips)
+    n = sum(1 for i in items if i["punt"])
+    kaart = f" {n} {'komt' if n == 1 else 'komen'} op de kaart bij {midden[2]} ({midden[3]})." if n else \
+            " Deze plaats staat niet in de lijst: geen punt op de kaart." if plaats and not plek and not midden and not let else ""
+    return {"items": items, "waarschuwingen": let, "kaart": f"{midden[2]} ({midden[3]})" if n else "",
             "melding": (f"Let op: {' '.join(let)} " if let else "") + f"{wie} een nieuwe {wat}" + (f" ({namen})" if namen else "")
-                       + f". Eerst gaat een kopie van elk origineel naar de quarantaine ({BACKUP})."}
+                       + "." + kaart + f" Eerst gaat een kopie van elk origineel naar de quarantaine ({BACKUP})."}
+
+
+def _geschat_elders(m, eigen, midden):
+    """Eerder geschat punt dat niet bij de getypte plaats hoort: dat mag mee. Ligt het er al bij, dan is het minstens zo goed als het midden."""
+    from kern.locaties import SCHATTING
+    try:
+        if float(m.get("GPSHPositioningError") or 0) < SCHATTING:
+            return False
+    except ValueError:
+        return False
+    dlon = ((eigen[1] - midden[1] + 180) % 360 - 180) * math.cos(math.radians(eigen[0]))
+    return 111_200 * math.hypot(eigen[0] - midden[0], dlon) > SCHATTING
 
 
 def huidig(cfg, tz_trips, paden):
@@ -134,17 +154,20 @@ def _tags(it):
         t += [f"-Keys:GPSCoordinates#={la} {lo} 0", f"-UserData:GPSCoordinates#={la} {lo} 0"] if video else \
              [f"-GPSLatitude={abs(la)}", f"-GPSLatitudeRef={'N' if la >= 0 else 'S'}",
               f"-GPSLongitude={abs(lo)}", f"-GPSLongitudeRef={'E' if lo >= 0 else 'W'}"]
+    elif it.get("punt"):                                   # midden van de getypte plaats, gemerkt als schatting
+        from kern.locaties import tags_voor as plek_tags
+        t += [x for x in plek_tags(p, *it["punt"], True) if x != "-if" and not x.startswith("not $")]
     if it.get("plaats"):
         t += [f"-XMP:City={it['plaats']}"]
     if it.get("land"):
         t += [f"-XMP:Country={it['land']}"]
-    return t
+    return t + media.eigen_lengte()                        # nog eens aangepast = altijd een andere grootte, zie media._andere_grootte
 
 
 def _uitvoeren(cfg, plan, log):
     from kern.bibliotheek import _in_bib, _bewaar_batch
     bib = os.path.realpath(cfg["bibliotheek"])
-    batch, fouten = [], []
+    batch, fouten, op_kaart = [], [], 0
     try:
         for it in plan["items"]:
             try:
@@ -164,13 +187,15 @@ def _uitvoeren(cfg, plan, log):
                 t = datetime.fromisoformat(it["zet"]).replace(tzinfo=ZoneInfo(it["tz"])).timestamp()
                 os.utime(p, (t, t))
             batch.append({"soort": "meta", "pad": p, "kopie": kopie})
+            op_kaart += bool(it.get("punt"))
     finally:
         _bewaar_batch(cfg, batch)
     if batch and plan["items"]:                           # 19 dec: gebruikte plaats/land worden suggesties
         from kern import plaatsen
         plaatsen.onthoud(cfg, plan["items"][0].get("plaats"), plan["items"][0].get("land"))
     return {"gedaan": len(batch), "fouten": fouten,
-            "melding": f"{len(batch)} bestanden aangepast (Ctrl+Z zet terug)." + (f" {len(fouten)} lukten niet." if fouten else "")}
+            "melding": f"{len(batch)} bestanden aangepast (Ctrl+Z zet terug)."
+                       + (f" {op_kaart} op de kaart gezet bij {plan['kaart']}." if op_kaart else "") + (f" {len(fouten)} lukten niet." if fouten else "")}
 
 
 def uitvoeren(cfg, plan, log):

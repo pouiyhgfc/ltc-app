@@ -549,7 +549,7 @@ def maak_handler(app):
                 if p == "/api/bib/metadata/proef":          # 17 dec: gegevens aanpassen, eerst proef
                     app.meta_plan = None
                     app.meta_plan = metadata.proef(ctx.cfg, ctx.tijdzone_trips(), body.get("paden", []), body.get("datum") or None,
-                                                   body.get("tijd") or None, body.get("plek") or None, body.get("plaats", ""), body.get("land", ""))
+                                                   body.get("tijd") or None, body.get("plek") or None, body.get("plaats", ""), body.get("land", ""), body.get("land_nu", ""))
                     return self._json(app.meta_plan)
                 if p == "/api/bib/metadata/uitvoeren":
                     if not app.meta_plan:
