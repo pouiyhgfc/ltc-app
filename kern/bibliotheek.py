@@ -79,6 +79,7 @@ def inhoud(cfg, rel, trips):
     paden = [e.path for e in ents]
     metas = metacache.lees(cfg, paden, stats={p: (st.st_size, st.st_mtime) for p, st in stats.items()}) if paden else {}
     t2 = _time.perf_counter()
+    from .datumherstel import heeft_datum
     per_dag = {}
     for p in paden:
         m = media.meta_van(metas, p)
@@ -90,6 +91,7 @@ def inhoud(cfg, rel, trips):
         per_dag.setdefault(dag, []).append({"_klok": klok, "naam": os.path.basename(p), "pad": p,
                                             "video": os.path.splitext(p)[1].lower() in media.VIDEO,
                                             "tijd": dt.strftime("%H:%M") if dt else None,
+                                            "datum": heeft_datum(p, m),              # 31 dec: voor de icoontjes; scheelt een extra ronde langs alle bestanden
                                             "gps": [la, lo] if la is not None else None})
     for rij in per_dag.values():
         rij.sort(key=lambda x: x.pop("_klok"))

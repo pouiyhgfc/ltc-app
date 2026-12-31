@@ -88,8 +88,15 @@ function onthoudPlek(bak, blok, foto, niet = []) {
   };
 }
 // Klein icoon als het bestand zelf een datum of plek heeft. Geen icoon = ontbreekt. (LTC Foto's in de editor, en Bibliotheek)
-const metaIcoon = (datum, plek) => datum || plek ? el("span", { class: "kmeta", title: `In het bestand: ${[datum && "datum", plek && "plaats"].filter(Boolean).join(" en ")}` },
-  datum ? icoon("datum", 13) : null, plek ? icoon("locatie", 13) : null) : null;
+// 31 dec: getekend door de opmaak (gedeeld.css), niet als losse svg: 12.000 svg's in een map van 6000 foto's maakten elke knop traag.
+const metaIcoon = (datum, plek) => datum || plek ? el("span", { class: "kmeta" + (datum ? " md" : "") + (plek ? " mp" : ""), title: `In het bestand: ${[datum && "datum", plek && "plaats"].filter(Boolean).join(" en ")}` }) : null;
+
+// Van welke bestanden staat er geen datum in het bestand zelf? De mapinhoud weet het al (it.datum); alleen zoekresultaten vraagt hij na.
+async function zonderDatum(lijst) {
+  const vraag = lijst.filter((it) => it.datum === undefined).map((it) => it.pad), zonder = new Set(lijst.filter((it) => it.datum === false).map((it) => it.pad));
+  if (vraag.length) for (const p of (await API.post("/api/kijk/zonder_datum", { paden: vraag })).paden) zonder.add(p);
+  return zonder;
+}
 
 // Een paneel claimt zijn container; trage antwoorden van een oud paneel tekenen daarna niets meer.
 const claim = (c) => { const t = (c.dataset.token = Math.random().toString(36)); return () => c.dataset.token === t; };

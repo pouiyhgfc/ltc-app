@@ -259,4 +259,6 @@ def test_zonder_datum(server, tmp_path):
         r = urllib.request.Request(basis + "/api/kijk/zonder_datum", json.dumps(body).encode(), {"X-Fotobeheer": "1", "Content-Type": "application/json"})
         return json.loads(urllib.request.urlopen(r).read())["paden"]
     assert vraag({"paden": [met, zonder, buiten, os.path.join(d, "weg.jpg"), 3]}) == [zonder]
+    from kern import bibliotheek                               # 31 dec: de mapinhoud zegt hetzelfde, zonder extra vraag
+    assert {it["pad"]: it["datum"] for g in bibliotheek.inhoud(cfg, "2026", [])["dagen"] for it in g["items"] if it["pad"] in (met, zonder)} == {met: True, zonder: False}
     assert vraag({}) == []

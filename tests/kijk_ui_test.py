@@ -173,7 +173,7 @@ def test_standen(page):
     page.locator("#editorknop").click()
     expect(page.locator("#mapweg")).to_be_visible()
     # vier foto's met plaats; de WhatsApp-foto heeft geen plaats
-    expect(page.locator('.kmeta use[href$="#i-locatie"]')).to_have_count(4, timeout=10000)
+    expect(page.locator('.kmeta.mp')).to_have_count(4, timeout=10000)
     wa = page.locator('.kfoto[data-pad$="IMG-20241028-WA0007.jpg"]')
     assert wa.locator('use[href$="#i-locatie"]').count() == 0
     page.screenshot(path=os.path.join(TMP, "stand_editor_raster.png"))
@@ -1155,6 +1155,20 @@ def test_grote_map(page):
     duur = time.perf_counter() - t0
     cv = page.locator(".kdagblok").nth(1).evaluate("e => getComputedStyle(e).contentVisibility")
     assert cv == "auto", cv
+    # 31 dec: bij 6000 foto's maakten deze dingen elke klik seconden traag
+    eindeloos = page.evaluate("() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).length")
+    assert eindeloos == 0, f"{eindeloos} eindeloze animaties in het raster"
+    stand = lambda: page.evaluate("""() => ({ nrs: [...document.querySelectorAll('.kfoto')].every((k, i) => k.dataset.i === String(i)), n: document.querySelectorAll('.kfoto').length,
+        koppen: [...document.querySelectorAll('.kdagblok')].every((b) => b.querySelector('.kdag').textContent.endsWith(' · ' + b.querySelectorAll('.kfoto').length)),
+        zelfde: document.querySelector('.kfoto[data-i="299"]') === window._blijft, kop: document.querySelectorAll('.krasterkop').length })""")
+    vragen = []; luister = lambda r: vragen.append(r.url) if "zonder_datum" in r.url else None; page.on("request", luister)
+    if not page.evaluate("() => document.body.classList.contains('editor')"): page.locator("#editorknop").click()
+    page.evaluate("() => { window._blijft = document.querySelector('.kfoto[data-i=\"300\"]'); }")
+    page.locator(".kfoto").nth(2).click(modifiers=["Control"]); page.keyboard.press("Delete")
+    expect(page.locator(".kfoto")).to_have_count(309, timeout=10000); s = stand()
+    assert s == {"nrs": True, "n": 309, "koppen": True, "zelfde": True, "kop": 1}, f"weggooien tekende alles opnieuw of telt verkeerd: {s}"
+    page.keyboard.press("Control+z"); expect(page.locator(".kfoto")).to_have_count(310, timeout=10000); s = stand(); assert s["nrs"] and s["koppen"], s
+    page.remove_listener("request", luister); assert not vragen, "de mapinhoud weet al waar een datum in zit"
     page.locator("#raster").evaluate("e => { e.scrollTop = e.scrollHeight / 2; }")
     page.wait_for_timeout(120)
     page.locator(".kfoto").nth(150).click()
@@ -1163,6 +1177,7 @@ def test_grote_map(page):
     for _ in range(5):
         page.keyboard.press("ArrowRight")
     assert page.evaluate("() => document.querySelector('#strip button') === window._stripRef"), "filmstrip werd herbouwd"
+    n = page.locator("#strip button").count(); assert 0 < n < 80, f"filmstrip maakt {n} plaatjes voor 310 foto's"
     assert page.locator("#teller").inner_text() == "156 van 310"
     page.locator("#terug").click()
     expect(page.locator("#groot")).to_be_hidden()

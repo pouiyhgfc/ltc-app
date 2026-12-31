@@ -21,10 +21,8 @@ const kijkThumb = (pad, alt) => {
 };
 const beschermd = (rel) => ["albums", "screenshots & app-afbeeldingen"].includes((rel || "").split("/")[0].toLowerCase());
 const tijdTekst = (t) => { t = isFinite(t) ? Math.max(0, Math.floor(t)) : 0; return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
-const dagTekst = (d) => {
-  if (!d) return "Zonder datum";
-  return new Date(d + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-};
+const DAGVORM = new Intl.DateTimeFormat("nl-NL", { weekday: "long", day: "numeric", month: "long", year: "numeric" });   // één keer maken: scheelt veel bij honderden dagen
+const dagTekst = (d) => (d ? DAGVORM.format(new Date(d + "T12:00:00")) : "Zonder datum");
 const legeStaat = (naam, tekst, maat = 48) =>
   el("div", { class: "kleegstaat" }, icoon(naam, maat), el("p", {}, tekst));
 
@@ -95,7 +93,7 @@ async function tekenMeta() {
   if (!editor || !items.length) return;
   const nr = ++metaVraag, lijst = items;
   let zonder;
-  try { zonder = new Set((await API.post("/api/kijk/zonder_datum", { paden: lijst.map((it) => it.pad) })).paden); } catch (e) { return; }
+  try { zonder = await zonderDatum(lijst); } catch (e) { return; }
   if (nr !== metaVraag || lijst !== items) return;
   for (const k of $("raster").querySelectorAll(".kfoto")) {
     const it = items[Number(k.dataset.i)], oud = k.querySelector(".kmeta");
@@ -325,12 +323,32 @@ function vraagMapWeg() {
   document.body.append(dlg); dlg.showModal(); ja.focus();
 }
 
+// 31 dec: alleen de weggehaalde foto's eruit. Alles opnieuw tekenen duurde in een map van 6000 foto's seconden, bij elke Delete.
+function haalUitRaster(weg) {
+  const raster = $("raster"), blokken = [...raster.querySelectorAll(".kdagblok")];
+  let pos = 0;
+  for (const b of blokken) {
+    let n = 0, eruit = false;
+    for (const k of b.querySelectorAll(".kfoto")) {
+      if (weg.has(k.dataset.pad)) { k.remove(); eruit = true; continue; }
+      if (k.dataset.i !== String(pos)) k.dataset.i = String(pos);
+      pos++; n++;
+    }
+    if (!n) b.remove();
+    else if (eruit) { const kop = b.querySelector(".kdag"); kop.textContent = kop.textContent.replace(/\d+$/, String(n)); }
+  }
+  while (raster.firstChild && !raster.firstChild.classList.contains("kdagblok")) raster.firstChild.remove();
+  raster.prepend(...[rasterKop(), ...(Zoek.actief ? Zoek.kop(items.length) : [])].filter(Boolean));
+}
+
 function haalUitBeeld(paden) {                          // uit het raster en de filmstrip; de volgende foto komt in beeld
   const weg = new Set(paden), oud = index, plek = onthoudPlek($("raster"), ".kdagblok", ".kfoto", paden);
   for (const p of paden) { Bewerk.vergeet(p); sel.delete(p); }
   dagen = dagen.map((d) => ({ ...d, items: d.items.filter((it) => !weg.has(it.pad)) })).filter((d) => d.items.length);
   items = dagen.flatMap((d) => d.items);
-  tekenMappen(); tekenRaster(); plek();
+  tekenMappen();
+  if (items.length) haalUitRaster(weg); else tekenRaster();
+  plek();
   delete $("strip").dataset.map;
   if (groot()) { if (items.length) toonGroot(Math.min(oud, items.length - 1)); else sluitGroot(); }
 }
@@ -569,6 +587,7 @@ function schakelStrip(aan) {
   stripVerborgen = aan === undefined ? !stripVerborgen : !!aan;
   $("strip").hidden = stripVerborgen;
   $("groot").classList.toggle("zonder-strip", stripVerborgen);
+  if (groot()) tekenStrip();
   requestAnimationFrame(() => pasBeeld(true));
 }
 
@@ -839,23 +858,35 @@ function toonGroot(i) {
   if (wasBewerk) Bewerk.open(it);
 }
 
+// 31 dec: alleen de plaatjes die in beeld zijn (plus een randje). Een map van 6000 foto's maakte er anders 6000 bij elke eerste klik: seconden wachten.
+const strook = { maat: 54, vak: null, knoppen: new Map(), wacht: 0 };       // 48 breed + 6 ertussen, zie .kstrook
+function vulStrip() {
+  const strip = $("strip"), marge = 12;
+  const van = Math.max(0, Math.floor(strip.scrollLeft / strook.maat) - marge), tot = Math.min(items.length, Math.ceil((strip.scrollLeft + strip.clientWidth) / strook.maat) + marge);
+  for (const [j, k] of strook.knoppen) if (j < van || j >= tot) { k.remove(); strook.knoppen.delete(j); }
+  for (let j = van; j < tot; j++) {
+    if (strook.knoppen.has(j)) continue;
+    const it = items[j], k = el("button", { type: "button", "data-i": String(j), "data-pad": it.pad, title: it.naam, style: `left:${j * strook.maat}px` }, kijkThumb(it.pad, it.naam));
+    strook.knoppen.set(j, k); strook.vak.append(k);
+  }
+  for (const [j, k] of strook.knoppen) k.classList.toggle("aan", j === index);
+}
 function tekenStrip() {
   const strip = $("strip");
-  let vloeiend = !!strip.querySelector("button.aan") && !document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (strip.dataset.map !== bron || strip.childElementCount !== items.length) {
-    strip.dataset.map = bron;
+  if (!editor || strip.hidden) return;                                 // niet te zien: ook niet maken
+  let vloeiend = strook.knoppen.has(index) && !document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!strook.vak || strip.dataset.map !== bron || Number(strip.dataset.n) !== items.length) {
+    strip.dataset.map = bron; strip.dataset.n = String(items.length);
     vloeiend = false;                                                  // nieuwe map: meteen op de goede plek
-    vul(strip, items.map((it, j) => el("button", { type: "button", "data-i": String(j), "data-pad": it.pad, title: it.naam }, kijkThumb(it.pad, it.naam))));
+    strook.knoppen.clear();
+    strook.vak = el("div", { class: "kstrook", style: `width:${items.length * strook.maat - 6}px` });
+    vul(strip, strook.vak);
   }
-  const oud = strip.querySelector("button.aan");
-  if (oud && oud !== strip.children[index]) oud.classList.remove("aan");
-  const b = strip.children[index];
-  if (b) {
-    b.classList.add("aan");
-    strip.scrollTo({ left: b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2, behavior: vloeiend ? "smooth" : "instant" });
-  }
+  strip.scrollTo({ left: strook.vak.offsetLeft + index * strook.maat - (strip.clientWidth - 48) / 2, behavior: vloeiend ? "smooth" : "instant" });
+  vulStrip();
 }
-
+$("strip").addEventListener("scroll", () => { if (!strook.wacht && strook.vak) strook.wacht = requestAnimationFrame(() => { strook.wacht = 0; vulStrip(); }); }, { passive: true });
+new ResizeObserver(() => { if (strook.vak && editor && !$("strip").hidden) vulStrip(); }).observe($("strip"));
 function sluitGroot() {
   if (!groot()) return;
   if (Bewerk.actief) Bewerk.verlaat();

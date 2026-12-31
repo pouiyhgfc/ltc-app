@@ -531,7 +531,7 @@ async function BibliotheekScherm(startMap) {
         onclick: (e) => kies(it, e), ondblclick: () => toonGroot(items, items.indexOf(it)),
       },
         thumb(it.pad, it.naam),
-        el("span", { class: "vink", "aria-hidden": "true" }, icoon("check", 14)))) )]) : [leegVak("Deze map is leeg.")]));
+        el("span", { class: "vink", "aria-hidden": "true" }))) )]) : [leegVak("Deze map is leeg.")]));
     zetTelling();
     tekenMeta();
   };
@@ -540,7 +540,7 @@ async function BibliotheekScherm(startMap) {
     const lijst = items;
     let zonder;
     if (!lijst.length) return;
-    try { zonder = new Set((await API.post("/api/kijk/zonder_datum", { paden: lijst.map((it) => it.pad) })).paden); } catch (e) { return; }
+    try { zonder = await zonderDatum(lijst); } catch (e) { return; }
     if (!actief() || lijst !== items) return;
     const per = new Map(lijst.map((it) => [it.pad, it]));
     for (const k of vak.querySelectorAll(".foto")) {
