@@ -94,6 +94,23 @@ class Vernieuwen(Actie):
                 items.append(self._weg_of_elders(rel, stand[rel]["g"], el, "weggegooid op je telefoon"))
             else:
                 items.append(botsing(rel, f"{rel}: weggegooid op je telefoon, maar op de laptop veranderd"))
+        bewaar = dict(nu)
+        gebruikt = {i["van"] for i in items if i["uitkomst"] == "verplaatsen"}
+        gebruikt |= {i["rel"] for i in items if i["uitkomst"] == "naar quarantaine"}
+        gebruikt |= {rel for rel in v["nieuw"] if rel in lap and lap.get(rel) != nu[rel]["g"]
+                     and rel in stand and lap[rel] == stand[rel]["g"]}
+        nieuw_los = [rel for rel in v["nieuw"] if rel not in lap]
+        gelijk = {}
+        if nieuw_los:
+            from kern import zelfde
+            lap_index, pad_rel = {}, {}
+            for r in sorted(lap):
+                p = self._pad(ctx, r)
+                pad_rel[p] = r
+                lap_index.setdefault(zelfde.kale_naam(r.rsplit("/", 1)[-1]), []).append((p, lap[r]))
+            kand_tel = [{"pad": f"{troot}/{rel}", "grootte": nu[rel]["g"]} for rel in nieuw_los]
+            al = zelfde.al_op_laptop(ctx.telefoon, kand_tel, lap_index)
+            gelijk = {rel: [pad_rel[p] for p in al.get(f"{troot}/{rel}", [])] for rel in nieuw_los}
         for rel in v["nieuw"]:
             g = nu[rel]["g"]
             if lap.get(rel) == g:
@@ -101,10 +118,21 @@ class Vernieuwen(Actie):
             if rel in lap and rel in stand and lap[rel] == stand[rel]["g"]:   # alleen op de telefoon bewerkt
                 items.append(item(rel, "vervangen door telefoon",
                                   f"op je telefoon bewerkt: {rel}; de laptopversie gaat naar de quarantaine", bestand=f"{troot}/{rel}"))
+            elif rel in lap:
+                items.append(botsing(rel, f"{rel}: op de laptop staat een ander bestand met deze naam"))
             else:
-                items.append(botsing(rel, f"{rel}: op de laptop staat een ander bestand met deze naam") if rel in lap
-                             else item(rel, "ophalen", f"nieuw op je telefoon: {rel}", bestand=f"{troot}/{rel}"))
-        bewaar = dict(nu)
+                kand = [r for r in gelijk.get(rel, []) if r not in gebruikt]
+                if len(kand) == 1:
+                    gebruikt.add(kand[0])
+                    items.append(item(rel, "verplaatsen", f"{kand[0]} → {rel} (stond al op de laptop)", van=kand[0]))
+                elif len(kand) > 1:
+                    items.append({"naam": rel.rsplit("/", 1)[-1], "rel": rel, "uitkomst": "nakijken", "grootte": 0,
+                                  "reden": f"{rel}: zelfde foto staat vaker op de laptop; leg het zelf goed in de Bibliotheek"})
+                    bewaar.pop(rel, None)                        # blijft openstaan tot het op de laptop goed staat
+                    if rel in stand:
+                        bewaar[rel] = stand[rel]
+                else:
+                    items.append(item(rel, "ophalen", f"nieuw op je telefoon: {rel}", bestand=f"{troot}/{rel}"))
         for t in v["twijfel"]:
             rel = t["rel"]
             if (rel in nu and lap.get(rel) == nu[rel]["g"]) or (rel not in nu and rel not in lap):

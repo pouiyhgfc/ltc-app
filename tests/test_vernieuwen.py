@@ -237,3 +237,77 @@ def test_kabel_eruit_tijdens_export_en_morgen_verder(omgeving, monkeypatch, bund
     alles = {os.path.relpath(os.path.join(r, f), tel).replace(os.sep, "/"): os.path.getsize(os.path.join(r, f)) for r, _, ff in os.walk(tel) for f in ff}
     assert alles == {"2026-12 Trip/a.jpg": 1000, "b.jpg": 1000, "c.jpg": 1000, "d.jpg": 1234}      # restje is weg
     assert os.path.exists(os.path.join(d, "telefoon", "DCIM", "Camera", "nieuw.jpg"))
+
+
+# --- Vernieuwen: foto die al op de laptop staat verplaatsen i.p.v. dubbel ophalen ---
+
+BEELD = bytes(i % 251 for i in range(12_000))
+ANDERS = bytes((i * 7 + 13) % 251 for i in range(12_000))
+
+
+def _vind(bib, naam):
+    return sorted(os.path.relpath(os.path.join(r, f), bib).replace(os.sep, "/")
+                  for r, _, ff in os.walk(bib) for f in ff if f == naam)
+
+
+def test_nieuw_al_op_laptop_verplaatst(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["verplaatst"] == 1 and plan["samenvatting"]["nieuw"] == 0
+    assert [(i["uitkomst"], i.get("van")) for i in plan["items"]] == [("verplaatsen", "2026/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg"]
+    assert Vernieuwen().proef(ctx, lambda *x: None)["items"] == []
+
+
+def test_nieuw_al_op_laptop_oude_plek_nog_op_telefoon(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {"2026/cam.jpg": BEELD})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["verplaatst"] == 1 and plan["samenvatting"]["nieuw"] == 0
+    assert [(i["uitkomst"], i.get("van")) for i in plan["items"]] == [("verplaatsen", "2026/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg"]
+    assert Vernieuwen().proef(ctx, lambda *x: None)["items"] == []
+
+
+def test_nieuw_al_op_laptop_met_extra_gegevens_vooraan(omgeving):
+    lap_bytes = b"EXIF_DATUM_PLEK_EXTRA" + BEELD
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": lap_bytes}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["verplaatst"] == 1 and plan["samenvatting"]["nieuw"] == 0
+    assert [(i["uitkomst"], i.get("van")) for i in plan["items"]] == [("verplaatsen", "2026/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg"]
+    assert open(os.path.join(bib, "2026", "Barbecue", "cam.jpg"), "rb").read() == lap_bytes
+    assert Vernieuwen().proef(ctx, lambda *x: None)["items"] == []
+
+
+def test_nieuw_zelfde_naam_andere_inhoud_ophalen(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", ANDERS)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["nieuw"] == 1 and plan["samenvatting"]["verplaatst"] == 0
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg", "2026/cam.jpg"]
+    assert open(os.path.join(bib, "2026", "cam.jpg"), "rb").read() == BEELD
+    assert open(os.path.join(bib, "2026", "Barbecue", "cam.jpg"), "rb").read() == ANDERS
+
+
+def test_nieuw_twee_gelijke_laptopbestanden_nakijken(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/A/cam.jpg": BEELD, "2026/B/cam.jpg": BEELD}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["nakijken"] == 1
+    assert plan["samenvatting"]["verplaatst"] == 0 and plan["samenvatting"]["nieuw"] == 0
+    assert _vind(bib, "cam.jpg") == ["2026/A/cam.jpg", "2026/B/cam.jpg"]
+    assert Vernieuwen().proef(ctx, lambda *x: None)["samenvatting"]["nakijken"] == 1
+
+
+def test_nieuw_een_laptopbestand_hooguit_een_keer_gebruikt(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    telzet(d, "2026/Picknick/cam.jpg", BEELD)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["verplaatst"] == 1 and plan["samenvatting"]["nieuw"] == 1
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg", "2026/Picknick/cam.jpg"]
+    assert Vernieuwen().proef(ctx, lambda *x: None)["items"] == []
+
