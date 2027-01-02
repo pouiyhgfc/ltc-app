@@ -94,6 +94,28 @@ class Vernieuwen(Actie):
                 items.append(self._weg_of_elders(rel, stand[rel]["g"], el, "weggegooid op je telefoon"))
             else:
                 items.append(botsing(rel, f"{rel}: weggegooid op je telefoon, maar op de laptop veranderd"))
+        bewaar = dict(nu)
+        # laptopfoto's die al een rol hebben in dit plan blijven van de nieuwe foto's af
+        gebruikt = {i[k] for i in items for k in ("rel", "van") if k in i} | {t["rel"] for t in v["twijfel"]}
+        nieuw_los = [rel for rel in v["nieuw"] if rel not in lap]
+        gelijk, bezet = {}, {}                           # bezet: laptopfoto -> telefoonplekken die er al bij horen
+        if nieuw_los:
+            from kern import zelfde
+            kaal = lambda r: zelfde.kale_naam(r.rsplit("/", 1)[-1])
+            namen = {kaal(r) for r in nieuw_los}
+            # foto's die de laptop zelf verplaatste staan op de telefoon nog op de oude plek: ook dan is het nieuwe een kopie
+            oude_plek = [r for r in sorted(nu) if r in stand and r not in lap and kaal(r) in namen]
+            lap_index, pad_rel = {}, {}
+            for r in sorted(lap):
+                p = self._pad(ctx, r)
+                pad_rel[p] = r
+                lap_index.setdefault(kaal(r), []).append((p, lap[r]))
+            kand_tel = [{"pad": f"{troot}/{rel}", "grootte": nu[rel]["g"]} for rel in sorted({*nieuw_los, *oude_plek})]
+            al = zelfde.al_op_laptop(ctx.telefoon, kand_tel, lap_index)
+            gelijk = {rel: [pad_rel[p] for p in al.get(f"{troot}/{rel}", [])] for rel in nieuw_los}
+            for q in oude_plek:
+                for p in al.get(f"{troot}/{q}", []):
+                    bezet.setdefault(pad_rel[p], set()).add(q)
         for rel in v["nieuw"]:
             g = nu[rel]["g"]
             if lap.get(rel) == g:
@@ -101,10 +123,22 @@ class Vernieuwen(Actie):
             if rel in lap and rel in stand and lap[rel] == stand[rel]["g"]:   # alleen op de telefoon bewerkt
                 items.append(item(rel, "vervangen door telefoon",
                                   f"op je telefoon bewerkt: {rel}; de laptopversie gaat naar de quarantaine", bestand=f"{troot}/{rel}"))
+            elif rel in lap:
+                items.append(botsing(rel, f"{rel}: op de laptop staat een ander bestand met deze naam"))
             else:
-                items.append(botsing(rel, f"{rel}: op de laptop staat een ander bestand met deze naam") if rel in lap
-                             else item(rel, "ophalen", f"nieuw op je telefoon: {rel}", bestand=f"{troot}/{rel}"))
-        bewaar = dict(nu)
+                # staat de foto nog ergens anders in de bibliotheek op de telefoon, dan is dit een kopie en geen verhuizing
+                kand = [r for r in gelijk.get(rel, []) if r not in gebruikt and r not in nu and not bezet.get(r, set()) - {rel}]
+                if kand and rel in stand:                # op de telefoon bewerkt, op de laptop verplaatst: de laptop is de baas
+                    items.append(botsing(rel, f"{rel}: op je telefoon bewerkt, maar op de laptop verplaatst naar {kand[0]}"))
+                elif len(kand) == 1:
+                    gebruikt.add(kand[0])
+                    items.append(item(rel, "verplaatsen", f"{kand[0]} → {rel} (stond al op de laptop)", van=kand[0]))
+                elif len(kand) > 1:
+                    items.append({"naam": rel.rsplit("/", 1)[-1], "rel": rel, "uitkomst": "nakijken", "grootte": 0,
+                                  "reden": f"{rel}: zelfde foto staat vaker op de laptop; leg het zelf goed in de Bibliotheek"})
+                    bewaar.pop(rel, None)                        # blijft openstaan tot het op de laptop goed staat
+                else:
+                    items.append(item(rel, "ophalen", f"nieuw op je telefoon: {rel}", bestand=f"{troot}/{rel}"))
         for t in v["twijfel"]:
             rel = t["rel"]
             if (rel in nu and lap.get(rel) == nu[rel]["g"]) or (rel not in nu and rel not in lap):

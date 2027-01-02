@@ -1,9 +1,9 @@
 """Taak 2: Vernieuwen — wijzigingen in de bibliotheek-kopie op de telefoon naar de laptop."""
-import pytest
 import os, threading, pytest
 from conftest import telbestand, zet_staat
 from kern.telefoonstand import bewaar_stand, lees_stand, telefoon_nu
 from kern.telefoon import TelefoonFout
+from acties.alle import Bijwerken
 from acties.vernieuwen import Vernieuwen
 
 TB = "Pictures/Fotobibliotheek/"
@@ -237,3 +237,180 @@ def test_kabel_eruit_tijdens_export_en_morgen_verder(omgeving, monkeypatch, bund
     alles = {os.path.relpath(os.path.join(r, f), tel).replace(os.sep, "/"): os.path.getsize(os.path.join(r, f)) for r, _, ff in os.walk(tel) for f in ff}
     assert alles == {"2026-12 Trip/a.jpg": 1000, "b.jpg": 1000, "c.jpg": 1000, "d.jpg": 1234}      # restje is weg
     assert os.path.exists(os.path.join(d, "telefoon", "DCIM", "Camera", "nieuw.jpg"))
+
+
+# --- Vernieuwen: foto die al op de laptop staat verplaatsen i.p.v. dubbel ophalen ---
+
+BEELD = bytes(i % 251 for i in range(12_000))
+ANDERS = bytes((i * 7 + 13) % 251 for i in range(12_000))
+
+
+def _vind(bib, naam):
+    return sorted(os.path.relpath(os.path.join(r, f), bib).replace(os.sep, "/")
+                  for r, _, ff in os.walk(bib) for f in ff if f == naam)
+
+
+def test_nieuw_al_op_laptop_verplaatst(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["verplaatst"] == 1 and plan["samenvatting"]["nieuw"] == 0
+    assert [(i["uitkomst"], i.get("van")) for i in plan["items"]] == [("verplaatsen", "2026/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg"]
+    assert Vernieuwen().proef(ctx, lambda *x: None)["items"] == []
+
+
+def test_nieuw_al_op_laptop_oude_plek_nog_op_telefoon(omgeving):
+    """Staat de foto op de telefoon ook nog op de oude plek, dan is het een kopie: de laptop krijgt er ook twee."""
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {"2026/cam.jpg": BEELD})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    assert [(i["uitkomst"], i["rel"]) for i in doe(ctx)["items"]] == [("ophalen", "2026/Barbecue/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg", "2026/cam.jpg"]
+    assert Vernieuwen().proef(ctx, lambda *x: None)["items"] == []
+
+
+def test_nieuw_al_op_laptop_met_extra_gegevens_vooraan(omgeving):
+    lap_bytes = b"EXIF_DATUM_PLEK_EXTRA" + BEELD
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": lap_bytes}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["verplaatst"] == 1 and plan["samenvatting"]["nieuw"] == 0
+    assert [(i["uitkomst"], i.get("van")) for i in plan["items"]] == [("verplaatsen", "2026/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg"]
+    assert open(os.path.join(bib, "2026", "Barbecue", "cam.jpg"), "rb").read() == lap_bytes
+    assert Vernieuwen().proef(ctx, lambda *x: None)["items"] == []
+
+
+def test_nieuw_zelfde_naam_andere_inhoud_ophalen(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", ANDERS)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["nieuw"] == 1 and plan["samenvatting"]["verplaatst"] == 0
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg", "2026/cam.jpg"]
+    assert open(os.path.join(bib, "2026", "cam.jpg"), "rb").read() == BEELD
+    assert open(os.path.join(bib, "2026", "Barbecue", "cam.jpg"), "rb").read() == ANDERS
+
+
+def test_nieuw_twee_gelijke_laptopbestanden_nakijken(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/A/cam.jpg": BEELD, "2026/B/cam.jpg": BEELD}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["nakijken"] == 1
+    assert plan["samenvatting"]["verplaatst"] == 0 and plan["samenvatting"]["nieuw"] == 0
+    assert _vind(bib, "cam.jpg") == ["2026/A/cam.jpg", "2026/B/cam.jpg"]
+    assert Vernieuwen().proef(ctx, lambda *x: None)["samenvatting"]["nakijken"] == 1
+
+
+def test_nieuw_een_laptopbestand_hooguit_een_keer_gebruikt(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    telzet(d, "2026/Picknick/cam.jpg", BEELD)
+    plan = doe(ctx)
+    assert plan["samenvatting"]["verplaatst"] == 1 and plan["samenvatting"]["nieuw"] == 1
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg", "2026/Picknick/cam.jpg"]
+    assert Vernieuwen().proef(ctx, lambda *x: None)["items"] == []
+
+
+def _verhuis(bib, van, naar):
+    doel = os.path.join(bib, *naar.split("/")); os.makedirs(os.path.dirname(doel), exist_ok=True)
+    os.replace(os.path.join(bib, *van.split("/")), doel)
+
+
+def _plan(plan):
+    return sorted((i["uitkomst"], i.get("van"), i["rel"]) for i in plan["items"])
+
+
+@pytest.mark.parametrize("kopie", ["Fav/cam.jpg", "2026/cam (1).jpg", "Fav/CAM.jpg"])
+def test_kopie_gemaakt_en_weer_weggegooid_houdt_de_foto(omgeving, kopie):
+    """Kopie op de telefoon, vernieuwen, kopie weer weg: het origineel blijft op laptop en telefoon staan."""
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {"2026/cam.jpg": BEELD})
+    telzet(d, kopie, BEELD); doe(ctx)
+    telweg(d, kopie)
+    assert _plan(doe(ctx)) == [("naar quarantaine", None, kopie)]
+    assert open(os.path.join(bib, "2026", "cam.jpg"), "rb").read() == BEELD
+    assert Bijwerken()._verschil(ctx) == []
+
+
+@pytest.mark.parametrize("tussendoor", [False, True])
+def test_laptop_verplaatst_en_kopie_op_telefoon_verliest_niets(omgeving, tussendoor):
+    """Trip hernoemd op de laptop, daarna op de telefoon een kopie gemaakt en weer weggegooid: de tripfoto blijft."""
+    ctx, d, bib = opzet(omgeving, {"2026/Oud/cam.jpg": BEELD}, {"2026/Oud/cam.jpg": BEELD})
+    def naar_telefoon():
+        a = Bijwerken(); a.uitvoeren(ctx, a.proef(ctx, lambda *x: None), lambda *x: None, threading.Event())
+    _verhuis(bib, "2026/Oud/cam.jpg", "2026/Nieuw/cam.jpg"); telzet(d, "Fav/cam.jpg", BEELD)
+    assert _plan(doe(ctx)) == [("ophalen", None, "Fav/cam.jpg")]
+    if tussendoor:
+        naar_telefoon()
+    telweg(d, "Fav/cam.jpg"); doe(ctx); naar_telefoon()
+    assert _vind(bib, "cam.jpg") == ["2026/Nieuw/cam.jpg"] == _vind(os.path.join(d, "telefoon", *TB.strip("/").split("/")), "cam.jpg")
+
+
+def test_bewerkt_op_telefoon_met_kopie_blijft_botsing(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/Oud/cam.jpg": BEELD}, {"2026/Oud/cam.jpg": BEELD})
+    _verhuis(bib, "2026/Oud/cam.jpg", "2026/Nieuw/cam.jpg")
+    telzet(d, "2026/Oud/cam.jpg", b"PLEK" * 5 + BEELD); telzet(d, "2026/Fav/cam.jpg", BEELD)
+    assert _plan(doe(ctx)) == [("botsing", None, "2026/Oud/cam.jpg"), ("ophalen", None, "2026/Fav/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026/Fav/cam.jpg", "2026/Nieuw/cam.jpg"]
+
+
+def test_hele_ronde_camerafoto_naar_map_blijft_een_foto(omgeving):
+    """Foto staat in Camera en op de laptop; op de telefoon in een map gezet: overal precies één keer, in die map."""
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {})
+    telbestand(d, "DCIM/Camera/cam.jpg", BEELD, mtime=1700000000)
+    def naar_telefoon():
+        a = Bijwerken(); a.uitvoeren(ctx, a.proef(ctx, lambda *x: None), lambda *x: None, threading.Event())
+    naar_telefoon()
+    os.remove(os.path.join(d, "telefoon", "DCIM", "Camera", "cam.jpg")); telzet(d, "2026/Barbecue/cam.jpg", BEELD)
+    assert _plan(doe(ctx)) == [("verplaatsen", "2026/cam.jpg", "2026/Barbecue/cam.jpg")]
+    naar_telefoon()
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg"] == _vind(os.path.join(d, "telefoon", *TB.strip("/").split("/")), "cam.jpg")
+
+
+def test_onderbroken_na_verplaatsen_geeft_daarna_hetzelfde(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {})
+    telzet(d, "2026/Barbecue/cam.jpg", BEELD); telzet(d, "2026/Picknick/cam.jpg", BEELD)
+    a, stop = Vernieuwen(), threading.Event()
+    a.uitvoeren(ctx, a.proef(ctx, lambda *x: None), lambda *x: stop.set(), stop)      # stop na de eerste stap
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg"]
+    assert _plan(doe(ctx)) == [("ophalen", None, "2026/Picknick/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026/Barbecue/cam.jpg", "2026/Picknick/cam.jpg"]
+
+
+def test_onderbroken_gewone_verplaatsing_blijft_staan(omgeving):
+    ctx, d, bib = opzet(omgeving, {"A/cam.jpg": BEELD}, {"A/cam.jpg": BEELD})
+    telweg(d, "A/cam.jpg"); telzet(d, "B/cam.jpg", BEELD); telzet(d, "C/cam.jpg", b"PLEK" * 5 + BEELD)
+    assert _plan(Vernieuwen().proef(ctx, lambda *x: None)) == [("ophalen", None, "C/cam.jpg"), ("verplaatsen", "A/cam.jpg", "B/cam.jpg")]
+    _verhuis(bib, "A/cam.jpg", "B/cam.jpg")                                           # alsof het daarna werd onderbroken
+    assert _plan(doe(ctx)) == [("ophalen", None, "C/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["B/cam.jpg", "C/cam.jpg"]
+
+
+def test_laptop_verplaatst_en_telefoon_bewerkt_laat_laptop_staan(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {"2026/cam.jpg": BEELD})
+    _verhuis(bib, "2026/cam.jpg", "2026 Trip/cam.jpg"); telzet(d, "2026/cam.jpg", b"PLEK" * 5 + BEELD)
+    assert _plan(doe(ctx)) == [("botsing", None, "2026/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026 Trip/cam.jpg"]
+
+
+def test_weggegooide_foto_wordt_niet_ook_verplaatst(omgeving):
+    ctx, d, bib = opzet(omgeving, {"A/cam.jpg": BEELD}, {"A/cam.jpg": BEELD})
+    telweg(d, "A/cam.jpg"); telzet(d, "B/cam.jpg", b"PLEK" * 5 + BEELD)
+    assert _plan(doe(ctx)) == [("naar quarantaine", None, "A/cam.jpg"), ("ophalen", None, "B/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["B/cam.jpg"]
+
+
+def test_bewerkte_of_botsende_foto_wordt_niet_ook_verplaatst(omgeving):
+    for laptop, uitkomst in ((BEELD, "vervangen door telefoon"), (b"LAPTOP" * 5 + BEELD, "botsing")):
+        ctx, d, bib = opzet(omgeving, {"A/cam.jpg": laptop}, {"A/cam.jpg": BEELD})
+        telzet(d, "A/cam.jpg", b"PLEK" * 5 + BEELD); telzet(d, "B/cam.jpg", BEELD)
+        assert _plan(Vernieuwen().proef(ctx, lambda *x: None)) == sorted([("ophalen", None, "B/cam.jpg"), (uitkomst, None, "A/cam.jpg")])
+        telweg(d, "B/cam.jpg")
+
+
+def test_twijfel_foto_wordt_niet_ook_verplaatst(omgeving):
+    alles = {"x/cam.jpg": BEELD, "y/cam.jpg": BEELD}
+    ctx, d, bib = opzet(omgeving, alles, alles)
+    for r in alles: telweg(d, r)
+    telzet(d, "z/cam.jpg", BEELD); telzet(d, "w/cam.jpg", b"PLEK" * 5 + BEELD)
+    assert ("ophalen", None, "w/cam.jpg") in _plan(doe(ctx))
+    assert _vind(bib, "cam.jpg") == ["w/cam.jpg", "x/cam.jpg", "y/cam.jpg"]

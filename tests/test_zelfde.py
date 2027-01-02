@@ -98,3 +98,24 @@ def test_quarantaine_leeg_en_toch_niet_opnieuw(omgeving):
 
 def test_kale_naam():
     assert zelfde.kale_naam("IMG-20261213-WA0002 (2).JPG") == "img-20261213-wa0002.jpg" and zelfde.kale_naam("a (b).jpg") == "a (b).jpg"
+
+
+def test_al_op_laptop_geeft_laptoppaden(omgeving):
+    ctx, d = omgeving
+    inhoud = bytes(i % 251 for i in range(12_000))
+    een = os.path.join(ctx.cfg["bibliotheek"], "2026", "A", "cam.jpg")
+    twee = os.path.join(ctx.cfg["bibliotheek"], "2026", "B", "cam.jpg")
+    os.makedirs(os.path.dirname(een), exist_ok=True)
+    os.makedirs(os.path.dirname(twee), exist_ok=True)
+    open(een, "wb").write(inhoud)
+    open(twee, "wb").write(b"EXTRA" + inhoud)
+    tpad1 = telbestand(d, "Pictures/Fotobibliotheek/2026/Barbecue/cam.jpg", inhoud)
+    tel_root = ctx.cfg["telefoon_root"]
+    tel_p = f"{tel_root}/Pictures/Fotobibliotheek/2026/Barbecue/cam.jpg"
+    kandidaten = [{"pad": tel_p, "grootte": len(inhoud)}]
+    al1 = zelfde.al_op_laptop(ctx.telefoon, kandidaten, {"cam.jpg": [(een, os.path.getsize(een))]})
+    assert al1 == {tel_p: [een]}
+    al2 = zelfde.al_op_laptop(ctx.telefoon, kandidaten, {"cam.jpg": [(een, os.path.getsize(een)), (twee, os.path.getsize(twee))]})
+    assert al2 == {tel_p: [een, twee]}
+    assert os.path.exists(tpad1)
+

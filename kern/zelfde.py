@@ -42,14 +42,14 @@ def begin_zonder_index(pad):
 
 
 def al_op_laptop(telefoon, kandidaten, laptop):
-    """kandidaten: [{"pad", "grootte"}] van de telefoon; laptop: {kale naam: [(pad, grootte)]}. -> de paden die de laptop al heeft."""
+    """kandidaten: [{"pad", "grootte"}] van de telefoon; laptop: {kale naam: [(pad, grootte)]}. -> {telefoonpad: [laptoppad, ...]} voor wat de laptop al heeft."""
     paren = {}
     for f in kandidaten:
         rij = [p for p, g in laptop.get(kale_naam(f["pad"].rsplit("/", 1)[-1]), []) if abs(g - f["grootte"]) <= SPELING]
         if rij:
             paren[f["pad"]] = rij
     if not paren:
-        return set()
+        return {}
     index = {}
 
     def _index(p):
@@ -59,16 +59,19 @@ def al_op_laptop(telefoon, kandidaten, laptop):
             except OSError:
                 index[p] = None
         return index[p]
-    ver, hier, uit = telefoon.vingers(list(paren)), {}, set()
+    ver, hier, uit = telefoon.vingers(list(paren)), {}, {}
     for pad, rij in paren.items():
         video = pad.lower().endswith((".mp4", ".mov", ".3gp", ".m4v"))
+        gelijk = []
         for p in rij:
             try:
-                hier.setdefault(p, vinger(p))
+                if p not in hier:
+                    hier[p] = vinger(p)
             except OSError:
                 continue
             a, b = ver.get(pad), hier[p]
             if a and (a[1] == b[1] or (video and a[0] in (b[0], _index(p)))):
-                uit.add(pad)
-                break
+                gelijk.append(p)
+        if gelijk:
+            uit[pad] = gelijk
     return uit
