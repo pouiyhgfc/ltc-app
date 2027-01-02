@@ -516,7 +516,7 @@ def maak_handler(app):
                     dst = twijfel.besluit(ctx.cfg, body["naam"], body["keuze"], body.get("map"), ctx.log)
                     return self._json({"naar": dst})
                 if p == "/api/trips":                       # alleen de lijst; verplaatsen gaat via de actie 'trips'
-                    return self._json({"ok": True, "trips": tripsmod.bewaar_lijst(ctx.trips_pad, body)})
+                    return self._json({"ok": True, "trips": tripsmod.bewaar_lijst(ctx.trips_pad, body, ctx.cfg["bibliotheek"])})
                 if p == "/api/dubbelen/zoek":
                     dubbelen.start(ctx.cfg, ctx.tijdzone_trips())
                     return self._json({"ok": True})

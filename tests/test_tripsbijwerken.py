@@ -78,15 +78,29 @@ def test_wat_in_een_map_staat_blijft_daar(cfg):
     assert [(i["naam"], i["naar_map"]) for i in p["items"]] == [("los.jpg", "2026/2026-12 Zweden")]
 
 
-def _bewaar(tmp_path, *rijen):
-    return trips.bewaar_lijst(str(tmp_path / "trips.json"), list(rijen))
+def _bewaar(cfg, tmp_path, *rijen):
+    return trips.bewaar_lijst(str(tmp_path / "trips.json"), list(rijen), cfg["bibliotheek"])
+
+
+def _hernoem(trip, nieuw, **extra):
+    return {**trip, "naam": nieuw, "was": trips.map_voor(trip["naam"], trip["van"]), **extra}
+
+
+def _verhuis(cfg, tmp_path, lijst):
+    r = _uitvoeren(cfg, tb.maak_plan(cfg, lijst, []))
+    trips.verhuisd(str(tmp_path / "trips.json"), cfg["bibliotheek"])
+    return r
+
+
+def _alles(map_):
+    return sorted(os.path.relpath(os.path.join(d, f), map_).replace(os.sep, "/") for d, _, fs in os.walk(map_) for f in fs)
 
 
 def test_trip_weghalen_laat_de_map_staan(cfg, tmp_path):
     bib = cfg["bibliotheek"]
     _foto(f"{bib}/2026/2026-11 Noorwegen/a.jpg", "2026-11-15")
-    _bewaar(tmp_path, NOORWEGEN)
-    assert tb.maak_plan(cfg, _bewaar(tmp_path), [])["items"] == []
+    _bewaar(cfg, tmp_path, NOORWEGEN)
+    assert tb.maak_plan(cfg, _bewaar(cfg, tmp_path), [])["items"] == []
 
 
 def test_hernoemen_neemt_de_hele_map_mee(cfg, tmp_path):
@@ -95,26 +109,66 @@ def test_hernoemen_neemt_de_hele_map_mee(cfg, tmp_path):
     _foto(f"{bib}/{oud}/andere_dag.jpg", "2026-10-01", (10, 200, 10))
     _foto(f"{bib}/{oud}/geen_datum.jpg", None, (10, 10, 200))
     _foto(f"{bib}/{oud}/Van vriend/a.jpg", "2025-01-01", (90, 10, 200))
-    _bewaar(tmp_path, NOORWEGEN)
-    _bewaar(tmp_path, {**_trip("Noorwegen twee", "2026-11-14", "2026-11-22"), "was": oud})          # twee keer hernoemd vóór het bijwerken
-    lijst = _bewaar(tmp_path, {**_trip("Lofoten", "2026-10-30", "2026-11-22"), "was": "2026/2026-11 Noorwegen twee"})
-    assert lijst[0]["was"] == ["2026/2026-11 Noorwegen twee", oud]
-    assert len(tb.kandidaten(bib, lijst)) == 4                                                       # vingerafdruk ziet ze ook
-    r = _uitvoeren(cfg, tb.maak_plan(cfg, lijst, []))
-    nieuw = f"{bib}/2026/2026-10 Lofoten"
-    assert sorted(os.listdir(nieuw)) == ["Van vriend", "a.jpg", "andere_dag.jpg", "geen_datum.jpg"] and os.listdir(f"{nieuw}/Van vriend") == ["a.jpg"]
-    assert not os.path.exists(f"{bib}/{oud}") and not r["mappen_over"]
-    assert tb.maak_plan(cfg, lijst, [])["items"] == []
-    assert "was" in _bewaar(tmp_path, {**_trip("Lofoten", "2026-10-30", "2026-11-22"), "was": lijst[0]["map"]})[0]     # gewoon opslaan vergeet niets
+    for n in ("raw.dng", "oud.avi", "Desktop.ini"):
+        open(f"{bib}/{oud}/{n}", "wb").write(b"x")                                                   # ook wat de app niet als foto kent
+    alles = _alles(f"{bib}/{oud}"); assert len(alles) == 7
+    _bewaar(cfg, tmp_path, NOORWEGEN)
+    _bewaar(cfg, tmp_path, _hernoem(NOORWEGEN, "Noorwegen twee"))                                     # twee keer hernoemd vóór het bijwerken
+    lofoten = _trip("Lofoten", "2026-10-30", "2026-11-22")
+    lijst = _bewaar(cfg, tmp_path, {**lofoten, "was": "2026/2026-11 Noorwegen twee"})
+    assert lijst[0]["was"] == oud and len(tb.kandidaten(bib, lijst)) == 7                             # vingerafdruk ziet ze ook
+    assert _bewaar(cfg, tmp_path, {**lofoten, "was": lijst[0]["map"]})[0]["was"] == oud               # gewoon opslaan vergeet niets
+    r = _verhuis(cfg, tmp_path, lijst)
+    assert _alles(f"{bib}/2026/2026-10 Lofoten") == alles and not os.path.exists(f"{bib}/{oud}") and not r["mappen_over"]
+    assert "was" not in trips.laad(str(tmp_path / "trips.json"))[0]
 
 
-def test_was_alleen_uit_eigen_lijst_en_naam_opnieuw_gebruikt(cfg, tmp_path):
+def test_oude_mapnaam_telt_na_de_verhuizing_niet_meer(cfg, tmp_path):
+    """Verse controle 2 jan: een latere eigen map of trip met de oude naam werd leeggehaald."""
+    bib, pad = cfg["bibliotheek"], str(tmp_path / "trips.json")
+    _foto(f"{bib}/2026/2026-11 Noorwegen/a.jpg", "2026-11-15")
+    _bewaar(cfg, tmp_path, NOORWEGEN)
+    _verhuis(cfg, tmp_path, _bewaar(cfg, tmp_path, _hernoem(NOORWEGEN, "Lofoten")))
+    _foto(f"{bib}/2026/2026-11 Noorwegen/zelf.jpg", "2026-11-16", (10, 200, 10))                      # zelf weer een map met die naam
+    assert tb.maak_plan(cfg, trips.laad(pad), [])["items"] == []
+    lofoten = {**_trip("Lofoten", "2026-11-14", "2026-11-22"), "was": "2026/2026-11 Lofoten"}
+    opnieuw = _trip("Noorwegen", "2026-11-25", "2026-11-28")
+    _bewaar(cfg, tmp_path, lofoten, opnieuw)
+    assert tb.maak_plan(cfg, _bewaar(cfg, tmp_path, lofoten), [])["items"] == []                      # trip weer weg: map blijft
+    _bewaar(cfg, tmp_path, lofoten, opnieuw)
+    _verhuis(cfg, tmp_path, _bewaar(cfg, tmp_path, lofoten, _hernoem(opnieuw, "Bergen")))
+    assert _alles(f"{bib}/2026/2026-11 Bergen") == ["zelf.jpg"] and _alles(f"{bib}/2026/2026-11 Lofoten") == ["a.jpg"]
+
+
+def test_namen_doorschuiven_of_wisselen_mengt_geen_trips(cfg, tmp_path):
+    bib, pad = cfg["bibliotheek"], str(tmp_path / "trips.json")
+    een, twee = _trip("Japan", "2026-11-01", "2026-11-05"), _trip("Japan 2", "2026-11-10", "2026-11-15")
+    _foto(f"{bib}/2026/2026-11 Japan/a.jpg", "2026-11-02")
+    _foto(f"{bib}/2026/2026-11 Japan 2/b.jpg", "2026-11-11", (10, 200, 10))
+    _bewaar(cfg, tmp_path, een, twee); voor = open(pad).read()
+    for rijen in ([_hernoem(een, "Japan 2"), _hernoem(twee, "Japan 3")],                              # doorschuiven
+                  [_hernoem(een, "Japan 2"), _hernoem(twee, "Japan")],                                # wisselen
+                  [een, _hernoem(twee, "Japan 3"), _trip("JAPAN 2", "2026-11-20", "2026-11-21")]):    # nieuwe trip op een map die nog moet verhuizen
+        with pytest.raises(ValueError, match="staan nu nog de foto's van"):
+            _bewaar(cfg, tmp_path, *rijen)
+        assert open(pad).read() == voor
+    _verhuis(cfg, tmp_path, _bewaar(cfg, tmp_path, een, _hernoem(twee, "Japan 3")))                   # zoals de uitleg zegt: één voor één
+    _verhuis(cfg, tmp_path, _bewaar(cfg, tmp_path, _hernoem(een, "Japan 2"), {**twee, "naam": "Japan 3", "was": "2026/2026-11 Japan 3"}))
+    assert _alles(f"{bib}/2026") == ["2026-11 Japan 2/a.jpg", "2026-11 Japan 3/b.jpg"]
+
+
+def test_hernoemen_randgevallen(cfg, tmp_path):
     bib = cfg["bibliotheek"]
     _foto(f"{bib}/2026/2026-11 Noorwegen/a.jpg", "2026-11-15")
     _foto(f"{bib}/Albums/b.jpg", "2026-11-15", (10, 200, 10))
-    assert "was" not in _bewaar(tmp_path, {**NOORWEGEN, "was": "Albums"})[0]                         # onbekende map telt niet
-    lijst = _bewaar(tmp_path, {**_trip("Zweden", "2026-11-23", "2026-11-25"), "was": "2026/2026-11 Noorwegen"}, NOORWEGEN)
-    assert tb.maak_plan(cfg, lijst, [])["items"] == []                                               # de oude naam is nu van een andere trip
+    assert "was" not in _bewaar(cfg, tmp_path, {**NOORWEGEN, "was": "Albums"})[0]                     # alleen mappen uit je eigen lijst
+    assert "was" not in _bewaar(cfg, tmp_path, _hernoem(NOORWEGEN, "NOORWEGEN"))[0]                   # op Windows dezelfde map
+    _bewaar(cfg, tmp_path, NOORWEGEN); _bewaar(cfg, tmp_path, _hernoem(NOORWEGEN, "Lofoten"))
+    assert "was" not in _bewaar(cfg, tmp_path, {**NOORWEGEN, "was": "2026/2026-11 Lofoten"})[0]       # bedacht: weer de oude naam
+    _bewaar(cfg, tmp_path, _hernoem(NOORWEGEN, "Lofoten"))
+    _foto(f"{bib}/2026/2026-11 Lofoten/nieuw.jpg", "2026-11-17", (10, 10, 200))                       # er kwam al iets in de nieuwe map
+    with pytest.raises(ValueError, match="Klik eerst op Starten"):
+        _bewaar(cfg, tmp_path, {**_trip("Bergen", "2026-11-14", "2026-11-22"), "was": "2026/2026-11 Lofoten"})
 
 
 def test_albums_geen_datum_blijven(cfg):

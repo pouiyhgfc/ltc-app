@@ -1,5 +1,5 @@
 """De enige plek die bestanden verplaatst of kopieert. Overschrijft nooit; er is geen wis-functie."""
-import contextlib, json, os, shutil, threading, time
+import errno, contextlib, json, os, shutil, threading, time
 from datetime import datetime
 
 _log_lock = threading.Lock()
@@ -111,7 +111,9 @@ def veilig_verplaatsen(src, doelmap, log=None, naam=None):
     dst = vrije_naam(os.path.join(doelmap, naam or os.path.basename(src)))
     try:
         os.rename(src, dst)                      # zelfde schijf: in één keer
-    except OSError:
+    except OSError as e:
+        if e.errno != errno.EXDEV:               # bestand in gebruik of geen toegang: niet kopiëren, anders staat hij op twee plekken
+            raise
         shutil.move(src, dst)                    # andere schijf: kopie + bron weg na kopie
     if os.path.getsize(dst) != grootte:
         raise IOError(f"Grootte klopt niet na verplaatsen: {dst}")

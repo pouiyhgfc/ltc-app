@@ -30,19 +30,18 @@ def _pad(bib, rel):
 
 
 def _hernoemd(bib, lijst):
-    """[(oude map, nieuwe map)] van trips die in het scherm Trips een andere mapnaam kregen (veld 'was')."""
-    nu, uit = {t["map"] for t in lijst}, []
+    """[(oude map, nieuwe map)] van trips die in het scherm Trips een andere mapnaam kregen (veld 'was', zie trips.bewaar_lijst)."""
+    uit = []
     for t in lijst:
-        for oud in t.get("was") or []:
-            van, naar = _pad(bib, oud), _pad(bib, t["map"])
-            if oud in nu or not os.path.isdir(van) or (os.path.isdir(naar) and os.path.samefile(van, naar)):
-                continue                                  # samefile: Windows ziet andere hoofdletters als dezelfde map
+        van, naar = _pad(bib, t.get("was") or t["map"]), _pad(bib, t["map"])
+        if t.get("was") and os.path.isdir(van) and not (os.path.isdir(naar) and os.path.samefile(van, naar)):
             uit.append((van, naar))
     return uit
 
 
 def _alles_in(map_):
-    return [p for d, _, _ in sorted(os.walk(map_)) for p in _media_in(d)]
+    """Echt alles, ook raw-foto's en andere bestanden: de map verhuist in zijn geheel."""
+    return [os.path.join(d, f) for d, _, fs in sorted(os.walk(map_)) for f in sorted(fs)]
 
 
 def kandidaten(bib, trips=()):

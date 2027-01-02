@@ -84,6 +84,21 @@ def test_trips_in_een_klik_en_exact_terug(omg):
     assert draai(url, "trips")["fase"] == "klaar" and draai(url, "trips")["fase"] == "wacht"             # tweede keer: niets te doen, dus ook niets uitgevoerd
 
 
+def test_trip_hernoemen_verhuist_de_map_en_kan_terug(omg):
+    a, url = omg; c = a.ctx.cfg; bib = c["bibliotheek"]
+    rij = lambda t, naam: {"naam": naam, "van": t["van"], "tot": t["tot"], "was": t["map"]}
+    t = json.loads(get(url + "/api/trips")[2])[0]; anders = [rij(x, x["naam"]) for x in json.loads(get(url + "/api/trips")[2])[1:]]
+    foto(os.path.join(bib, *t["map"].split("/"), "Van vriend"), "IMG_20250101_090000.jpg", 7)
+    voor = beeld(bib)
+    assert post(url + "/api/trips", [rij(t, "Andere naam"), *anders])[0] == 200 and beeld(bib) == voor       # opslaan verplaatst nog niets
+    assert draai(url, "trips")["fase"] == "klaar"
+    nieuw = next(x for x in json.loads(get(url + "/api/trips")[2]) if x["naam"] == "Andere naam")
+    assert os.listdir(os.path.join(bib, *nieuw["map"].split("/"), "Van vriend")) == ["IMG_20250101_090000.jpg"]
+    assert not os.path.exists(os.path.join(bib, *t["map"].split("/"))) and not any("was" in x for x in a.ctx.trips())
+    k = json.loads(get(url + "/api/terug/trips")[2])
+    assert post(url + "/api/bib/ongedaan", {"groep": k["groep"]})[1]["teruggezet"] == 1 and beeld(bib) == voor
+
+
 def test_ctrl_z_draait_niet_zomaar_een_hele_actie_terug(omg):
     a, url = omg; c = a.ctx.cfg; import_vullen(c); draai(url, "sorteren")
     r = post(url + "/api/bib/ongedaan", {})[1]

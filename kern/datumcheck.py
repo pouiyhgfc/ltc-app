@@ -1,5 +1,5 @@
 """Controleert of elk los bestand in de juiste map staat en elk bestand een bruikbare datum heeft.
-Wat in een map binnen een jaar staat, heb jij daar gezet: dat blijft staan (2 jan). Alleen de datum kijkt de app dan na.
+Wat in een map staat (dus niet los in een jaar), heb jij daar gezet: dat blijft staan (2 jan). Alleen de datum kijkt de app dan na.
 Categorieen:
   klopt     - datum en map passen bij elkaar
   auto      - los bestand met zekere datum (camera/naam/video) of screenshot, verkeerde map -> automatisch verplaatsen
@@ -37,7 +37,7 @@ def _naam(t):
 def _beoordeel(bib, trips, p, rel, m, d, bron, nu_trip, vandaag):
     naam = os.path.basename(p)
     hier = os.path.normpath(os.path.dirname(p))
-    in_map = bool(re.match(r"^\d{4}/[^/]+/", rel))
+    in_map = "/" in rel and not re.match(r"^\d{4}/[^/]+$", rel)
     if d is None or d.year < 2000 or d > vandaag + timedelta(days=1):
         reden = f"onmogelijke datum {d:%Y-%m-%d}" if d else ("geen bruikbare datum" if bron == "geen" else media.uitleg(bron))
         return {"categorie": "handmatig", "reden": reden}
@@ -136,7 +136,8 @@ def toewijzen(cfg, trips, bestanden, trip_map, datum_modus, log, tz_trips=None):
                 continue
         # jouw keuze telt: ook een screenshot gaat naar de gekozen trip (WhatsApp naar de submap)
         doel = os.path.join(cfg["bibliotheek"], trip_map)               # 16 dec: plat in de tripmap, geen WA-submap
-        gedaan.append(veilig_verplaatsen(p, doel, log))
+        al_daar = tr and media.rel(p, cfg["bibliotheek"]).startswith(tr["map"] + "/")     # 2 jan: ook in een submap van de trip; alleen de datum was nodig
+        gedaan.append(p if al_daar else veilig_verplaatsen(p, doel, log))
     return gedaan, fouten
 
 

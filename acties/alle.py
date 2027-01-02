@@ -2,7 +2,7 @@
 import hashlib, json, os, shutil
 from datetime import datetime
 from kern.taken import Actie, Gebruikersfout
-from kern import sorteren, datumcheck, dagmappen, media, tripsbijwerken
+from kern import sorteren, datumcheck, dagmappen, media, trips, tripsbijwerken
 from kern.bestanden import vrije_naam, veilig_kopieren, veilig_verplaatsen, schrijf_json_atomair
 from kern.sensoren import programma_gevonden
 
@@ -317,7 +317,10 @@ class TripsBijwerken(Actie):
         return {**r, "vingerafdruk": self.vingerafdruk(ctx)}
 
     def uitvoeren(self, ctx, plan, vg, stop, stappen=None):
-        return tripsbijwerken.voer_uit(plan, vg, stop, ctx.log, *([stappen] if stappen else []))
+        try:
+            return tripsbijwerken.voer_uit(plan, vg, stop, ctx.log, *([stappen] if stappen else []))
+        finally:
+            trips.verhuisd(ctx.trips_pad, ctx.cfg["bibliotheek"])
 
     def nacontrole(self, ctx, plan, res):
         over = tripsbijwerken.maak_plan(ctx.cfg, ctx.trips(), ctx.tijdzone_trips())["items"]
