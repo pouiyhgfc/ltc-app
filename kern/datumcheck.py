@@ -1,7 +1,8 @@
-"""Controleert of elk bestand in de juiste tripmap staat en een bruikbare datum heeft.
+"""Controleert of elk los bestand in de juiste map staat en elk bestand een bruikbare datum heeft.
+Wat in een map binnen een jaar staat, heb jij daar gezet: dat blijft staan (2 jan). Alleen de datum kijkt de app dan na.
 Categorieen:
   klopt     - datum en map passen bij elkaar
-  auto      - zekere datum (camera/naam/video) of screenshot, verkeerde map -> automatisch verplaatsen
+  auto      - los bestand met zekere datum (camera/naam/video) of screenshot, verkeerde map -> automatisch verplaatsen
   auto_meta - juiste map, maar foto mist datum terwijl de naam de opnametijd heeft -> datum schrijven
   voorstel  - waarschijnlijke trip of jaar (WhatsApp-ontvangstdatum, Snapchat-bestandsdatum) -> jij bevestigt
   handmatig - geen of onmogelijke datum, of tegenstrijdig -> jij kiest de trip
@@ -36,22 +37,23 @@ def _naam(t):
 def _beoordeel(bib, trips, p, rel, m, d, bron, nu_trip, vandaag):
     naam = os.path.basename(p)
     hier = os.path.normpath(os.path.dirname(p))
+    in_map = bool(re.match(r"^\d{4}/[^/]+/", rel))
     if d is None or d.year < 2000 or d > vandaag + timedelta(days=1):
         reden = f"onmogelijke datum {d:%Y-%m-%d}" if d else ("geen bruikbare datum" if bron == "geen" else media.uitleg(bron))
         return {"categorie": "handmatig", "reden": reden}
-    if media.app_map(naam):                                       # screenshots: altijd naar de app-map
+    if media.app_map(naam):                                       # losse screenshots: altijd naar de app-map
         doel = doelmap(bib, None, naam, d)
-        return {"categorie": "klopt"} if hier == doel else {"categorie": "auto", "doel": doel, "reden": "screenshot: hoort in " + APP_MAP}
+        return {"categorie": "klopt"} if in_map or hier == doel else {"categorie": "auto", "doel": doel, "reden": "screenshot: hoort in " + APP_MAP}
     if bron in media.BETROUWBAAR:
-        return _zeker(bib, trips, naam, rel, m, d, bron, nu_trip)
-    return _onzeker(bib, trips, naam, hier, rel, d, bron, nu_trip)
+        return _zeker(bib, trips, naam, rel, m, d, bron, in_map)
+    return _onzeker(bib, trips, naam, hier, rel, d, bron, nu_trip, in_map)
 
 
-def _zeker(bib, trips, naam, rel, m, d, bron, nu_trip):
+def _zeker(bib, trips, naam, rel, m, d, bron, in_map):
     """Datum uit camera, bestandsnaam of video: de app mag zelf herstellen."""
     ds = d.strftime("%Y-%m-%d")
     tr = trip_voor(trips, ds)
-    juist = tr["map"] == (nu_trip or {}).get("map") if tr else (nu_trip is None and rel.startswith(f"{d:%Y}/"))
+    juist = in_map or (not tr and rel.startswith(f"{d:%Y}/"))
     if not juist:
         doel = doelmap(bib, tr, naam, d)
         return {"categorie": "auto", "doel": doel, "reden": f"{media.uitleg(bron)} is {ds}: hoort in {media.rel(doel, bib)}"}
@@ -60,7 +62,7 @@ def _zeker(bib, trips, naam, rel, m, d, bron, nu_trip):
     return {"categorie": "klopt"}
 
 
-def _onzeker(bib, trips, naam, hier, rel, d, bron, nu_trip):
+def _onzeker(bib, trips, naam, hier, rel, d, bron, nu_trip, in_map):
     """Ontvangst- of bestandsdatum: alleen een voorstel, jij bevestigt."""
     ds = d.strftime("%Y-%m-%d")
     tr, waarom, alt = _trip_met_marge(trips, d)
@@ -70,13 +72,13 @@ def _onzeker(bib, trips, naam, hier, rel, d, bron, nu_trip):
             return {"categorie": "klopt"}
         return {"categorie": "voorstel", "doel": hier, "trip": tr["map"], "datum_modus": "laatste_dag", "zet_datum": f"{tr['tot']} 12:00",
                 "reden": f"staat goed, maar de datum ({media.uitleg(bron)}) valt na de trip: zet op laatste tripdag zodat hij in de galerij bij de reis staat"}
+    if in_map:
+        return {"categorie": "klopt"}
     if tr:
         binnen = tr["van"] <= ds <= tr["tot"]
         return {"categorie": "voorstel", "doel": doelmap(bib, tr, naam, d), "trip": tr["map"], "alternatief": (alt or {}).get("map"),
                 "datum_modus": "behoud" if binnen else "laatste_dag", "zet_datum": None if binnen else f"{tr['tot']} 12:00",
                 "reden": f"{media.uitleg(bron)} {ds} ({waarom}): waarschijnlijk {_naam(tr)}" + (f", anders {_naam(alt)}" if alt else "")}
-    if nu:
-        return {"categorie": "handmatig", "reden": f"staat in {_naam(nu_trip)}, maar {media.uitleg(bron)} {ds} past daar niet bij"}
     if rel.startswith(f"{d:%Y}/"):
         return {"categorie": "klopt"}
     return {"categorie": "voorstel", "doel": doelmap(bib, None, naam, d), "trip": f"{d:%Y}", "datum_modus": "behoud",

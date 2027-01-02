@@ -1,6 +1,6 @@
 // 30 dec: foto's vanuit LTC Foto's direct in een map zetten: via het venster (M), of slepen naar de mappenlijst.
 const NaarMap = (() => {
-  let h = null, trips = null;
+  let h = null;
   const MAX_LAATST = 4;
   const laatst = () => h.opslag.lees("laatste_mappen", []).filter((r) => h.boom().some((b) => b.rel === r));
   const onthoud = (rel) => h.opslag.schrijf("laatste_mappen", [rel, ...laatst().filter((r) => r !== rel)].slice(0, MAX_LAATST));
@@ -16,25 +16,16 @@ const NaarMap = (() => {
     return 0;
   };
 
-  // Een tripmap houdt alleen foto's met een datum in die trip; anders zet 'Trips bijwerken' ze later terug.
-  async function buitenTrip(rel, lijst) {
-    try { trips = trips || await API.get("/api/trips"); } catch (e) { return 0; }
-    const t = trips.find((x) => x.map === rel);
-    return t ? lijst.filter((it) => it.dag && (it.dag < t.van || it.dag > t.tot)).length : 0;
-  }
-
   async function zet(lijst, doel) {                      // doel: {rel} of {ouder, naam}
     await h.bezig(async () => {
       lijst = lijst.filter(h.inBeeld);                   // stond nog in de rij, maar is intussen al verplaatst
       const n = lijst.length, wat = n === 1 ? "1 bestand" : `${n} bestanden`;
       if (!n) return;
       const r = await API.post("/api/bib/verplaats", { paden: lijst.map((it) => it.pad), doel: doel.rel, nieuw: doel.naam ? doel : null });
-      trips = null;
       if (!r.gedaan) return h.toast("Staat al in deze map.");
       await h.klaar(lijst.map((it) => it.pad), r.map);
       onthoud(r.map);
-      const buiten = await buitenTrip(r.map, lijst);
-      h.toast(`${wat} naar ${label(r.map)} · Ctrl+Z = terug` + (buiten ? `. Let op: ${buiten === n ? "de datum valt" : buiten + " vallen"} buiten deze trip, dus Trips bijwerken zet ${buiten === 1 ? "hem" : "ze"} later terug.` : ""), buiten ? 9000 : 0);
+      h.toast(`${wat} naar ${label(r.map)} · Ctrl+Z = terug`);
     });
   }
 

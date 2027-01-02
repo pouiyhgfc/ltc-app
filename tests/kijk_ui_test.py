@@ -1098,10 +1098,10 @@ def test_naar_map(page, cfg):
     page.keyboard.press("Enter")
     expect(page.locator("#toast")).to_contain_text("1 bestand naar Bergen", timeout=10000)
     expect(page.locator("#teller")).to_have_text("1 van 5")                        # de volgende foto komt in beeld
-    page.route("**/api/trips", lambda r: (time.sleep(0.8), r.continue_()))              # trage tripcontrole: een snelle tweede M, Enter mag niet verloren gaan
+    page.route("**/api/bib/verplaats", lambda r: (time.sleep(0.8), r.continue_()))      # traag verplaatsen: een snelle tweede M, Enter mag niet verloren gaan
     page.keyboard.press("m"); expect(page.locator(".kmapregel").first).to_contain_text("Bergen"); page.keyboard.press("Enter")   # laatst gebruikte map: M, Enter
     expect(page.locator("#teller")).to_have_text("1 van 4", timeout=10000); page.keyboard.press("m"); page.keyboard.press("Enter")
-    expect(page.locator("#teller")).to_have_text("1 van 3", timeout=10000); page.unroute("**/api/trips"); page.locator("#terug").click()
+    expect(page.locator("#teller")).to_have_text("1 van 3", timeout=10000); page.unroute("**/api/bib/verplaats"); page.locator("#terug").click()
     page.wait_for_function("() => !document.querySelector('#naarmap').disabled", timeout=10000)
     expect(kn).to_have_count(3); assert len(er("2026/Bergen")) == 3, er("2026/Bergen")
     expect(page.locator('.kmap[title="2026/Bergen"] .n')).to_have_text("3")
@@ -1119,12 +1119,12 @@ def test_naar_map(page, cfg):
     page.keyboard.press("m"); page.locator(".knaarmap input").fill("sorteertest"); page.keyboard.press("Enter")
     expect(kn).to_have_count(3, timeout=20000); assert len(er("2026/Sorteertest")) == 3
     page.locator("#zoekwis").click()
-    # buiten de trip: wel doen, wel zeggen
+    # buiten de trip: gewoon doen; Trips bijwerken laat hem daar staan (2 jan)
     r = page.evaluate("""async () => (await API.get("/api/trips"))[0]""")
     page.locator('.kmap[title="2026/Sorteertest"]').click(); expect(kn).to_have_count(3, timeout=10000)
     kn.nth(0).click(); page.locator("#naarmap").click()
     page.locator(".knaarmap input").fill(r["map"]); page.keyboard.press("Enter")
-    expect(page.locator("#toast")).to_contain_text("buiten deze trip", timeout=10000)
+    expect(page.locator("#toast")).to_contain_text("1 bestand naar", timeout=10000); expect(page.locator("#toast")).not_to_contain_text("Let op")
     page.locator("#terug").click(); page.keyboard.press("Control+z"); expect(kn).to_have_count(3, timeout=10000)
 
 

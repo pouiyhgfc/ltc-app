@@ -75,12 +75,12 @@ def test_trips_in_een_klik_en_exact_terug(omg):
     a, url = omg; c = a.ctx.cfg
     for i in range(120):                                                                                 # meer dan één keer tussendoor opslaan
         foto(os.path.join(c["bibliotheek"], "2026"), f"IMG_202611{6 + i % 7:02d}_10{i // 60:02d}{i % 60:02d}.jpg", i)
-    foto(os.path.join(c["bibliotheek"], "2026", "2026-10 Oud"), "IMG_20261107_090000.jpg", 200)          # oude tripmap wordt opgeruimd en komt terug
+    foto(os.path.join(c["bibliotheek"], "2026", "2026-10 Zelf gemaakt"), "IMG_20261107_090000.jpg", 200)   # 2 jan: wat in een map staat, blijft daar
     voor = beeld(c["bibliotheek"])
-    assert draai(url, "trips")["fase"] == "klaar" and not os.path.isdir(os.path.join(c["bibliotheek"], "2026", "2026-10 Oud"))
-    alle = lees_json(os.path.join(c["werkmap"], bb.BATCHES)); assert len(alle) == 1 and len(alle[0]) == 121
+    assert draai(url, "trips")["fase"] == "klaar" and os.listdir(os.path.join(c["bibliotheek"], "2026", "2026-10 Zelf gemaakt")) == ["IMG_20261107_090000.jpg"]
+    alle = lees_json(os.path.join(c["werkmap"], bb.BATCHES)); assert len(alle) == 1 and len(alle[0]) == 120
     k = json.loads(get(url + "/api/terug/trips")[2])
-    assert post(url + "/api/bib/ongedaan", {"groep": k["groep"]})[1]["teruggezet"] == 121 and beeld(c["bibliotheek"]) == voor
+    assert post(url + "/api/bib/ongedaan", {"groep": k["groep"]})[1]["teruggezet"] == 120 and beeld(c["bibliotheek"]) == voor
     assert draai(url, "trips")["fase"] == "klaar" and draai(url, "trips")["fase"] == "wacht"             # tweede keer: niets te doen, dus ook niets uitgevoerd
 
 

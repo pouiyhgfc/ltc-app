@@ -62,12 +62,19 @@ def test_2_bijwerken_volgt_verplaatsingen(neptel, tmp_path):
     assert [i["uitkomst"] for i in a.proef(ctx, lambda *x: None)["items"]] == ["alleen op telefoon"]
 
 
-# 3. Screenshot met datum in de naam hoort in Screenshots & app-afbeeldingen, niet in de trip
+# 3. Los screenshot met datum in de naam hoort in Screenshots & app-afbeeldingen, niet in de trip.
+#    2 jan: staat hij al in een map (ook een submap), dan blijft hij daar; net als elke andere foto met een andere datum.
 def test_3_screenshot_naar_appmap(tmp_path):
     bib = tmp_path / "Fotobibliotheek"
-    foto(str(bib / KUCHING / "Screenshot_2026-09-28-10-00-00-123_com.line.jpg"))
+    foto(str(bib / "2026" / "Screenshot_2026-09-28-10-00-00-123_com.line.jpg"))
+    foto(str(bib / KUCHING / "Screenshot_2026-09-28-11-00-00-123_com.line.jpg"))
+    foto(str(bib / KUCHING / "IMG_20260101_100000.jpg"), "2026:01:01 10:00:00")
+    foto(str(bib / KUCHING / "Van vriend" / "IMG_20250101_100000.jpg"), "2025:01:01 10:00:00")
+    foto(str(bib / "2026" / "Bergen" / "IMG_20260928_100000.jpg"), "2026:09:28 10:00:00")
+    foto(str(bib / KUCHING / "IMG-20260301-WA0001.jpg"))
     r = datumcheck.controleer({"bibliotheek": str(bib), "exiftool": "exiftool"}, TRIPS)
     it = r["items"][0]
+    assert len(r["items"]) == 1 and r["samenvatting"]["klopt"] == 5
     assert it["categorie"] == "auto" and it["doel"].endswith(os.path.join("Screenshots & app-afbeeldingen", "LINE"))
 
 

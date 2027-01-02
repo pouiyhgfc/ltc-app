@@ -32,8 +32,11 @@ _NAAM_FOUT = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 def bewaar_lijst(pad, rijen):
     """Trips-scherm (16 dec): rijen {naam, van, tot}; lege rijen tellen niet. Map volgt uit naam + van.
-    Fout -> ValueError met uitleg; dan wordt niets bewaard."""
+    Fout -> ValueError met uitleg; dan wordt niets bewaard.
+    2 jan: een rij uit het scherm zegt met 'was' welke map hij had. Wordt dat een andere map, dan onthoudt de trip de
+    oude ('was': [...]), zodat Trips bijwerken de hele map laat meeverhuizen."""
     lijst, fouten = [], []
+    vorige = {t.get("map"): t for t in laad(pad)}
     for r in rijen:
         naam = (r.get("naam") or "").strip() or (naam_van(r) if r.get("map") else "")
         if not (naam or r.get("van") or r.get("tot")):
@@ -41,8 +44,10 @@ def bewaar_lijst(pad, rijen):
         if not naam or _NAAM_FOUT.search(naam) or naam.endswith("."):
             fouten.append(f"'{naam}': geef een naam zonder / \\ : * ? \" < > |")
             continue
-        lijst.append({"naam": naam, "van": r.get("van") or "", "tot": r.get("tot") or "",
-                      "map": map_voor(naam, r.get("van") or "0000-00")})
+        t = {"naam": naam, "van": r.get("van") or "", "tot": r.get("tot") or "", "map": map_voor(naam, r.get("van") or "0000-00")}
+        oud = vorige.get(r.get("was"))
+        was = [m for m in dict.fromkeys([oud["map"], *(oud.get("was") or [])]) if m != t["map"]] if oud else []
+        lijst.append({**t, "was": was} if was else t)
     mappen = [t["map"] for t in lijst]
     dubbel = sorted({m for m in mappen if mappen.count(m) > 1})
     if dubbel:

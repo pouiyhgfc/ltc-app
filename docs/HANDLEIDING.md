@@ -24,7 +24,7 @@ Als je een keer nieuwe foto's van je telefoon wilt verwerken en alles weer bij w
 4. **Nakijken:** staat er bij stap **3 Nakijken** dat er twijfelgevallen of openstaande datums zijn? Open die dan:
    - Bij **Twijfelgevallen** zie je de nieuwe foto naast de bestaande foto uit je bibliotheek. Met de toetsen **1** (*Andere foto*), **2** (*Zelfde foto*) of **3** (*Weet ik niet*) beslis je snel één voor één.
    - Bij **Datums controleren** / **Voorstellen en zelf kiezen** keur je voorstellen met één klik goed of koppel je foto's zonder datum zelf aan een trip.
-5. **Trips bijwerken (als je een reis hebt toegevoegd):** ga naar **Trips**, vul onderaan naam, begindatum en einddatum in en klik op **Opslaan**. Draai daarna onderaan **Trips bijwerken** (*Starten*), zodat alle foto's uit die periode in die tripmap belanden.
+5. **Trips bijwerken (als je een reis hebt toegevoegd):** ga naar **Trips**, vul onderaan naam, begindatum en einddatum in en klik op **Opslaan**. Draai daarna onderaan **Trips bijwerken** (*Starten*), zodat de losse foto's uit die periode in die tripmap belanden.
 6. **Naar telefoon (en Back-up):** ga tot slot naar **Naar telefoon**. Met stap **1 Naar telefoon** werk je het foto-archief op je telefoon bij zodat je telefoon en bibliotheek weer gelijk lopen. Maak daarna bij stap **2 Back-up** af en toe een verse reservekopie naar je back-upschijf.
 
 ---
@@ -61,7 +61,7 @@ In de **Bibliotheek** blader je door al je bewaarde mappen en zie je de foto's e
 
 ![Trips-scherm met triplijst en Trips bijwerken](handleiding/trips.png)
 
-In **Trips** houd je bij welke reizen en langere verblijven je hebt gemaakt, zodat foto's uit die data automatisch een eigen map krijgen. Je vult alleen een **Naam**, **Van**-datum en **Tot**-datum in (in de lege rij onderaan voeg je een nieuwe trip toe); de app bepaalt zelf de bijbehorende mapnaam en telt hoeveel foto's er al in staan. Klik eerst op **Opslaan** om de lijst te bewaren — daarmee verhuist er nog geen enkele foto. Daarna draai je onderaan **Trips bijwerken** (*Starten*), zodat de app foto's netjes naar de tripmap verplaatst of terugzet in de jaarmap als je een trip hebt weggehaald.
+In **Trips** houd je bij welke reizen en langere verblijven je hebt gemaakt, zodat foto's uit die data automatisch een eigen map krijgen. Je vult alleen een **Naam**, **Van**-datum en **Tot**-datum in (in de lege rij onderaan voeg je een nieuwe trip toe); de app bepaalt zelf de bijbehorende mapnaam en telt hoeveel foto's er al in staan. Klik eerst op **Opslaan** om de lijst te bewaren — daarmee verhuist er nog geen enkele foto. Daarna draai je onderaan **Trips bijwerken** (*Starten*), zodat de app de losse foto's uit je jaarmappen naar de tripmap verplaatst. Wat al in een map staat, blijft daar, ook als de datum niet bij die trip past. Geef je een trip een andere naam, dan verhuist de hele map mee; haal je een trip weg, dan blijven de map en de foto's staan.
 
 ---
 

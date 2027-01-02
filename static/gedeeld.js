@@ -461,11 +461,11 @@ async function TripsPaneel(c) {
   const flow = el("div", { class: "trips-flow" });
   const veld = (t, k, type) => el("input", { value: t[k] || "", "data-k": k, "aria-label": k, type, placeholder: k === "naam" ? "Nieuwe trip…" : null });
   const rij = (t) => {
-    const tr = el("tr", {},
+    const tr = el("tr", { "data-was": t.map || null },
       el("td", {}, veld(t, "naam", "text"), t.map ? el("small", { class: "trips-map" }, t.map) : null),
       el("td", {}, veld(t, "van", "date")), el("td", {}, veld(t, "tot", "date")),
       el("td", { class: "getal" }, t.map ? String(t.foto_s) : ""),
-      el("td", {}, t.map ? el("button", { class: "knop stil weghalen", type: "button", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.zet("info", "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren."); } },
+      el("td", {}, t.map ? el("button", { class: "knop stil weghalen", type: "button", "aria-label": "Weghalen", title: "Weghalen uit de lijst", onclick: () => { tr.remove(); msg.zet("info", "Weggehaald uit de lijst. Druk op Opslaan om het te bewaren. De map en de foto's blijven staan."); } },
         el("span", { class: "lang" }, "Weghalen"), el("span", { class: "kort", "aria-hidden": "true" }, icoon("sluit", 16))) : null));
     KalenderBij(tr.querySelector('[data-k="van"]'), tr.querySelector('[data-k="tot"]'));
     return tr;
@@ -473,8 +473,8 @@ async function TripsPaneel(c) {
   const body = el("tbody");
   const teken = () => body.replaceChildren(...trips.map(rij), rij({}));
   teken();
-  const lees = () => [...body.rows].map((r) => Object.fromEntries([...r.querySelectorAll("input")].map((x) => [x.dataset.k, x.value.trim()])));
-  vul(c, Kop("Trips", "Vul naam, van en tot in en sla op. Starten zet de foto's in de goede map; met Terugdraaien staan ze weer waar ze stonden."),
+  const lees = () => [...body.rows].map((r) => ({ ...Object.fromEntries([...r.querySelectorAll("input")].map((x) => [x.dataset.k, x.value.trim()])), was: r.dataset.was }));
+  vul(c, Kop("Trips", "Vul naam, van en tot in en sla op. Starten zet losse foto's in de goede map; wat al in een map staat, blijft daar. Met Terugdraaien staat alles weer waar het stond."),
     el("div", { class: "breed" }, el("table", { class: "trips" }, el("thead", {}, el("tr", {}, ["Naam", "Van", "Tot", "Foto's", ""].map((h) => el("th", {}, h)))), body)),
     el("div", { class: "knoppen trips-acties" }, el("button", { class: "knop hoofd", onclick: async () => {
       try {
