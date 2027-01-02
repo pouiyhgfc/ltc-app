@@ -331,6 +331,28 @@ def test_kopie_gemaakt_en_weer_weggegooid_houdt_de_foto(omgeving, kopie):
     assert Bijwerken()._verschil(ctx) == []
 
 
+@pytest.mark.parametrize("tussendoor", [False, True])
+def test_laptop_verplaatst_en_kopie_op_telefoon_verliest_niets(omgeving, tussendoor):
+    """Trip hernoemd op de laptop, daarna op de telefoon een kopie gemaakt en weer weggegooid: de tripfoto blijft."""
+    ctx, d, bib = opzet(omgeving, {"2026/Oud/cam.jpg": BEELD}, {"2026/Oud/cam.jpg": BEELD})
+    def naar_telefoon():
+        a = Bijwerken(); a.uitvoeren(ctx, a.proef(ctx, lambda *x: None), lambda *x: None, threading.Event())
+    _verhuis(bib, "2026/Oud/cam.jpg", "2026/Nieuw/cam.jpg"); telzet(d, "Fav/cam.jpg", BEELD)
+    assert _plan(doe(ctx)) == [("ophalen", None, "Fav/cam.jpg")]
+    if tussendoor:
+        naar_telefoon()
+    telweg(d, "Fav/cam.jpg"); doe(ctx); naar_telefoon()
+    assert _vind(bib, "cam.jpg") == ["2026/Nieuw/cam.jpg"] == _vind(os.path.join(d, "telefoon", *TB.strip("/").split("/")), "cam.jpg")
+
+
+def test_bewerkt_op_telefoon_met_kopie_blijft_botsing(omgeving):
+    ctx, d, bib = opzet(omgeving, {"2026/Oud/cam.jpg": BEELD}, {"2026/Oud/cam.jpg": BEELD})
+    _verhuis(bib, "2026/Oud/cam.jpg", "2026/Nieuw/cam.jpg")
+    telzet(d, "2026/Oud/cam.jpg", b"PLEK" * 5 + BEELD); telzet(d, "2026/Fav/cam.jpg", BEELD)
+    assert _plan(doe(ctx)) == [("botsing", None, "2026/Oud/cam.jpg"), ("ophalen", None, "2026/Fav/cam.jpg")]
+    assert _vind(bib, "cam.jpg") == ["2026/Fav/cam.jpg", "2026/Nieuw/cam.jpg"]
+
+
 def test_hele_ronde_camerafoto_naar_map_blijft_een_foto(omgeving):
     """Foto staat in Camera en op de laptop; op de telefoon in een map gezet: overal precies één keer, in die map."""
     ctx, d, bib = opzet(omgeving, {"2026/cam.jpg": BEELD}, {})
