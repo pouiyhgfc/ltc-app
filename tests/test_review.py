@@ -62,13 +62,54 @@ def test_2_bijwerken_volgt_verplaatsingen(neptel, tmp_path):
     assert [i["uitkomst"] for i in a.proef(ctx, lambda *x: None)["items"]] == ["alleen op telefoon"]
 
 
-# 3. Screenshot met datum in de naam hoort in Screenshots & app-afbeeldingen, niet in de trip
+# 3. Los screenshot met datum in de naam hoort in Screenshots & app-afbeeldingen, niet in de trip.
+#    2 jan: staat hij al in een map (ook een submap), dan blijft hij daar; net als elke andere foto met een andere datum.
 def test_3_screenshot_naar_appmap(tmp_path):
     bib = tmp_path / "Fotobibliotheek"
-    foto(str(bib / KUCHING / "Screenshot_2026-09-28-10-00-00-123_com.line.jpg"))
+    foto(str(bib / "2026" / "Screenshot_2026-09-28-10-00-00-123_com.line.jpg"))
+    foto(str(bib / KUCHING / "Screenshot_2026-09-28-11-00-00-123_com.line.jpg"))
+    foto(str(bib / KUCHING / "IMG_20260101_100000.jpg"), "2026:01:01 10:00:00")
+    foto(str(bib / KUCHING / "Van vriend" / "IMG_20250101_100000.jpg"), "2025:01:01 10:00:00")
+    foto(str(bib / "2026" / "Bergen" / "IMG_20260928_100000.jpg"), "2026:09:28 10:00:00")
+    foto(str(bib / KUCHING / "IMG-20260301-WA0001.jpg"))
     r = datumcheck.controleer({"bibliotheek": str(bib), "exiftool": "exiftool"}, TRIPS)
     it = r["items"][0]
+    assert len(r["items"]) == 1 and r["samenvatting"]["klopt"] == 5
     assert it["categorie"] == "auto" and it["doel"].endswith(os.path.join("Screenshots & app-afbeeldingen", "LINE"))
+
+
+# 2 jan: "staat goed, alleen de datum" laat een foto in zijn submap; een eigen map in de hoofdmap blijft ook staan
+def test_3b_voorstel_laat_foto_in_submap(tmp_path):
+    bib = tmp_path / "Fotobibliotheek"
+    p = bib / KUCHING / "Van vriend" / "IMG-20261003-WA0002.jpg"
+    foto(str(p)); foto(str(bib / "Familie" / "IMG_20260928_100000.jpg"), "2026:09:28 10:00:00")
+    cfg = {"bibliotheek": str(bib), "exiftool": "exiftool", "quarantaine": str(tmp_path / "q"), "werkmap": str(tmp_path)}
+    (it,) = datumcheck.controleer(cfg, TRIPS)["items"]
+    assert it["categorie"] == "voorstel" and it["reden"].startswith("staat goed")
+    gedaan, fouten = datumcheck.toewijzen(cfg, TRIPS, [it["bestand"]], it["trip"], it["datum_modus"], None)
+    assert gedaan == [str(p)] and not fouten and p.exists() and not datumcheck.controleer(cfg, TRIPS)["items"]
+
+
+# 2 jan: bestand in gebruik (Windows): geen kopie ernaast, gewoon een fout en de foto blijft waar hij staat
+def test_3c_bestand_in_gebruik_geeft_geen_dubbel(tmp_path, monkeypatch):
+    import errno
+    p = tmp_path / "a.jpg"; p.write_bytes(b"x")
+
+    def vast(*a):
+        raise PermissionError(errno.EACCES, "in gebruik")
+    echt, n = os.rename, []
+
+    def even_vast(*a):                                       # virusscanner: één keer bezet, dan vrij
+        n.append(1)
+        return vast() if len(n) == 1 else echt(*a)
+    monkeypatch.setattr(bestanden.time, "sleep", lambda s: None)
+    monkeypatch.setattr(bestanden.os, "rename", even_vast)
+    dst = bestanden.veilig_verplaatsen(str(p), str(tmp_path / "eerst")); assert os.path.exists(dst) and not p.exists()
+    p.write_bytes(b"x")
+    monkeypatch.setattr(bestanden.os, "rename", vast)
+    with pytest.raises(PermissionError):
+        bestanden.veilig_verplaatsen(str(p), str(tmp_path / "doel"))
+    assert p.exists() and os.listdir(tmp_path / "doel") == []
 
 
 # 4. Status lezen terwijl een actie druk schrijft geeft nooit een fout

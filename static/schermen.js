@@ -605,7 +605,7 @@ async function BibliotheekScherm(startMap) {
     } },
       el("h3", {}, "Map hernoemen"),
       el("p", { class: "uitleg" }, `Huidige map: ${open}`),
-      isTripmap(open) ? el("div", { class: "melding let" }, "Let op: dit is een tripmap. De naam in het scherm Trips blijft leidend; anders zet 'Trips bijwerken' de foto's later terug.") : null,
+      isTripmap(open) ? el("div", { class: "melding let" }, "Let op: dit is een tripmap. Wil je dat nieuwe foto's van deze trip er ook in komen? Verander dan ook de naam in het scherm Trips.") : null,
       el("label", { class: "veldlabel" }, "Nieuwe naam (alleen laatste mapdeel)", invoer),
       fout,
       el("div", { class: "knoppen" }, ok, ann));
@@ -633,7 +633,7 @@ async function BibliotheekScherm(startMap) {
     } },
       el("h3", {}, "Mappen samenvoegen"),
       el("p", { class: "uitleg" }, `Alle foto's uit ${open} verhuizen naar de gekozen map. Dubbele bestandsnamen blijven allebei bestaan. Ctrl+Z zet alles terug.`),
-      isTripmap(open) ? el("div", { class: "melding let" }, "Let op: dit is een tripmap. Pas de trip ook aan in het scherm Trips, anders zet 'Trips bijwerken' de foto's later terug.") : null,
+      isTripmap(open) ? el("div", { class: "melding let" }, "Let op: dit is een tripmap. Pas de trip ook aan in het scherm Trips, anders maakt 'Trips bijwerken' voor nieuwe foto's weer een map met de oude naam.") : null,
       el("label", { class: "veldlabel" }, "Samenvoegen in map", kiesDoel),
       fout,
       el("div", { class: "knoppen" }, ok, ann));

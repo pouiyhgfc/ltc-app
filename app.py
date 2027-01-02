@@ -426,6 +426,7 @@ def maak_handler(app):
                 if p == "/api/twijfel":
                     return self._json(twijfel.lijst(ctx.cfg, ctx.sorteer_trips(), ctx.tijdzone_trips()))
                 if p == "/api/trips":                       # 16 dec: overzicht voor het Trips-scherm
+                    tripsmod.verhuisd(ctx.trips_pad, ctx.cfg["bibliotheek"])
                     return self._json(tripsmod.overzicht(ctx.trips_pad, ctx.cfg["bibliotheek"]))
                 if p == "/api/dubbelen":                    # 30 dec: dubbele foto's in de bibliotheek
                     return self._json(dubbelen.uitkomst())
@@ -516,7 +517,7 @@ def maak_handler(app):
                     dst = twijfel.besluit(ctx.cfg, body["naam"], body["keuze"], body.get("map"), ctx.log)
                     return self._json({"naar": dst})
                 if p == "/api/trips":                       # alleen de lijst; verplaatsen gaat via de actie 'trips'
-                    return self._json({"ok": True, "trips": tripsmod.bewaar_lijst(ctx.trips_pad, body)})
+                    return self._json({"ok": True, "trips": tripsmod.bewaar_lijst(ctx.trips_pad, body, ctx.cfg["bibliotheek"])})
                 if p == "/api/dubbelen/zoek":
                     dubbelen.start(ctx.cfg, ctx.tijdzone_trips())
                     return self._json({"ok": True})
@@ -530,6 +531,7 @@ def maak_handler(app):
                     return self._json({"teruggezet": 0, "overgeslagen": 0, "geannuleerd": wachtte})
                 if p.startswith("/api/bib/"):        # niet schuiven terwijl een actie dezelfde bestanden gebruikt
                     _eis_rustig(app)
+                    tripsmod.verhuisd(ctx.trips_pad, ctx.cfg["bibliotheek"])   # 2 jan: oude tripmap al weg? Dan mag die naam opnieuw gebruikt worden
                 if p == "/api/bib/verplaats":
                     nieuw, paden = body.get("nieuw"), [bewerken.vrij(x) for x in body.get("paden", [])]
                     doel = bibliotheek.nieuwe_map(ctx.cfg, nieuw.get("ouder"), nieuw.get("naam")) if nieuw else body.get("doel")

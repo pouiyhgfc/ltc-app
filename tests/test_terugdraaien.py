@@ -75,13 +75,42 @@ def test_trips_in_een_klik_en_exact_terug(omg):
     a, url = omg; c = a.ctx.cfg
     for i in range(120):                                                                                 # meer dan één keer tussendoor opslaan
         foto(os.path.join(c["bibliotheek"], "2026"), f"IMG_202611{6 + i % 7:02d}_10{i // 60:02d}{i % 60:02d}.jpg", i)
-    foto(os.path.join(c["bibliotheek"], "2026", "2026-10 Oud"), "IMG_20261107_090000.jpg", 200)          # oude tripmap wordt opgeruimd en komt terug
+    foto(os.path.join(c["bibliotheek"], "2026", "2026-10 Zelf gemaakt"), "IMG_20261107_090000.jpg", 200)   # 2 jan: wat in een map staat, blijft daar
     voor = beeld(c["bibliotheek"])
-    assert draai(url, "trips")["fase"] == "klaar" and not os.path.isdir(os.path.join(c["bibliotheek"], "2026", "2026-10 Oud"))
-    alle = lees_json(os.path.join(c["werkmap"], bb.BATCHES)); assert len(alle) == 1 and len(alle[0]) == 121
+    assert draai(url, "trips")["fase"] == "klaar" and os.listdir(os.path.join(c["bibliotheek"], "2026", "2026-10 Zelf gemaakt")) == ["IMG_20261107_090000.jpg"]
+    alle = lees_json(os.path.join(c["werkmap"], bb.BATCHES)); assert len(alle) == 1 and len(alle[0]) == 120
     k = json.loads(get(url + "/api/terug/trips")[2])
-    assert post(url + "/api/bib/ongedaan", {"groep": k["groep"]})[1]["teruggezet"] == 121 and beeld(c["bibliotheek"]) == voor
+    assert post(url + "/api/bib/ongedaan", {"groep": k["groep"]})[1]["teruggezet"] == 120 and beeld(c["bibliotheek"]) == voor
     assert draai(url, "trips")["fase"] == "klaar" and draai(url, "trips")["fase"] == "wacht"             # tweede keer: niets te doen, dus ook niets uitgevoerd
+
+
+def test_trip_hernoemen_verhuist_de_map_en_kan_terug(omg):
+    a, url = omg; c = a.ctx.cfg; bib = c["bibliotheek"]
+    rij = lambda t, naam: {"naam": naam, "van": t["van"], "tot": t["tot"], "was": t["map"]}
+    t = json.loads(get(url + "/api/trips")[2])[0]; anders = [rij(x, x["naam"]) for x in json.loads(get(url + "/api/trips")[2])[1:]]
+    foto(os.path.join(bib, *t["map"].split("/"), "Van vriend"), "IMG_20250101_090000.jpg", 7)
+    voor = beeld(bib)
+    assert post(url + "/api/trips", [rij(t, "Andere naam"), *anders])[0] == 200 and beeld(bib) == voor       # opslaan verplaatst nog niets
+    assert draai(url, "trips")["fase"] == "klaar"
+    nieuw = next(x for x in json.loads(get(url + "/api/trips")[2]) if x["naam"] == "Andere naam")
+    assert os.listdir(os.path.join(bib, *nieuw["map"].split("/"), "Van vriend")) == ["IMG_20250101_090000.jpg"]
+    assert not os.path.exists(os.path.join(bib, *t["map"].split("/"))) and not any("was" in x for x in a.ctx.trips())
+    k = json.loads(get(url + "/api/terug/trips")[2])
+    assert post(url + "/api/bib/ongedaan", {"groep": k["groep"]})[1]["teruggezet"] == 1 and beeld(bib) == voor
+
+
+def test_map_zelf_hernoemd_na_hernoemen_in_trips(omg):
+    """Verse controle 2 jan: dan valt er niets te verhuizen, en een latere map met de oude naam blijft met rust."""
+    a, url = omg; c = a.ctx.cfg; bib = c["bibliotheek"]
+    lijst = json.loads(get(url + "/api/trips")[2]); t = lijst[0]
+    foto(os.path.join(bib, *t["map"].split("/")), "IMG_20250101_090000.jpg", 7)
+    assert post(url + "/api/trips", [{"naam": "Andere naam" if x is t else x["naam"], "van": x["van"], "tot": x["tot"], "was": x["map"]} for x in lijst])[0] == 200
+    assert any("was" in x for x in a.ctx.trips())
+    nieuw = next(x for x in json.loads(get(url + "/api/trips")[2]) if x["naam"] == "Andere naam")["map"]
+    assert post(url + "/api/bib/hernoem", {"map": t["map"], "nieuw": nieuw.rsplit("/", 1)[1]})[0] == 200
+    draai(url, "trips"); assert not any("was" in x for x in a.ctx.trips())
+    foto(os.path.join(bib, *t["map"].split("/")), "IMG_20250102_090000.jpg", 8); voor = beeld(bib)
+    draai(url, "trips"); assert beeld(bib) == voor
 
 
 def test_ctrl_z_draait_niet_zomaar_een_hele_actie_terug(omg):

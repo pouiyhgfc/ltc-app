@@ -2,7 +2,7 @@
 import hashlib, json, os, shutil
 from datetime import datetime
 from kern.taken import Actie, Gebruikersfout
-from kern import sorteren, datumcheck, dagmappen, media, tripsbijwerken
+from kern import sorteren, datumcheck, dagmappen, media, trips, tripsbijwerken
 from kern.bestanden import vrije_naam, veilig_kopieren, veilig_verplaatsen, schrijf_json_atomair
 from kern.sensoren import programma_gevonden
 
@@ -210,7 +210,7 @@ class Sorteren(Actie):
 
 class Datums(Actie):
     naam, titel = "datums", "Datums & trips controleren"
-    uitleg = "Zoekt bestanden met een verkeerde of ontbrekende datum, of in de verkeerde tripmap. Zekere gevallen herstelt de app; voorstellen en twijfel leg je zelf vast."
+    uitleg = "Zoekt bestanden met een ontbrekende datum en losse foto's die in een trip horen. Zekere gevallen herstelt de app; voorstellen en twijfel leg je zelf vast. Wat al in een map staat, blijft daar."
 
     def vereisten(self, ctx):
         return [_exiftool_ok(ctx), _map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
@@ -300,8 +300,8 @@ class TripsBijwerken(Actie):
     """16 dec: foto's van datum tot datum in de tripmappen uit het Trips-scherm (kern/tripsbijwerken.py)."""
     naam, titel = "trips", "Trips bijwerken"
     meteen = terug = True
-    uitleg = ("Zet elke foto in de trip waar zijn datum in valt (map JJJJ/JJJJ-MM Naam), of terug in de jaarmap als hij "
-              "bij geen trip meer hoort. Albums en Screenshots blijven staan. Niets wordt gewist; lege tripmappen worden opgeruimd.")
+    uitleg = ("Zet losse foto's uit de jaarmappen in de trip waar hun datum in valt (map JJJJ/JJJJ-MM Naam). Wat al in een map "
+              "staat, blijft daar, ook met een andere datum. Geef je een trip een andere naam, dan verhuist zijn hele map mee. Niets wordt gewist.")
 
     def vereisten(self, ctx):
         return [_exiftool_ok(ctx), _map_ok(ctx.cfg["bibliotheek"], "Fotobibliotheek")]
@@ -309,15 +309,19 @@ class TripsBijwerken(Actie):
     def vingerafdruk(self, ctx):
         bib = ctx.cfg["bibliotheek"]
         bestanden = [{"bestand": p, "grootte": os.path.getsize(p), "van": str(int(os.path.getmtime(p)))}
-                     for p in tripsbijwerken.kandidaten(bib)]
+                     for p in tripsbijwerken.kandidaten(bib, ctx.trips())]
         return _vingerafdruk(bestanden + [{"bestand": "trips.json", "doel": json.dumps(ctx.trips(), sort_keys=True)}])
 
     def proef(self, ctx, vg):
+        trips.verhuisd(ctx.trips_pad, ctx.cfg["bibliotheek"])
         r = tripsbijwerken.maak_plan(ctx.cfg, ctx.trips(), ctx.tijdzone_trips())
         return {**r, "vingerafdruk": self.vingerafdruk(ctx)}
 
     def uitvoeren(self, ctx, plan, vg, stop, stappen=None):
-        return tripsbijwerken.voer_uit(plan, vg, stop, ctx.log, *([stappen] if stappen else []))
+        try:
+            return tripsbijwerken.voer_uit(plan, vg, stop, ctx.log, *([stappen] if stappen else []))
+        finally:
+            trips.verhuisd(ctx.trips_pad, ctx.cfg["bibliotheek"])
 
     def nacontrole(self, ctx, plan, res):
         over = tripsbijwerken.maak_plan(ctx.cfg, ctx.trips(), ctx.tijdzone_trips())["items"]

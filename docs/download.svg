@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="84" viewBox="0 0 360 84" role="img" aria-label="Download voor Windows">
+  <rect width="360" height="84" rx="18" fill="#E8925A"/>
+  <path d="M42 24v26m-11-10 11 11 11-11M29 60h26" fill="none" stroke="#1B1411" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="78" y="40" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="23" font-weight="700" fill="#1B1411">Download voor Windows</text>
+  <text x="78" y="63" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="15" fill="#1B1411">Nieuwste versie · 100 MB · Windows 10 of 11</text>
+</svg>

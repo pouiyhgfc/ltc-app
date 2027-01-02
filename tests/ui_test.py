@@ -312,6 +312,12 @@ def route(pw, poort):
     page.get_by_role("button", name="Opslaan").click()
     expect(page.locator(".trips-melding.goed")).to_have_text("Opgeslagen.", timeout=5000)
     expect(page.locator("table.trips")).to_contain_text("2026/2026-12 Malakka")
+    naam = page.locator('tr[data-was="2026/2026-12 Malakka"] [data-k="naam"]'); naam.fill("Malakka stad"); page.get_by_role("button", name="Opslaan").click()
+    expect(page.locator("table.trips")).to_contain_text("2026/2026-12 Malakka stad")                       # 2 jan: hernoemen onthoudt de oude map, zodat hij meeverhuist
+    with page.expect_request(lambda r: r.url.endswith("/api/trips") and r.method == "POST") as q:
+        page.locator('tr[data-was="2026/2026-12 Malakka stad"] [data-k="naam"]').fill("Malakka"); page.get_by_role("button", name="Opslaan").click()
+    assert any(t.get("was") == "2026/2026-12 Malakka stad" and t["naam"] == "Malakka" for t in q.value.post_data_json)
+    expect(page.locator('tr[data-was="2026/2026-12 Malakka"]')).to_have_count(1)
     expect(page.get_by_role("button", name="Starten", exact=True)).to_be_visible(timeout=10000)
     page.set_viewport_size({"width": 720, "height": 700})
     assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1"), "horizontale schuifbalk op half scherm"
