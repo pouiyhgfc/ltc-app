@@ -97,6 +97,15 @@ def test_3c_bestand_in_gebruik_geeft_geen_dubbel(tmp_path, monkeypatch):
 
     def vast(*a):
         raise PermissionError(errno.EACCES, "in gebruik")
+    echt, n = os.rename, []
+
+    def even_vast(*a):                                       # virusscanner: één keer bezet, dan vrij
+        n.append(1)
+        return vast() if len(n) == 1 else echt(*a)
+    monkeypatch.setattr(bestanden.time, "sleep", lambda s: None)
+    monkeypatch.setattr(bestanden.os, "rename", even_vast)
+    dst = bestanden.veilig_verplaatsen(str(p), str(tmp_path / "eerst")); assert os.path.exists(dst) and not p.exists()
+    p.write_bytes(b"x")
     monkeypatch.setattr(bestanden.os, "rename", vast)
     with pytest.raises(PermissionError):
         bestanden.veilig_verplaatsen(str(p), str(tmp_path / "doel"))

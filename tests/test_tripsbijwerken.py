@@ -169,6 +169,23 @@ def test_hernoemen_randgevallen(cfg, tmp_path):
     _foto(f"{bib}/2026/2026-11 Lofoten/nieuw.jpg", "2026-11-17", (10, 10, 200))                       # er kwam al iets in de nieuwe map
     with pytest.raises(ValueError, match="Klik eerst op Starten"):
         _bewaar(cfg, tmp_path, {**_trip("Bergen", "2026-11-14", "2026-11-22"), "was": "2026/2026-11 Lofoten"})
+    with pytest.raises(ValueError, match="Klik eerst op Starten"):                                    # ook niet terug naar de oude naam: dan blijft nieuw.jpg alleen achter
+        _bewaar(cfg, tmp_path, {**NOORWEGEN, "was": "2026/2026-11 Lofoten"})
+    lijst = _bewaar(cfg, tmp_path, {**_trip("Lofoten", "2026-11-14", "2026-11-22"), "was": "2026/2026-11 Lofoten"})
+    _verhuis(cfg, tmp_path, lijst)
+    assert _alles(f"{bib}/2026") == ["2026-11 Lofoten/a.jpg", "2026-11 Lofoten/nieuw.jpg"]
+
+
+def test_bibliotheek_even_niet_bereikbaar_vergeet_niets(cfg, tmp_path):
+    bib, pad = cfg["bibliotheek"], str(tmp_path / "trips.json")
+    _foto(f"{bib}/2026/2026-11 Noorwegen/a.jpg", "2026-11-15")
+    _bewaar(cfg, tmp_path, NOORWEGEN)
+    os.rename(bib, bib + "_weg")
+    with pytest.raises(ValueError, match="niet bereikbaar"):
+        _bewaar(cfg, tmp_path, _hernoem(NOORWEGEN, "Lofoten"))
+    os.rename(bib + "_weg", bib); _bewaar(cfg, tmp_path, _hernoem(NOORWEGEN, "Lofoten")); os.rename(bib, bib + "_weg")
+    trips.verhuisd(pad, bib)
+    assert trips.laad(pad)[0]["was"] == "2026/2026-11 Noorwegen"
 
 
 def test_albums_geen_datum_blijven(cfg):

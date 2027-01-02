@@ -57,10 +57,13 @@ def bewaar_lijst(pad, rijen, bib=None):
         t = {"naam": naam, "van": r.get("van") or "", "tot": r.get("tot") or "", "map": map_voor(naam, r.get("van") or "0000-00")}
         oud = vorige.get(r.get("was"))
         nu = _staat_nu_in(oud, bib) if oud else t["map"]
+        if oud and bib and zelfde(oud["map"]) != zelfde(t["map"]) and not os.path.isdir(bib):
+            fouten.append("De Fotobibliotheek is nu niet bereikbaar, dus een trip een andere naam geven kan even niet")
         if zelfde(nu) != zelfde(t["map"]) and bib and _met_bestanden(os.path.join(bib, *nu.split("/"))):
             t["was"] = nu
-            if nu != oud["map"] and _met_bestanden(os.path.join(bib, *oud["map"].split("/"))):
-                fouten.append(f"{naam_van(oud)} moet nog verhuizen uit de map '{nu}'. Klik eerst op Starten en geef daarna pas weer een andere naam")
+        # halve verhuizing: in allebei de mappen staat iets. Eerst afmaken, ook als je toch de oude naam terug wilt
+        if oud and nu != oud["map"] and zelfde(oud["map"]) != zelfde(t["map"]) and _met_bestanden(os.path.join(bib, *oud["map"].split("/"))):
+            fouten.append(f"{naam_van(oud)} moet nog verhuizen uit de map '{nu}'. Klik eerst op Starten en geef daarna pas weer een andere naam")
         lijst.append(t)
     mappen = [zelfde(t["map"]) for t in lijst]
     dubbel = sorted({t["map"] for t in lijst if mappen.count(zelfde(t["map"])) > 1})
@@ -78,7 +81,10 @@ def bewaar_lijst(pad, rijen, bib=None):
 
 
 def verhuisd(pad, bib):
-    """Na Trips bijwerken: een oude map die nu leeg is, telt niet meer mee. Zo haalt een latere map met die naam nooit iets leeg."""
+    """Een oude map die nu leeg of weg is, telt niet meer mee. Zo haalt een latere map met die naam nooit iets leeg.
+    Loopt vóór en na Trips bijwerken, bij het openen van Trips en vóór elke actie op mappen in de bibliotheek."""
+    if not os.path.isdir(bib):                               # schijf even weg: niets vergeten
+        return
     lijst = laad(pad)
     klaar = [t for t in lijst if t.get("was") and _staat_nu_in(t, bib) == t["map"]]
     for t in klaar:

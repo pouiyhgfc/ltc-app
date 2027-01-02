@@ -313,6 +313,7 @@ class TripsBijwerken(Actie):
         return _vingerafdruk(bestanden + [{"bestand": "trips.json", "doel": json.dumps(ctx.trips(), sort_keys=True)}])
 
     def proef(self, ctx, vg):
+        trips.verhuisd(ctx.trips_pad, ctx.cfg["bibliotheek"])
         r = tripsbijwerken.maak_plan(ctx.cfg, ctx.trips(), ctx.tijdzone_trips())
         return {**r, "vingerafdruk": self.vingerafdruk(ctx)}
 

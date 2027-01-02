@@ -109,12 +109,19 @@ def veilig_verplaatsen(src, doelmap, log=None, naam=None):
         return src                               # staat er al: niets doen
     grootte = os.path.getsize(src)
     dst = vrije_naam(os.path.join(doelmap, naam or os.path.basename(src)))
-    try:
-        os.rename(src, dst)                      # zelfde schijf: in één keer
-    except OSError as e:
-        if e.errno != errno.EXDEV:               # bestand in gebruik of geen toegang: niet kopiëren, anders staat hij op twee plekken
-            raise
-        shutil.move(src, dst)                    # andere schijf: kopie + bron weg na kopie
+    for poging in range(6):
+        try:
+            os.rename(src, dst)                  # zelfde schijf: in één keer
+            break
+        except PermissionError:                  # Windows: virusscanner of een lezer houdt hem even vast. Niet kopiëren: dan staat hij op twee plekken
+            if poging == 5:
+                raise
+            time.sleep(0.1 * (poging + 1))
+        except OSError as e:
+            if e.errno != errno.EXDEV:
+                raise
+            shutil.move(src, dst)                # andere schijf: kopie + bron weg na kopie
+            break
     if os.path.getsize(dst) != grootte:
         raise IOError(f"Grootte klopt niet na verplaatsen: {dst}")
     log_regel(log, src, dst)
