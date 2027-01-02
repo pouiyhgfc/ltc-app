@@ -95,10 +95,8 @@ class Vernieuwen(Actie):
             else:
                 items.append(botsing(rel, f"{rel}: weggegooid op je telefoon, maar op de laptop veranderd"))
         bewaar = dict(nu)
-        gebruikt = {i["van"] for i in items if i["uitkomst"] == "verplaatsen"}
-        gebruikt |= {i["rel"] for i in items if i["uitkomst"] == "naar quarantaine"}
-        gebruikt |= {rel for rel in v["nieuw"] if rel in lap and lap.get(rel) != nu[rel]["g"]
-                     and rel in stand and lap[rel] == stand[rel]["g"]}
+        # laptopfoto's die al een rol hebben in dit plan blijven van de nieuwe foto's af
+        gebruikt = {i[k] for i in items for k in ("rel", "van") if k in i} | {t["rel"] for t in v["twijfel"]}
         nieuw_los = [rel for rel in v["nieuw"] if rel not in lap]
         gelijk = {}
         if nieuw_los:
@@ -121,16 +119,17 @@ class Vernieuwen(Actie):
             elif rel in lap:
                 items.append(botsing(rel, f"{rel}: op de laptop staat een ander bestand met deze naam"))
             else:
-                kand = [r for r in gelijk.get(rel, []) if r not in gebruikt]
-                if len(kand) == 1:
+                # staat de laptopplek nog op de telefoon, dan is dit een kopie en geen verhuizing
+                kand = [r for r in gelijk.get(rel, []) if r not in gebruikt and r not in nu]
+                if kand and rel in stand:                # op de telefoon bewerkt, op de laptop verplaatst: de laptop is de baas
+                    items.append(botsing(rel, f"{rel}: op je telefoon bewerkt, maar op de laptop verplaatst naar {kand[0]}"))
+                elif len(kand) == 1:
                     gebruikt.add(kand[0])
                     items.append(item(rel, "verplaatsen", f"{kand[0]} → {rel} (stond al op de laptop)", van=kand[0]))
                 elif len(kand) > 1:
                     items.append({"naam": rel.rsplit("/", 1)[-1], "rel": rel, "uitkomst": "nakijken", "grootte": 0,
                                   "reden": f"{rel}: zelfde foto staat vaker op de laptop; leg het zelf goed in de Bibliotheek"})
                     bewaar.pop(rel, None)                        # blijft openstaan tot het op de laptop goed staat
-                    if rel in stand:
-                        bewaar[rel] = stand[rel]
                 else:
                     items.append(item(rel, "ophalen", f"nieuw op je telefoon: {rel}", bestand=f"{troot}/{rel}"))
         for t in v["twijfel"]:

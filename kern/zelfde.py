@@ -65,7 +65,8 @@ def al_op_laptop(telefoon, kandidaten, laptop):
         gelijk = []
         for p in rij:
             try:
-                hier.setdefault(p, vinger(p))
+                if p not in hier:
+                    hier[p] = vinger(p)
             except OSError:
                 continue
             a, b = ver.get(pad), hier[p]
